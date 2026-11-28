@@ -1,6 +1,10 @@
 #!/usr/bin/env sh
 set -e
 
+if [ -x ".fvm/flutter_sdk/bin/dart" ]; then
+  export PATH="$PWD/.fvm/flutter_sdk/bin:$PATH"
+fi
+
 staged_dart_files=$(git diff --cached --name-only --diff-filter=ACMR -- '*.dart')
 if [ -n "$staged_dart_files" ]; then
   echo "Checking Dart formatting on staged files..."

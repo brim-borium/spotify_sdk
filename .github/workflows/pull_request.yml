@@ -125,6 +125,11 @@ jobs:
       - name: Setup Workspace
         uses: ./.github/actions/setup-workspace
 
+      - name: Validate iOS SwiftPM Manifest
+        run: |
+          cd packages/spotify_sdk_ios/ios/spotify_sdk_ios
+          swift package dump-package > /dev/null
+
       - name: Prepare iOS Spotify SDK
         run: |
           cd packages/spotify_sdk_ios/ios

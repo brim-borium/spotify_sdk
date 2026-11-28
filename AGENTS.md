@@ -6,7 +6,7 @@ Multi-platform Flutter plugin bridging native Spotify SDKs (Android, iOS, Web). 
 
 ## 1. Navigation Pointers
 
-- **Coding Standards (Review)**: [CODING_STANDARDS.md](CODING_STANDARDS.md) — bridge patterns, channel registration, model generation, error handling, and naming rules.
+- **Code Review**: Load [CODING_STANDARDS.md](CODING_STANDARDS.md) during `/code-review` (bridge patterns, channel registration, model generation, error handling, naming).
 - **Channel Constants**: [platform_channels.dart](packages/spotify_sdk_platform_interface/lib/platform_channels.dart)
 - **Public API**: [spotify_sdk.dart](packages/spotify_sdk/lib/spotify_sdk.dart)
 
@@ -23,6 +23,8 @@ Consult scoped rule files when touching platform-specific directories:
 ---
 
 ## 3. Verification Workflow
+
+Use the Flutter SDK pinned in [.fvmrc](.fvmrc) (via `.fvm/flutter_sdk/bin` or `fvm`) so local checks match CI.
 
 1. **Static Analysis**: `melos run analyze`
 2. **Formatting**: `melos run format`
