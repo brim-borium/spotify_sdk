@@ -1,3 +1,7 @@
+## 4.4.0
+
+ - **FEAT**(deps): upgrade Flutter to 3.50.0 and update Dart and Gradle dependencies (#291).
+
 ## 4.3.4
 
  - **FIX**(android,ios): register all EventChannel stream handlers on engine attach (#281).

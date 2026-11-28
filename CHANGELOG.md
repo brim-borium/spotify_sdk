@@ -3,6 +3,48 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-11-28
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`spotify_sdk` - `v4.4.0`](#spotify_sdk---v440)
+ - [`spotify_sdk_android` - `v4.4.0`](#spotify_sdk_android---v440)
+ - [`spotify_sdk_ios` - `v4.4.0`](#spotify_sdk_ios---v440)
+ - [`spotify_sdk_platform_interface` - `v4.4.0`](#spotify_sdk_platform_interface---v440)
+ - [`spotify_sdk_web` - `v4.4.0`](#spotify_sdk_web---v440)
+
+---
+
+#### `spotify_sdk` - `v4.4.0`
+
+ - **FEAT**(deps): upgrade Flutter to 3.50.0 and update Dart and Gradle dependencies (#291).
+
+#### `spotify_sdk_android` - `v4.4.0`
+
+ - **FEAT**(deps): upgrade Flutter to 3.50.0 and update Dart and Gradle dependencies (#291).
+
+#### `spotify_sdk_ios` - `v4.4.0`
+
+ - **FIX**(ios): add FlutterFramework dependency to SwiftPM Package.swift (#290).
+ - **FEAT**(deps): upgrade Flutter to 3.50.0 and update Dart and Gradle dependencies (#291).
+
+#### `spotify_sdk_platform_interface` - `v4.4.0`
+
+ - **FEAT**(deps): upgrade Flutter to 3.50.0 and update Dart and Gradle dependencies (#291).
+
+#### `spotify_sdk_web` - `v4.4.0`
+
+ - **FEAT**(deps): upgrade Flutter to 3.50.0 and update Dart and Gradle dependencies (#291).
+
+
 ## 2026-10-23
 
 ### Changes
