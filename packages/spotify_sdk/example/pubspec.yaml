@@ -5,6 +5,7 @@ resolution: workspace
 
 environment:
   sdk: ^3.14.0
+  flutter: '>=3.50.0'
 
 dependencies:
   cupertino_icons: ^2.0.0
