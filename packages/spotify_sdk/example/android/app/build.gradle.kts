@@ -34,6 +34,11 @@ android {
     lint {
         disable.add("InvalidPackage")
     }
+    androidResources {
+        // Flutter 3.50+ merges flutter_assets via AGP's mergeAssets task, whose default
+        // ignoreAssetsPattern includes `.*` and strips dotfiles such as `.env`.
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~"
+    }
 }
 
 flutter {
