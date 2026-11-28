@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Design system and theme definitions for Spotify SDK Example App.
 /// Uses a modern Light Identity with soft pastel accents.
