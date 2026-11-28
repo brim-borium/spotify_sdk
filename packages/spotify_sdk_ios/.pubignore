@@ -3,6 +3,8 @@
 .DS_Store
 .idea/
 .vscode/
+.build/
+.swiftpm/
 build/
 *.swp
 .git/

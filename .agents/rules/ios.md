@@ -7,7 +7,9 @@ Adhere to these rules when working in [packages/spotify_sdk_ios/ios/spotify_sdk_
 ## 1. Project Organization
 - Native iOS Swift entry point lives in [SpotifySdkPlugin.swift](packages/spotify_sdk_ios/ios/spotify_sdk_ios/Classes/SpotifySdkPlugin.swift).
 - Method and channel names reference [SpotifySdkConstants.swift](packages/spotify_sdk_ios/ios/spotify_sdk_ios/Classes/SpotifySdkConstants.swift), mirroring [platform_channels.dart](packages/spotify_sdk_platform_interface/lib/platform_channels.dart).
-- Target minimum iOS deployment version is **13.0** (aligned across `spotify_sdk_ios.podspec`, `Package.swift`, and example `Podfile`).
+- Swift Package Manager manifest lives in [Package.swift](packages/spotify_sdk_ios/ios/spotify_sdk_ios/Package.swift), alongside CocoaPods [spotify_sdk_ios.podspec](packages/spotify_sdk_ios/ios/spotify_sdk_ios.podspec).
+- Target minimum iOS deployment version is **13.0** (aligned across [spotify_sdk_ios.podspec](packages/spotify_sdk_ios/ios/spotify_sdk_ios.podspec), [Package.swift](packages/spotify_sdk_ios/ios/spotify_sdk_ios/Package.swift), and example `Podfile`).
+- Run [prepare-iOS-SDK.sh](packages/spotify_sdk_ios/ios/prepare-iOS-SDK.sh) before local iOS builds to fetch `SpotifyiOS.xcframework`; it wipes and re-clones `ios-sdk/`, so run it sequentially (never concurrently with `flutter build ios` or `pod lib lint`).
 
 ---
 
