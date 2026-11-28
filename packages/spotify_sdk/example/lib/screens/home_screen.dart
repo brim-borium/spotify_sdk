@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spotify_sdk/spotify_sdk.dart';
 import 'package:spotify_sdk_example/controllers/spotify_controller.dart';
 import 'package:spotify_sdk_example/screens/player_tab.dart';
@@ -77,13 +77,11 @@ class HomeScreen extends StatelessWidget {
   }
 
   void _showLogConsole(BuildContext context) {
-    unawaited(
-      showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (context) => LogConsoleSheet(controller: controller),
-      ),
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => LogConsoleSheet(controller: controller),
     );
   }
 }

@@ -4,14 +4,16 @@ publish_to: 'none'
 resolution: workspace
 
 environment:
-  sdk: ^3.13.0
+  sdk: ^3.14.0
+  flutter: '>=3.50.0'
 
 dependencies:
   cupertino_icons: ^2.0.0
   flutter:
     sdk: flutter
-  flutter_dotenv: ^6.0.1
+  flutter_dotenv: ^6.0.2
   logger: ^2.8.0
+  material_ui: ^1.11.1
   spotify_sdk:
     path: ../
 
