@@ -11,11 +11,14 @@ let package = Package(
     products: [
         .library(name: "spotify-sdk-ios", targets: ["spotify_sdk_ios"])
     ],
-    dependencies: [],
+    dependencies: [
+        .package(name: "FlutterFramework", path: "../FlutterFramework")
+    ],
     targets: [
         .target(
             name: "spotify_sdk_ios",
             dependencies: [
+                .product(name: "FlutterFramework", package: "FlutterFramework"),
                 "SpotifyiOS"
             ],
             path: "Classes"

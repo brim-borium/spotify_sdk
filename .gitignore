@@ -69,3 +69,7 @@ SpotifyiOS.framework
 # Coverage reports
 coverage/
 **/coverage/
+
+# Swift Package Manager
+.build/
+.swiftpm/
