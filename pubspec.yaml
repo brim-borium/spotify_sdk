@@ -15,8 +15,8 @@ workspace:
   - packages/spotify_sdk/example
 
 dev_dependencies:
-  melos: ^8.10.1
-  very_good_analysis: ^11.0.0
+  melos: ^8.11.1
+  very_good_analysis: ^11.1.0
 
 melos:
   command:
