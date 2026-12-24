@@ -1,3 +1,7 @@
+## 5.0.0-dev.1
+
+ - **FIX**(platform_interface): add missing meta dependency for Pigeon generated code.
+
 ## 5.0.0-dev.0
 
 > Note: This release has breaking changes.

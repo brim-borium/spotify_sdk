@@ -11,6 +11,45 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 Packages with breaking changes:
 
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`spotify_sdk_auth` - `v5.0.0-dev.1`](#spotify_sdk_auth---v500-dev1)
+ - [`spotify_sdk_platform_interface` - `v5.0.0-dev.1`](#spotify_sdk_platform_interface---v500-dev1)
+ - [`spotify_sdk_web` - `v5.0.0-dev.1`](#spotify_sdk_web---v500-dev1)
+
+Packages versioned in lockstep only:
+
+> Packages listed below have no changes of their own. Their versions have been bumped to keep all packages in this workspace in lockstep.
+
+ - `spotify_sdk` - `v5.0.0-dev.1`
+ - `spotify_sdk_android` - `v5.0.0-dev.1`
+ - `spotify_sdk_ios` - `v5.0.0-dev.1`
+
+---
+
+#### `spotify_sdk_auth` - `v5.0.0-dev.1`
+
+ - **FIX**(platform_interface): add missing meta dependency for Pigeon generated code.
+
+#### `spotify_sdk_platform_interface` - `v5.0.0-dev.1`
+
+ - **FIX**(platform_interface): add missing meta dependency for Pigeon generated code.
+
+#### `spotify_sdk_web` - `v5.0.0-dev.1`
+
+ - **FIX**(platform_interface): add missing meta dependency for Pigeon generated code.
+
+
+## 2026-12-24
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
  - [`spotify_sdk_android` - `v5.0.0-dev.0`](#spotify_sdk_android---v500-dev0)
  - [`spotify_sdk_auth` - `v5.0.0-dev.0`](#spotify_sdk_auth---v500-dev0)
  - [`spotify_sdk_ios` - `v5.0.0-dev.0`](#spotify_sdk_ios---v500-dev0)
