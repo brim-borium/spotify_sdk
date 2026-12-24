@@ -59,6 +59,8 @@ abstract class SpotifyException implements Exception {
   /// Deprecated: use `SpotifyPlatformExceptionMapper.fromPlatformException`
   /// from `spotify_sdk_platform_interface` or [SpotifyException.fromErrorCode]
   /// instead.
+  // Kept for v5.x compatibility; scheduled for removal in v6.0.0 (#328).
+  // ignore: remove_deprecations_in_breaking_versions
   @Deprecated(
     'Use SpotifyPlatformExceptionMapper.fromPlatformException() or '
     'SpotifyException.fromErrorCode() instead. Will be removed in v6.0.0.',

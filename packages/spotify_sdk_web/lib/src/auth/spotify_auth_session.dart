@@ -77,6 +77,8 @@ class SpotifyAuthSession implements SpotifyAccessTokenProvider {
   /// Retrieves a valid access token, performing background refresh if expired.
   ///
   /// Deprecated: use [getValidAccessToken] instead.
+  // Kept for v5.x compatibility; scheduled for removal in v6.0.0 (#328).
+  // ignore: remove_deprecations_in_breaking_versions
   @Deprecated('Use getValidAccessToken() instead. Will be removed in v6.0.0.')
   Future<String> getValidToken({bool forceRefresh = false}) =>
       getValidAccessToken(forceRefresh: forceRefresh);
