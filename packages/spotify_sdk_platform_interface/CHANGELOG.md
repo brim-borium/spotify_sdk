@@ -1,3 +1,7 @@
+## 4.5.0
+
+ - **FEAT**: v4.5.0 compliance & parity patch (typed exceptions, Web /v1/me/library, iOS SPTSessionManager & podcast speed, 160/160 pana gate, CI hardening) (#325).
+
 ## 4.4.1
 
  - **FIX**(ios): distinguish authorizeAndPlayURI launch failures from missing Spotify app (#300).
