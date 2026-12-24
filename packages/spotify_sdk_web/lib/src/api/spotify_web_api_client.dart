@@ -112,18 +112,40 @@ class SpotifyWebApiClient {
 
   /// Pauses playback on player device [deviceId].
   Future<void> pause({required String? deviceId}) async {
-    if (deviceId == null || deviceId.isEmpty) return;
-    final headers = await _getAuthHeaders();
-    final url = Uri.parse('$_playerBaseUrl/pause?device_id=$deviceId');
-    await _httpClient.put(url, headers: headers);
+    final activeDeviceId = _requireDeviceId(deviceId);
+    try {
+      final headers = await _getAuthHeaders();
+      final url = Uri.parse('$_playerBaseUrl/pause?device_id=$activeDeviceId');
+      final response = await _httpClient.put(url, headers: headers);
+      _throwIfErrorResponse(response, operation: 'playback');
+    } on SpotifyException {
+      rethrow;
+    } on Exception catch (e) {
+      throw SpotifyPlaybackException(
+        'Pause failed: $e',
+        code: 'pauseError',
+        cause: e,
+      );
+    }
   }
 
   /// Resumes playback on player device [deviceId].
   Future<void> resume({required String? deviceId}) async {
-    if (deviceId == null || deviceId.isEmpty) return;
-    final headers = await _getAuthHeaders();
-    final url = Uri.parse('$_playerBaseUrl/play?device_id=$deviceId');
-    await _httpClient.put(url, headers: headers);
+    final activeDeviceId = _requireDeviceId(deviceId);
+    try {
+      final headers = await _getAuthHeaders();
+      final url = Uri.parse('$_playerBaseUrl/play?device_id=$activeDeviceId');
+      final response = await _httpClient.put(url, headers: headers);
+      _throwIfErrorResponse(response, operation: 'playback');
+    } on SpotifyException {
+      rethrow;
+    } on Exception catch (e) {
+      throw SpotifyPlaybackException(
+        'Resume failed: $e',
+        code: 'resumeError',
+        cause: e,
+      );
+    }
   }
 
   /// Seeks to a position in milliseconds on player device [deviceId].
@@ -131,28 +153,63 @@ class SpotifyWebApiClient {
     required int positionedMilliseconds,
     required String? deviceId,
   }) async {
-    if (deviceId == null || deviceId.isEmpty) return;
-    final headers = await _getAuthHeaders();
-    final url = Uri.parse(
-      '$_playerBaseUrl/seek?position_ms=$positionedMilliseconds&device_id=$deviceId',
-    );
-    await _httpClient.put(url, headers: headers);
+    final activeDeviceId = _requireDeviceId(deviceId);
+    try {
+      final headers = await _getAuthHeaders();
+      final url = Uri.parse(
+        '$_playerBaseUrl/seek?position_ms=$positionedMilliseconds&device_id=$activeDeviceId',
+      );
+      final response = await _httpClient.put(url, headers: headers);
+      _throwIfErrorResponse(response, operation: 'playback');
+    } on SpotifyException {
+      rethrow;
+    } on Exception catch (e) {
+      throw SpotifyPlaybackException(
+        'Seek failed: $e',
+        code: 'seekToError',
+        cause: e,
+      );
+    }
   }
 
   /// Skips to the next track on player device [deviceId].
   Future<void> skipNext({required String? deviceId}) async {
-    if (deviceId == null || deviceId.isEmpty) return;
-    final headers = await _getAuthHeaders();
-    final url = Uri.parse('$_playerBaseUrl/next?device_id=$deviceId');
-    await _httpClient.post(url, headers: headers);
+    final activeDeviceId = _requireDeviceId(deviceId);
+    try {
+      final headers = await _getAuthHeaders();
+      final url = Uri.parse('$_playerBaseUrl/next?device_id=$activeDeviceId');
+      final response = await _httpClient.post(url, headers: headers);
+      _throwIfErrorResponse(response, operation: 'playback');
+    } on SpotifyException {
+      rethrow;
+    } on Exception catch (e) {
+      throw SpotifyPlaybackException(
+        'Skip next failed: $e',
+        code: 'skipNextError',
+        cause: e,
+      );
+    }
   }
 
   /// Skips to the previous track on player device [deviceId].
   Future<void> skipPrevious({required String? deviceId}) async {
-    if (deviceId == null || deviceId.isEmpty) return;
-    final headers = await _getAuthHeaders();
-    final url = Uri.parse('$_playerBaseUrl/previous?device_id=$deviceId');
-    await _httpClient.post(url, headers: headers);
+    final activeDeviceId = _requireDeviceId(deviceId);
+    try {
+      final headers = await _getAuthHeaders();
+      final url = Uri.parse(
+        '$_playerBaseUrl/previous?device_id=$activeDeviceId',
+      );
+      final response = await _httpClient.post(url, headers: headers);
+      _throwIfErrorResponse(response, operation: 'playback');
+    } on SpotifyException {
+      rethrow;
+    } on Exception catch (e) {
+      throw SpotifyPlaybackException(
+        'Skip previous failed: $e',
+        code: 'skipPreviousError',
+        cause: e,
+      );
+    }
   }
 
   /// Sets whether shuffle should be enabled for player device [deviceId].
@@ -280,54 +337,81 @@ class SpotifyWebApiClient {
     }
   }
 
-  /// Adds the given [spotifyUri] to the user's library.
-  Future<void> addToLibrary({required String spotifyUri}) async {
-    final id = _extractId(spotifyUri);
-    if (id == null) return;
-    try {
-      final headers = await _getAuthHeaders();
-      final url = Uri.parse('https://api.spotify.com/v1/me/tracks?ids=$id');
-      await _httpClient.put(url, headers: headers);
-    } on Object catch (e) {
-      log('addToLibrary error: $e');
-    }
-  }
-
-  /// Removes the given [spotifyUri] from the user's library.
-  Future<void> removeFromLibrary({required String spotifyUri}) async {
-    final id = _extractId(spotifyUri);
-    if (id == null) return;
-    try {
-      final headers = await _getAuthHeaders();
-      final url = Uri.parse('https://api.spotify.com/v1/me/tracks?ids=$id');
-      await _httpClient.delete(url, headers: headers);
-    } on Object catch (e) {
-      log('removeFromLibrary error: $e');
-    }
-  }
-
-  /// Gets the [LibraryState] for the given [spotifyUri].
-  Future<LibraryState?> getLibraryState({required String spotifyUri}) async {
-    final id = _extractId(spotifyUri);
-    if (id == null) {
-      return LibraryState(spotifyUri, isSaved: false, canSave: true);
-    }
-    try {
-      final headers = await _getAuthHeaders();
-      final url = Uri.parse(
-        'https://api.spotify.com/v1/me/tracks/contains?ids=$id',
+  String _requireSpotifyUri(String spotifyUri) {
+    final trimmed = spotifyUri.trim();
+    if (trimmed.isEmpty) {
+      throw const SpotifyLibraryException(
+        'Spotify URI must not be empty',
+        code: 'libraryError',
       );
+    }
+    return trimmed;
+  }
+
+  /// Adds the given [spotifyUri] to the user's library via `/v1/me/library`.
+  ///
+  /// Supports tracks, albums, episodes, shows, audiobooks, artists, users,
+  /// and playlists using full `spotify:<type>:<id>` URIs.
+  Future<void> addToLibrary({required String spotifyUri}) async {
+    final uri = _requireSpotifyUri(spotifyUri);
+    try {
+      final headers = await _getAuthHeaders();
+      final url = Uri.https('api.spotify.com', '/v1/me/library', {'uris': uri});
+      final response = await _httpClient.put(url, headers: headers);
+      _throwIfErrorResponse(response, operation: 'library');
+    } on SpotifyException {
+      rethrow;
+    } on Exception catch (e) {
+      throw SpotifyLibraryException(
+        'Add to library failed: $e',
+        code: 'addToLibraryError',
+        cause: e,
+      );
+    }
+  }
+
+  /// Removes the given [spotifyUri] from the user's library via
+  /// `/v1/me/library`.
+  Future<void> removeFromLibrary({required String spotifyUri}) async {
+    final uri = _requireSpotifyUri(spotifyUri);
+    try {
+      final headers = await _getAuthHeaders();
+      final url = Uri.https('api.spotify.com', '/v1/me/library', {'uris': uri});
+      final response = await _httpClient.delete(url, headers: headers);
+      _throwIfErrorResponse(response, operation: 'library');
+    } on SpotifyException {
+      rethrow;
+    } on Exception catch (e) {
+      throw SpotifyLibraryException(
+        'Remove from library failed: $e',
+        code: 'removeFromLibraryError',
+        cause: e,
+      );
+    }
+  }
+
+  /// Gets the [LibraryState] for the given [spotifyUri] via
+  /// `/v1/me/library/contains`.
+  Future<LibraryState?> getLibraryState({required String spotifyUri}) async {
+    final uri = _requireSpotifyUri(spotifyUri);
+    try {
+      final headers = await _getAuthHeaders();
+      final url = Uri.https('api.spotify.com', '/v1/me/library/contains', {
+        'uris': uri,
+      });
       final response = await _httpClient.get(url, headers: headers);
-      if (response.statusCode == 200) {
-        final dynamic parsed = jsonDecode(response.body);
-        final isSaved =
-            parsed is List && parsed.isNotEmpty && parsed[0] == true;
-        return LibraryState(spotifyUri, isSaved: isSaved, canSave: true);
-      }
-      return LibraryState(spotifyUri, isSaved: false, canSave: true);
-    } on Object catch (e) {
-      log('getLibraryState error: $e');
-      return LibraryState(spotifyUri, isSaved: false, canSave: true);
+      _throwIfErrorResponse(response, operation: 'library');
+      final dynamic parsed = jsonDecode(response.body);
+      final isSaved = parsed is List && parsed.isNotEmpty && parsed[0] == true;
+      return LibraryState(uri, isSaved: isSaved, canSave: true);
+    } on SpotifyException {
+      rethrow;
+    } on Exception catch (e) {
+      throw SpotifyLibraryException(
+        'Get library state failed: $e',
+        code: 'getLibraryStateError',
+        cause: e,
+      );
     }
   }
 
@@ -361,13 +445,5 @@ class SpotifyWebApiClient {
       log('Failed to fetch image: $e');
       return null;
     }
-  }
-
-  String? _extractId(String uri) {
-    if (uri.contains(':')) {
-      final parts = uri.split(':');
-      return parts.isNotEmpty ? parts.last : null;
-    }
-    return uri.isNotEmpty ? uri : null;
   }
 }
