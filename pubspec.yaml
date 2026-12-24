@@ -61,8 +61,8 @@ melos:
       description: Run all package tests (Dart, Web, and Android native JUnit).
 
     generate:all:
-      run: melos exec --depends-on="build_runner" -- dart run build_runner build
-      description: Run build_runner code generation across all packages.
+      run: melos exec --depends-on="build_runner" -- dart run build_runner build && melos exec --depends-on="pigeon" -- dart run pigeon --input pigeons/spotify_sdk_api.dart && melos exec --depends-on="pigeon" -- dart format lib/src/generated
+      description: Run build_runner and Pigeon code generation across all packages.
 
     sync:license:
       run: melos exec -- cp "\$MELOS_ROOT_PATH/LICENSE" .

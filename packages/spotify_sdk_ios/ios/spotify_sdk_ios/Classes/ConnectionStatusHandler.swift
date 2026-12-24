@@ -1,58 +1,95 @@
 import Flutter
 import SpotifyiOS
 
-class ConnectionStatusHandler: StatusHandler, SPTAppRemoteDelegate {
+class ConnectionStatusHandler: NSObject, SPTAppRemoteDelegate {
+    private unowned let remoteManager: RemoteManager
+    var tokenCompletion: ((Result<String, Error>) -> Void)?
+    var connectionCompletion: ((Result<Bool, Error>) -> Void)?
+    private var eventSink: SpotifySdkApiPigeonEventSink<ConnectionStatusDto>?
 
-    var tokenResult: FlutterResult?
-    var connectionResult: FlutterResult?
-
-    func completePendingResults(with error: FlutterError) {
-        connectionResult?(error)
-        tokenResult?(error)
-        connectionResult = nil
-        tokenResult = nil
+    init(remoteManager: RemoteManager) {
+        self.remoteManager = remoteManager
+        super.init()
     }
-    
+
+    func listen(sink: SpotifySdkApiPigeonEventSink<ConnectionStatusDto>) -> () -> Void {
+        eventSink = sink
+        return { [weak self, weak sink] in
+            guard let self = self, let sink = sink else { return }
+            if self.eventSink === sink {
+                self.eventSink = nil
+            }
+        }
+    }
+
+    func completePendingResults(with error: PigeonError) {
+        connectionCompletion?(.failure(error))
+        tokenCompletion?(.failure(error))
+        connectionCompletion = nil
+        tokenCompletion = nil
+    }
+
     func appRemoteDidEstablishConnection(_ appRemote: SPTAppRemote) {
-        RemoteManager.shared.attachAppRemote(appRemote)
-        RemoteManager.shared.userStatusHandler?.updateConnectionStatus(isConnected: true)
+        remoteManager.attachAppRemote(appRemote)
+        remoteManager.userStatusHandler.updateConnectionStatus(isConnected: true)
 
-        connectionResult?(true)
-        tokenResult?(appRemote.connectionParameters.accessToken)
-        eventSink?("{\"connected\": true}")
+        connectionCompletion?(.success(true))
+        tokenCompletion?(.success(appRemote.connectionParameters.accessToken ?? ""))
+        eventSink?.success(
+            ConnectionStatusDto(
+                connected: true,
+                message: nil,
+                errorCode: nil,
+                errorDetails: nil
+            )
+        )
 
-        connectionResult = nil
-        tokenResult = nil
+        connectionCompletion = nil
+        tokenCompletion = nil
     }
 
     func appRemote(_ appRemote: SPTAppRemote, didFailConnectionAttemptWithError error: Error?) {
-        RemoteManager.shared.userStatusHandler?.updateConnectionStatus(isConnected: false)
+        if remoteManager.appRemote === appRemote {
+            remoteManager.detachAppRemote()
+        }
+        remoteManager.userStatusHandler.updateConnectionStatus(isConnected: false)
         defer {
-            connectionResult = nil
-            tokenResult = nil
+            connectionCompletion = nil
+            tokenCompletion = nil
         }
 
-        if error != nil {
-            // report spotify remote error to plugin
-            eventSink?("{\"connected\": false, \"errorCode\": \"\(error!._code)\", \"errorDetails\": \"\(error!.localizedDescription)\"}")
-            connectionResult?(FlutterError(code: String(error!._code), message: error!.localizedDescription, details: nil))
-            tokenResult?(FlutterError(code: String(error!._code), message: error!.localizedDescription, details: nil))
+        eventSink?.success(makeDisconnectedStatus(error: error))
+
+        if let error = error {
+            let code = String(error._code)
+            let message = error.localizedDescription
+            let pigeonError = SpotifyErrorMapper.makeError(code: code, message: message)
+            connectionCompletion?(.failure(pigeonError))
+            tokenCompletion?(.failure(pigeonError))
         } else {
-            // report disconnection to plugin
-            eventSink?("{\"connected\": false}")
-            connectionResult?(FlutterError(code: "errorConnection", message: "Failed Connection Attempt", details: nil))
-            tokenResult?(FlutterError(code: "errorConnection", message: "Failed Connection Attempt", details: nil))
+            let pigeonError = SpotifyErrorMapper.makeError(
+                code: SpotifyErrorCode.errorConnection,
+                message: "Failed Connection Attempt"
+            )
+            connectionCompletion?(.failure(pigeonError))
+            tokenCompletion?(.failure(pigeonError))
         }
     }
 
     func appRemote(_ appRemote: SPTAppRemote, didDisconnectWithError error: Error?) {
-        RemoteManager.shared.userStatusHandler?.updateConnectionStatus(isConnected: false)
-        if error != nil {
-            // report spotify remote error to plugin
-            eventSink?("{\"connected\": false, \"errorCode\": \"\(error!._code)\", \"errorDetails\": \"\(error!.localizedDescription)\"}")
-        } else {
-            // report disconnection to plugin
-            eventSink?("{\"connected\": false}")
+        if remoteManager.appRemote === appRemote {
+            remoteManager.detachAppRemote()
         }
+        remoteManager.userStatusHandler.updateConnectionStatus(isConnected: false)
+        eventSink?.success(makeDisconnectedStatus(error: error))
+    }
+
+    private func makeDisconnectedStatus(error: Error?) -> ConnectionStatusDto {
+        return ConnectionStatusDto(
+            connected: false,
+            message: nil,
+            errorCode: error.map { String($0._code) },
+            errorDetails: error?.localizedDescription
+        )
     }
 }

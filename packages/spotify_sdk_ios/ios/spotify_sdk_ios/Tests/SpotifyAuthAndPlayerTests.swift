@@ -1,69 +1,80 @@
 import AuthenticationServices
+import CoreGraphics
 import Flutter
 import SpotifyiOS
 import XCTest
 @testable import spotify_sdk_ios
 
 final class SpotifyAuthAndPlayerTests: XCTestCase {
-    // MARK: - AuthHandler.validateSwapTokenArguments
+    // MARK: - AuthHandler.validateSwapTokenRequest
 
-    func testValidateSwapTokenArgumentsRejectsMissingArguments() {
-        let result = AuthHandler.validateSwapTokenArguments(nil)
-        guard case .invalid(let error) = result else {
-            return XCTFail("Expected failure for nil arguments")
-        }
-        XCTAssertEqual(error.code, SpotifyErrorCode.authenticationError)
-    }
-
-    func testValidateSwapTokenArgumentsRejectsEmptyClientId() {
-        let result = AuthHandler.validateSwapTokenArguments([
-            SpotifySdkConstants.paramClientId: "   ",
-            SpotifySdkConstants.paramRedirectUrl: "spotify-sdk://auth",
-        ])
+    func testValidateSwapTokenRequestRejectsEmptyClientId() {
+        let result = AuthHandler.validateSwapTokenRequest(
+            SwapTokenRequestDto(
+                clientId: "   ",
+                redirectUrl: "spotify-sdk://auth",
+                scope: nil,
+                tokenSwapUrl: nil
+            )
+        )
         guard case .invalid(let error) = result else {
             return XCTFail("Expected failure for blank clientId")
         }
         XCTAssertEqual(error.code, SpotifyErrorCode.authenticationError)
     }
 
-    func testValidateSwapTokenArgumentsRejectsMissingOrInvalidRedirectUrl() {
-        let missingResult = AuthHandler.validateSwapTokenArguments([
-            SpotifySdkConstants.paramClientId: "client_123",
-        ])
-        guard case .invalid(let missingErr) = missingResult else {
-            return XCTFail("Expected failure for missing redirectUrl")
+    func testValidateSwapTokenRequestRejectsEmptyOrInvalidRedirectUrl() {
+        let emptyResult = AuthHandler.validateSwapTokenRequest(
+            SwapTokenRequestDto(
+                clientId: "client_123",
+                redirectUrl: "   ",
+                scope: nil,
+                tokenSwapUrl: nil
+            )
+        )
+        guard case .invalid(let emptyErr) = emptyResult else {
+            return XCTFail("Expected failure for empty redirectUrl")
         }
-        XCTAssertEqual(missingErr.code, SpotifyErrorCode.authenticationError)
+        XCTAssertEqual(emptyErr.code, SpotifyErrorCode.authenticationError)
 
-        let invalidResult = AuthHandler.validateSwapTokenArguments([
-            SpotifySdkConstants.paramClientId: "client_123",
-            SpotifySdkConstants.paramRedirectUrl: "not a valid url",
-        ])
+        let invalidResult = AuthHandler.validateSwapTokenRequest(
+            SwapTokenRequestDto(
+                clientId: "client_123",
+                redirectUrl: "not a valid url",
+                scope: nil,
+                tokenSwapUrl: nil
+            )
+        )
         guard case .invalid(let invalidErr) = invalidResult else {
             return XCTFail("Expected failure for invalid redirectUrl")
         }
         XCTAssertEqual(invalidErr.code, SpotifyErrorCode.authenticationError)
     }
 
-    func testValidateSwapTokenArgumentsRejectsInvalidTokenSwapUrl() {
-        let result = AuthHandler.validateSwapTokenArguments([
-            SpotifySdkConstants.paramClientId: "client_123",
-            SpotifySdkConstants.paramRedirectUrl: "spotify-sdk://auth",
-            SpotifySdkConstants.paramTokenSwapUrl: "not-a-url",
-        ])
+    func testValidateSwapTokenRequestRejectsInvalidTokenSwapUrl() {
+        let result = AuthHandler.validateSwapTokenRequest(
+            SwapTokenRequestDto(
+                clientId: "client_123",
+                redirectUrl: "spotify-sdk://auth",
+                scope: nil,
+                tokenSwapUrl: "not-a-url"
+            )
+        )
         guard case .invalid(let error) = result else {
             return XCTFail("Expected failure for invalid tokenSwapUrl")
         }
         XCTAssertEqual(error.code, SpotifyErrorCode.authenticationError)
     }
 
-    func testValidateSwapTokenArgumentsAcceptsValidParametersAndNormalizesScopes() {
-        let result = AuthHandler.validateSwapTokenArguments([
-            SpotifySdkConstants.paramClientId: "client_123",
-            SpotifySdkConstants.paramRedirectUrl: "spotify-sdk://auth",
-            SpotifySdkConstants.paramTokenSwapUrl: "https://example.com/swap",
-            SpotifySdkConstants.paramScope: "app-remote-control, user-read-email , playlist-read-private",
-        ])
+    func testValidateSwapTokenRequestAcceptsValidParametersAndNormalizesScopes() {
+        let result = AuthHandler.validateSwapTokenRequest(
+            SwapTokenRequestDto(
+                clientId: "client_123",
+                redirectUrl: "spotify-sdk://auth",
+                scope: "app-remote-control, user-read-email , playlist-read-private",
+                tokenSwapUrl: "https://example.com/swap"
+            )
+        )
         guard case .valid(let request) = result else {
             return XCTFail("Expected success for valid arguments")
         }
@@ -97,8 +108,8 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         )
         let manager = SPTSessionManager(configuration: config, delegate: authHandler)
 
-        var receivedResult: Any?
-        authHandler.setPendingSwapTokenResultForTesting { value in
+        var receivedResult: Result<String, Error>?
+        authHandler.setPendingSwapTokenCompletionForTesting { value in
             receivedResult = value
         }
         XCTAssertTrue(authHandler.hasPendingSwapToken)
@@ -109,7 +120,10 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         )
 
         XCTAssertFalse(shouldAutoSwap)
-        XCTAssertEqual(receivedResult as? String, "oauth_code_xyz")
+        guard case .success(let code) = receivedResult else {
+            return XCTFail("Expected success with oauth code")
+        }
+        XCTAssertEqual(code, "oauth_code_xyz")
         XCTAssertFalse(authHandler.hasPendingSwapToken)
     }
 
@@ -122,8 +136,8 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         )
         let manager = SPTSessionManager(configuration: config, delegate: authHandler)
 
-        var receivedResult: Any?
-        authHandler.setPendingSwapTokenResultForTesting { value in
+        var receivedResult: Result<String, Error>?
+        authHandler.setPendingSwapTokenCompletionForTesting { value in
             receivedResult = value
         }
 
@@ -134,9 +148,10 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         )
         authHandler.sessionManager(manager: manager, didFailWith: cancelError)
 
-        let flutterError = receivedResult as? FlutterError
-        XCTAssertNotNil(flutterError)
-        XCTAssertEqual(flutterError?.code, SpotifyErrorCode.authenticationCancelled)
+        guard case .failure(let err) = receivedResult, let pigeonError = err as? PigeonError else {
+            return XCTFail("Expected PigeonError failure")
+        }
+        XCTAssertEqual(pigeonError.code, SpotifyErrorCode.authenticationCancelled)
         XCTAssertFalse(authHandler.hasPendingSwapToken)
     }
 
@@ -188,8 +203,8 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         let authHandler = AuthHandler(remoteManager: remoteManager)
         let redirectURL = URL(string: "spotify-sdk://auth")!
 
-        var receivedResult: Any?
-        authHandler.setPendingSwapTokenResultForTesting(redirectURL: redirectURL) { value in
+        var receivedResult: Result<String, Error>?
+        authHandler.setPendingSwapTokenCompletionForTesting(redirectURL: redirectURL) { value in
             receivedResult = value
         }
 
@@ -199,8 +214,10 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
 
         XCTAssertTrue(handled)
         XCTAssertFalse(authHandler.hasPendingSwapToken)
-        let flutterError = receivedResult as? FlutterError
-        XCTAssertEqual(flutterError?.code, SpotifyErrorCode.authenticationCancelled)
+        guard case .failure(let err) = receivedResult, let pigeonError = err as? PigeonError else {
+            return XCTFail("Expected PigeonError failure")
+        }
+        XCTAssertEqual(pigeonError.code, SpotifyErrorCode.authenticationCancelled)
     }
 
     func testHandleSwapTokenCallbackURLMapsOtherOAuthErrorsAndIgnoresUnrelatedURLs() {
@@ -208,8 +225,8 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         let authHandler = AuthHandler(remoteManager: remoteManager)
         let redirectURL = URL(string: "spotify-sdk://auth")!
 
-        var receivedResult: Any?
-        authHandler.setPendingSwapTokenResultForTesting(redirectURL: redirectURL) { value in
+        var receivedResult: Result<String, Error>?
+        authHandler.setPendingSwapTokenCompletionForTesting(redirectURL: redirectURL) { value in
             receivedResult = value
         }
 
@@ -225,83 +242,91 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         )
         XCTAssertTrue(errorHandled)
         XCTAssertFalse(authHandler.hasPendingSwapToken)
-        let flutterError = receivedResult as? FlutterError
-        XCTAssertEqual(flutterError?.code, SpotifyErrorCode.authenticationTokenError)
-        XCTAssertEqual(flutterError?.message, "Bad scope")
+        guard case .failure(let err) = receivedResult, let pigeonError = err as? PigeonError else {
+            return XCTFail("Expected PigeonError failure")
+        }
+        XCTAssertEqual(pigeonError.code, SpotifyErrorCode.authenticationTokenError)
+        XCTAssertEqual(pigeonError.message, "Bad scope")
     }
 
-    // MARK: - PodcastPlaybackSpeedMapper & PlayerHandler.setPodcastPlaybackSpeed
+    // MARK: - PodcastPlaybackSpeedMapper, State & PlayerHandler
 
     func testPodcastPlaybackSpeedMapperMapsAllSupportedSpeeds() {
-        let expected: [(Int, Double)] = [
-            (50, 0.5),
-            (80, 0.8),
-            (100, 1.0),
-            (120, 1.2),
-            (150, 1.5),
-            (200, 2.0),
-            (300, 3.0),
+        let expected: [(PodcastPlaybackSpeedDto, Double)] = [
+            (.speed50, 0.5),
+            (.speed80, 0.8),
+            (.speed100, 1.0),
+            (.speed120, 1.2),
+            (.speed150, 1.5),
+            (.speed200, 2.0),
+            (.speed300, 3.0),
         ]
 
-        for (raw, multiplier) in expected {
-            let fromInt = PodcastPlaybackSpeedMapper.resolve(from: raw)
-            XCTAssertNotNil(fromInt, "Expected speed for \(raw)")
-            XCTAssertEqual(fromInt?.value.doubleValue ?? -1, multiplier, accuracy: 0.0001)
-
-            let fromNumber = PodcastPlaybackSpeedMapper.resolve(from: NSNumber(value: Double(raw)))
-            XCTAssertNotNil(fromNumber, "Expected speed for NSNumber(\(raw))")
-            XCTAssertEqual(fromNumber?.value.doubleValue ?? -1, multiplier, accuracy: 0.0001)
+        for (dto, multiplier) in expected {
+            let resolved = PodcastPlaybackSpeedMapper.resolve(dto)
+            XCTAssertEqual(resolved.value.doubleValue, multiplier, accuracy: 0.0001)
         }
     }
 
-    func testPodcastPlaybackSpeedMapperRejectsInvalidValues() {
-        XCTAssertNil(PodcastPlaybackSpeedMapper.resolve(from: nil))
-        XCTAssertNil(PodcastPlaybackSpeedMapper.resolve(from: 0))
-        XCTAssertNil(PodcastPlaybackSpeedMapper.resolve(from: 75))
-        XCTAssertNil(PodcastPlaybackSpeedMapper.resolve(from: 400))
-        XCTAssertNil(PodcastPlaybackSpeedMapper.resolve(from: 100.5))
-        XCTAssertNil(PodcastPlaybackSpeedMapper.resolve(from: true))
-        XCTAssertNil(PodcastPlaybackSpeedMapper.resolve(from: "150"))
+    func testImageSizeMapsAllDimensions() {
+        XCTAssertEqual(State.imageSize(.large), CGSize(width: 720, height: 720))
+        XCTAssertEqual(State.imageSize(.medium), CGSize(width: 480, height: 480))
+        XCTAssertEqual(State.imageSize(.small), CGSize(width: 360, height: 360))
+        XCTAssertEqual(State.imageSize(.xSmall), CGSize(width: 240, height: 240))
+        XCTAssertEqual(State.imageSize(.thumbnail), CGSize(width: 144, height: 144))
     }
 
-    func testSetPodcastPlaybackSpeedValidatesArgumentsAndConnectionState() {
+    func testSetPodcastPlaybackSpeedAndSwitchToLocalDevice() {
         let remoteManager = RemoteManager()
         let playerHandler = PlayerHandler(remoteManager: remoteManager)
 
-        var missingResult: Any?
-        playerHandler.setPodcastPlaybackSpeed(
-            call: FlutterMethodCall(
-                methodName: SpotifySdkConstants.methodSetPodcastPlaybackSpeed,
-                arguments: nil
-            )
-        ) { missingResult = $0 }
-        XCTAssertEqual(
-            (missingResult as? FlutterError)?.code,
-            SpotifyErrorCode.setPodcastPlaybackSpeedError
-        )
+        var disconnectedResult: Result<Void, Error>?
+        playerHandler.setPodcastPlaybackSpeed(speed: .speed150) { disconnectedResult = $0 }
+        guard case .failure(let err) = disconnectedResult, let pigeonError = err as? PigeonError else {
+            return XCTFail("Expected PigeonError when disconnected")
+        }
+        XCTAssertEqual(pigeonError.code, SpotifyErrorCode.spotifyAppRemoteNull)
 
-        var invalidResult: Any?
-        playerHandler.setPodcastPlaybackSpeed(
-            call: FlutterMethodCall(
-                methodName: SpotifySdkConstants.methodSetPodcastPlaybackSpeed,
-                arguments: [SpotifySdkConstants.paramPodcastPlaybackSpeed: 999]
-            )
-        ) { invalidResult = $0 }
-        XCTAssertEqual(
-            (invalidResult as? FlutterError)?.code,
-            SpotifyErrorCode.setPodcastPlaybackSpeedError
-        )
+        var switchResult: Result<Void, Error>?
+        playerHandler.switchToLocalDevice { switchResult = $0 }
+        guard case .failure(let switchErr) = switchResult, let unimplError = switchErr as? PigeonError else {
+            return XCTFail("Expected Unimplemented PigeonError")
+        }
+        XCTAssertEqual(unimplError.code, SpotifyErrorCode.unimplemented)
+    }
 
-        var disconnectedResult: Any?
-        playerHandler.setPodcastPlaybackSpeed(
-            call: FlutterMethodCall(
-                methodName: SpotifySdkConstants.methodSetPodcastPlaybackSpeed,
-                arguments: [SpotifySdkConstants.paramPodcastPlaybackSpeed: 150]
-            )
-        ) { disconnectedResult = $0 }
-        XCTAssertEqual(
-            (disconnectedResult as? FlutterError)?.code,
-            SpotifyErrorCode.spotifyAppRemoteNull
+    func testConnectionStatusHandlerDetachesActiveAppRemoteOnDisconnectAndFailure() {
+        let remoteManager = RemoteManager()
+        let config = SPTConfiguration(
+            clientID: "client_123",
+            redirectURL: URL(string: "spotify-sdk://auth")!
         )
+        let activeRemote = SPTAppRemote(configuration: config, logLevel: .none)
+        let staleRemote = SPTAppRemote(configuration: config, logLevel: .none)
+
+        remoteManager.attachAppRemote(activeRemote)
+        XCTAssertTrue(remoteManager.appRemote === activeRemote)
+
+        // Stale disconnect callback must not detach the newly attached remote.
+        remoteManager.connectionStatusHandler.appRemote(staleRemote, didDisconnectWithError: nil)
+        XCTAssertTrue(remoteManager.appRemote === activeRemote)
+
+        // Active remote disconnect detaches appRemote cleanly.
+        remoteManager.connectionStatusHandler.appRemote(activeRemote, didDisconnectWithError: nil)
+        XCTAssertNil(remoteManager.appRemote)
+
+        // Failed connection attempt on active remote also detaches appRemote.
+        remoteManager.attachAppRemote(activeRemote)
+        var completionResult: Result<Bool, Error>?
+        remoteManager.connectionStatusHandler.connectionCompletion = { completionResult = $0 }
+        remoteManager.connectionStatusHandler.appRemote(
+            activeRemote,
+            didFailConnectionAttemptWithError: nil
+        )
+        XCTAssertNil(remoteManager.appRemote)
+        guard case .failure(let err) = completionResult, let pigeonError = err as? PigeonError else {
+            return XCTFail("Expected PigeonError on failed connection attempt")
+        }
+        XCTAssertEqual(pigeonError.code, SpotifyErrorCode.errorConnection)
     }
 }

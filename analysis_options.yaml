@@ -4,6 +4,7 @@ analyzer:
   exclude:
     - "**/*.g.dart"
     - "lib/generated/**"
+    - "**/pigeons/**"
     - ".github/**"
   errors:
     close_sinks: ignore

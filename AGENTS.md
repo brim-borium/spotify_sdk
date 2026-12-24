@@ -6,8 +6,8 @@ Multi-platform Flutter plugin bridging native Spotify SDKs (Android, iOS, Web). 
 
 ## 1. Navigation Pointers
 
-- **Code Review**: Load [CODING_STANDARDS.md](CODING_STANDARDS.md) during `/code-review` (bridge patterns, channel registration, model generation, error handling, naming, deprecation management).
-- **Channel Constants**: [platform_channels.dart](packages/spotify_sdk_platform_interface/lib/platform_channels.dart)
+- **Code Review**: Load [CODING_STANDARDS.md](CODING_STANDARDS.md) during `/code-review` (Pigeon bridge patterns, codegen freshness, model generation, error handling, naming, deprecation management).
+- **Pigeon Bridge Schema**: [spotify_sdk_api.dart](packages/spotify_sdk_platform_interface/pigeons/spotify_sdk_api.dart)
 - **Public API**: [spotify_sdk.dart](packages/spotify_sdk/lib/spotify_sdk.dart)
 
 ---

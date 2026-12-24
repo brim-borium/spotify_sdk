@@ -9,82 +9,74 @@ class LibraryHandler: NSObject {
         super.init()
     }
 
-    private var defaultCallback: (_ result: @escaping FlutterResult) -> SPTAppRemoteCallback {
-        return { result in
-            return { _, error in
-                if let error = error {
-                    result(SpotifyErrorMapper.makeError(code: "UserAPI Error", message: error.localizedDescription))
-                } else {
-                    result(true)
-                }
+    private func voidCallback(_ completion: @escaping (Result<Void, Error>) -> Void) -> SPTAppRemoteCallback {
+        return { _, error in
+            if let error = error {
+                completion(.failure(SpotifyErrorMapper.makeError(code: SpotifyErrorCode.libraryError, message: error.localizedDescription)))
+            } else {
+                completion(.success(()))
             }
         }
     }
 
-    public func addToLibrary(call: FlutterMethodCall, result: @escaping FlutterResult) {
+    func addToLibrary(
+        spotifyUri: String,
+        completion: @escaping (Result<Void, Error>) -> Void
+    ) {
         guard let appRemote = remoteManager.appRemote else {
-            result(SpotifyErrorMapper.notConnectedError())
+            completion(.failure(SpotifyErrorMapper.notConnectedError()))
             return
         }
-        guard let swiftArguments = call.arguments as? [String: Any],
-              let uri = swiftArguments[SpotifySdkConstants.paramSpotifyUri] as? String else {
-            result(SpotifyErrorMapper.argumentError("No URI was specified"))
-            return
-        }
-        appRemote.userAPI?.addItemToLibrary(withURI: uri, callback: defaultCallback(result))
+        appRemote.userAPI?.addItemToLibrary(withURI: spotifyUri, callback: voidCallback(completion))
     }
 
-    public func removeFromLibrary(call: FlutterMethodCall, result: @escaping FlutterResult) {
+    func removeFromLibrary(
+        spotifyUri: String,
+        completion: @escaping (Result<Void, Error>) -> Void
+    ) {
         guard let appRemote = remoteManager.appRemote else {
-            result(SpotifyErrorMapper.notConnectedError())
+            completion(.failure(SpotifyErrorMapper.notConnectedError()))
             return
         }
-        guard let swiftArguments = call.arguments as? [String: Any],
-              let uri = swiftArguments[SpotifySdkConstants.paramSpotifyUri] as? String else {
-            result(SpotifyErrorMapper.argumentError("No URI was specified"))
-            return
-        }
-        appRemote.userAPI?.removeItemFromLibrary(withURI: uri, callback: defaultCallback(result))
+        appRemote.userAPI?.removeItemFromLibrary(withURI: spotifyUri, callback: voidCallback(completion))
     }
 
-    public func getCapabilities(result: @escaping FlutterResult) {
+    func getCapabilities(completion: @escaping (Result<CapabilitiesDto?, Error>) -> Void) {
         guard let appRemote = remoteManager.appRemote else {
-            result(SpotifyErrorMapper.notConnectedError())
+            completion(.failure(SpotifyErrorMapper.notConnectedError()))
             return
         }
         appRemote.userAPI?.fetchCapabilities(callback: { (capabilitiesResult, error) in
             guard error == nil else {
-                result(SpotifyErrorMapper.makeError(code: "getCapabilitiesError", message: error?.localizedDescription ?? ""))
+                completion(.failure(SpotifyErrorMapper.makeError(code: "getCapabilitiesError", message: error?.localizedDescription ?? "")))
                 return
             }
             guard let userCapabilities = capabilitiesResult as? SPTAppRemoteUserCapabilities else {
-                result(SpotifyErrorMapper.makeError(code: "getCapabilitiesError", message: error?.localizedDescription ?? ""))
+                completion(.failure(SpotifyErrorMapper.makeError(code: "getCapabilitiesError", message: "Capabilities result is empty")))
                 return
             }
-            result(State.userCapabilitiesDictionary(userCapabilities).json)
+            completion(.success(State.capabilitiesDto(userCapabilities)))
         })
     }
 
-    public func getLibraryState(call: FlutterMethodCall, result: @escaping FlutterResult) {
+    func getLibraryState(
+        spotifyUri: String,
+        completion: @escaping (Result<LibraryStateDto?, Error>) -> Void
+    ) {
         guard let appRemote = remoteManager.appRemote else {
-            result(SpotifyErrorMapper.notConnectedError())
+            completion(.failure(SpotifyErrorMapper.notConnectedError()))
             return
         }
-        guard let swiftArguments = call.arguments as? [String: Any],
-              let uri = swiftArguments[SpotifySdkConstants.paramSpotifyUri] as? String else {
-            result(SpotifyErrorMapper.argumentError("No URI was specified"))
-            return
-        }
-        appRemote.userAPI?.fetchLibraryState(forURI: uri, callback: { libraryStateResult, error in
+        appRemote.userAPI?.fetchLibraryState(forURI: spotifyUri, callback: { libraryStateResult, error in
             guard error == nil else {
-                result(SpotifyErrorMapper.makeError(code: "fetchLibraryStateError", message: error?.localizedDescription ?? ""))
+                completion(.failure(SpotifyErrorMapper.makeError(code: "fetchLibraryStateError", message: error?.localizedDescription ?? "")))
                 return
             }
             guard let libraryState = libraryStateResult as? SPTAppRemoteLibraryState else {
-                result(SpotifyErrorMapper.makeError(code: "fetchLibraryStateError", message: error?.localizedDescription ?? ""))
+                completion(.failure(SpotifyErrorMapper.makeError(code: "fetchLibraryStateError", message: "LibraryState result is empty")))
                 return
             }
-            result(State.libraryStateDictionary(libraryState).json)
+            completion(.success(State.libraryStateDto(libraryState)))
         })
     }
 }

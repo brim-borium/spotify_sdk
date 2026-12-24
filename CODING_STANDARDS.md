@@ -6,11 +6,12 @@ Guidelines and standards enforced during code review (via `/code-review`).
 
 ## 1. Architectural Patterns
 
-### Centralized Bridge Pattern
-- **Central Constants**: Store all method channel names and parameter keys in `packages/spotify_sdk_platform_interface/lib/platform_channels.dart`, mirrored natively in `SpotifySdkConstants.kt` (Android) and `SpotifySdkConstants.swift` (iOS).
+### Pigeon-Generated Platform Bridge (Android & iOS)
+- **Single Canonical Schema**: Define all native host methods, typed DTOs, enums, and the 5 event streams in `packages/spotify_sdk_platform_interface/pigeons/spotify_sdk_api.dart` using `pigeon` (`@HostApi` + `@asyncCallback` for async methods and `Stream<T>`). Never edit generated `*.g.dart`, `*.g.kt`, or `*.g.swift` files manually; regenerate via `melos run generate:all`.
+- **Internal Wire DTOs -> Public Domain Models**: Keep generated `*Dto` types internal (`lib/src/generated/spotify_sdk_api.g.dart`) and map them inside `PigeonSpotifySdk` to the public domain models in `packages/spotify_sdk_platform_interface/lib/models/`.
 - **Consolidated API**: Expose public methods and event streams through `packages/spotify_sdk/lib/spotify_sdk.dart`.
-- **Synchronized Channels**: Support all 5 standard event channels across all platforms (`player_state`, `player_context`, `connection_status`, `capabilities`, `user_status`).
-- **Eager StreamHandler Registration**: Register all 5 `EventChannel` stream handlers eagerly on engine attachment (`onAttachedToEngine` on Android, `register(with:)` on iOS) so pre-connect Dart `.listen()` calls never fail with `MissingPluginException`; attach and detach the underlying native remote API on session connect/disconnect.
+- **Synchronized Event Streams**: Support all 5 standard event streams across all platforms (`playerState`, `playerContext`, `connectionStatus`, `capabilities`, `userStatus`).
+- **Eager Bridge Registration & Broadcast Semantics**: Register `SpotifyHostApi` eagerly on engine attachment (`onAttachedToEngine` on Android, `register(with:)` on iOS) so pre-connect Dart `.listen()` calls never fail; attach and detach the underlying native remote API on session connect/disconnect, and expose shared ref-counted broadcast streams in `PigeonSpotifySdk`.
 
 ---
 
@@ -35,8 +36,7 @@ Guidelines and standards enforced during code review (via `/code-review`).
 ## 4. Naming & Style Conventions
 
 - **Dart APIs**: Use `camelCase` for methods, parameters, and variables.
-- **Native Bridges**: Match Dart method casing exactly across Kotlin, Swift, and JavaScript.
-- **Event Channels**: Append `_subscription` suffix to all event channel names.
+- **Pigeon Schema**: Prefix wire DTOs/enums with `*Dto` (never `Pigeon*`) and declare `Stream<T>` methods with `subscribe*` names on `SpotifyHostApi`.
 - **Formatting**: Adhere to standard `dart format` across all Dart code.
 
 ---

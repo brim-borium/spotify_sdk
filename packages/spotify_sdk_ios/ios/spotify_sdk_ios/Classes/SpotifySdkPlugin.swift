@@ -1,7 +1,7 @@
 import Flutter
 import SpotifyiOS
 
-public class SpotifySdkPlugin: NSObject, FlutterPlugin {
+public class SpotifySdkPlugin: NSObject, FlutterPlugin, SpotifyHostApi {
     private static var instance = SpotifySdkPlugin()
 
     private let remoteManager = RemoteManager.shared
@@ -11,16 +11,12 @@ public class SpotifySdkPlugin: NSObject, FlutterPlugin {
     private lazy var imageHandler = ImageHandler(remoteManager: remoteManager)
 
     public static func register(with registrar: FlutterPluginRegistrar) {
-        guard RemoteManager.playerStateChannel == nil else {
+        guard !instance.remoteManager.isRegistered else {
             return
         }
-        let spotifySDKChannel = FlutterMethodChannel(name: SpotifySdkConstants.channelSpotifySdk, binaryMessenger: registrar.messenger())
-        let connectionStatusChannel = FlutterEventChannel(name: SpotifySdkConstants.channelConnectionStatus, binaryMessenger: registrar.messenger())
-        RemoteManager.connectionStatusChannel = connectionStatusChannel
-        RemoteManager.playerStateChannel = FlutterEventChannel(name: SpotifySdkConstants.channelPlayerState, binaryMessenger: registrar.messenger())
-        RemoteManager.playerContextChannel = FlutterEventChannel(name: SpotifySdkConstants.channelPlayerContext, binaryMessenger: registrar.messenger())
-        RemoteManager.capabilitiesChannel = FlutterEventChannel(name: SpotifySdkConstants.channelCapabilities, binaryMessenger: registrar.messenger())
-        RemoteManager.userStatusChannel = FlutterEventChannel(name: SpotifySdkConstants.channelUserStatus, binaryMessenger: registrar.messenger())
+        instance.remoteManager.isRegistered = true
+
+        SpotifyHostApiSetup.setUp(binaryMessenger: registrar.messenger(), api: instance)
 
         registrar.addApplicationDelegate(instance)
 
@@ -30,98 +26,205 @@ public class SpotifySdkPlugin: NSObject, FlutterPlugin {
                 (registrar as AnyObject).perform(selector, with: instance)
             }
         }
-        registrar.addMethodCallDelegate(instance, channel: spotifySDKChannel)
-
-        instance.remoteManager.connectionStatusHandler = ConnectionStatusHandler()
-        connectionStatusChannel.setStreamHandler(instance.remoteManager.connectionStatusHandler)
-
-        instance.remoteManager.playerStateHandler = PlayerStateHandler(playerDelegate: instance.remoteManager.playerDelegate)
-        RemoteManager.playerStateChannel?.setStreamHandler(instance.remoteManager.playerStateHandler)
-
-        instance.remoteManager.playerContextHandler = PlayerContextHandler(playerDelegate: instance.remoteManager.playerDelegate)
-        RemoteManager.playerContextChannel?.setStreamHandler(instance.remoteManager.playerContextHandler)
-
-        instance.remoteManager.capabilitiesHandler = CapabilitiesHandler()
-        RemoteManager.capabilitiesChannel?.setStreamHandler(instance.remoteManager.capabilitiesHandler)
-
-        instance.remoteManager.userStatusHandler = UserStatusHandler()
-        RemoteManager.userStatusChannel?.setStreamHandler(instance.remoteManager.userStatusHandler)
     }
 
-    public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
-        switch call.method {
-        // Auth & Session
-        case SpotifySdkConstants.methodConnectToSpotify:
-            authHandler.connectToSpotify(call: call, result: result)
-        case SpotifySdkConstants.methodGetAccessToken:
-            authHandler.getAccessToken(call: call, result: result)
-        case SpotifySdkConstants.methodGetSwapToken:
-            authHandler.getSwapToken(call: call, result: result)
-        case SpotifySdkConstants.methodIsSpotifyInstalled:
-            authHandler.isSpotifyInstalled(result: result)
-        case SpotifySdkConstants.methodDisconnectFromSpotify:
-            authHandler.disconnect(result: result)
+    // MARK: - SpotifyHostApi (Auth & Session)
 
-        // Playback & Controls
-        case SpotifySdkConstants.methodGetPlayerState:
-            playerHandler.getPlayerState(result: result)
-        case SpotifySdkConstants.methodPlay:
-            playerHandler.play(call: call, result: result)
-        case SpotifySdkConstants.methodPause:
-            playerHandler.pause(result: result)
-        case SpotifySdkConstants.methodResume:
-            playerHandler.resume(result: result)
-        case SpotifySdkConstants.methodQueueTrack:
-            playerHandler.queueTrack(call: call, result: result)
-        case SpotifySdkConstants.methodSkipNext:
-            playerHandler.skipNext(result: result)
-        case SpotifySdkConstants.methodSkipPrevious:
-            playerHandler.skipPrevious(result: result)
-        case SpotifySdkConstants.methodSkipToIndex:
-            playerHandler.skipToIndex(call: call, result: result)
-        case SpotifySdkConstants.methodSeekTo:
-            playerHandler.seekTo(call: call, result: result)
-        case SpotifySdkConstants.methodSeekToRelativePosition:
-            playerHandler.seekToRelativePosition(call: call, result: result)
-        case SpotifySdkConstants.methodSetPodcastPlaybackSpeed:
-            playerHandler.setPodcastPlaybackSpeed(call: call, result: result)
-        case SpotifySdkConstants.methodGetCrossfadeState:
-            playerHandler.getCrossfadeState(result: result)
-        case SpotifySdkConstants.methodSetShuffle:
-            playerHandler.setShuffle(call: call, result: result)
-        case SpotifySdkConstants.methodToggleShuffle:
-            playerHandler.toggleShuffle(result: result)
-        case SpotifySdkConstants.methodSetRepeatMode:
-            playerHandler.setRepeatMode(call: call, result: result)
-        case SpotifySdkConstants.methodToggleRepeat:
-            playerHandler.toggleRepeat(result: result)
-        case SpotifySdkConstants.methodSwitchToLocalDevice:
-            playerHandler.switchToLocalDevice(result: result)
-
-        // User Library & Capabilities
-        case SpotifySdkConstants.methodAddToLibrary:
-            libraryHandler.addToLibrary(call: call, result: result)
-        case SpotifySdkConstants.methodRemoveFromLibrary:
-            libraryHandler.removeFromLibrary(call: call, result: result)
-        case SpotifySdkConstants.methodGetCapabilities:
-            libraryHandler.getCapabilities(result: result)
-        case SpotifySdkConstants.methodGetLibraryState, SpotifySdkConstants.getLibraryState:
-            libraryHandler.getLibraryState(call: call, result: result)
-
-        // Cover Art Images
-        case SpotifySdkConstants.methodGetImage:
-            imageHandler.getImage(call: call, result: result)
-
-        default:
-            result(FlutterMethodNotImplemented)
-        }
+    func connectToSpotifyRemote(
+        request: ConnectRequestDto,
+        completion: @escaping (Result<Bool, Error>) -> Void
+    ) {
+        authHandler.connectToSpotify(request: request, completion: completion)
     }
 
-    public func application(_ application: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+    func getAccessToken(
+        request: AccessTokenRequestDto,
+        completion: @escaping (Result<String, Error>) -> Void
+    ) {
+        authHandler.getAccessToken(request: request, completion: completion)
+    }
+
+    func getSwapToken(
+        request: SwapTokenRequestDto,
+        completion: @escaping (Result<String, Error>) -> Void
+    ) {
+        authHandler.getSwapToken(request: request, completion: completion)
+    }
+
+    func isSpotifyInstalled() throws -> Bool {
+        return authHandler.isSpotifyInstalled()
+    }
+
+    func disconnect(completion: @escaping (Result<Bool, Error>) -> Void) {
+        authHandler.disconnect(completion: completion)
+    }
+
+    // MARK: - SpotifyHostApi (Playback & Controls)
+
+    func getCrossFadeState(completion: @escaping (Result<CrossfadeStateDto?, Error>) -> Void) {
+        playerHandler.getCrossfadeState(completion: completion)
+    }
+
+    func getPlayerState(completion: @escaping (Result<PlayerStateDto?, Error>) -> Void) {
+        playerHandler.getPlayerState(completion: completion)
+    }
+
+    func queue(spotifyUri: String, completion: @escaping (Result<Void, Error>) -> Void) {
+        playerHandler.queueTrack(spotifyUri: spotifyUri, completion: completion)
+    }
+
+    func play(
+        spotifyUri: String,
+        asRadio: Bool,
+        completion: @escaping (Result<Void, Error>) -> Void
+    ) {
+        playerHandler.play(spotifyUri: spotifyUri, asRadio: asRadio, completion: completion)
+    }
+
+    func pause(completion: @escaping (Result<Void, Error>) -> Void) {
+        playerHandler.pause(completion: completion)
+    }
+
+    func resume(completion: @escaping (Result<Void, Error>) -> Void) {
+        playerHandler.resume(completion: completion)
+    }
+
+    func setPodcastPlaybackSpeed(
+        speed: PodcastPlaybackSpeedDto,
+        completion: @escaping (Result<Void, Error>) -> Void
+    ) {
+        playerHandler.setPodcastPlaybackSpeed(speed: speed, completion: completion)
+    }
+
+    func skipNext(completion: @escaping (Result<Void, Error>) -> Void) {
+        playerHandler.skipNext(completion: completion)
+    }
+
+    func skipPrevious(completion: @escaping (Result<Void, Error>) -> Void) {
+        playerHandler.skipPrevious(completion: completion)
+    }
+
+    func skipToIndex(
+        spotifyUri: String,
+        trackIndex: Int64,
+        completion: @escaping (Result<Void, Error>) -> Void
+    ) {
+        playerHandler.skipToIndex(spotifyUri: spotifyUri, trackIndex: trackIndex, completion: completion)
+    }
+
+    func seekTo(
+        positionedMilliseconds: Int64,
+        completion: @escaping (Result<Void, Error>) -> Void
+    ) {
+        playerHandler.seekTo(positionedMilliseconds: positionedMilliseconds, completion: completion)
+    }
+
+    func seekToRelativePosition(
+        relativeMilliseconds: Int64,
+        completion: @escaping (Result<Void, Error>) -> Void
+    ) {
+        playerHandler.seekToRelativePosition(relativeMilliseconds: relativeMilliseconds, completion: completion)
+    }
+
+    func switchToLocalDevice(completion: @escaping (Result<Void, Error>) -> Void) {
+        playerHandler.switchToLocalDevice(completion: completion)
+    }
+
+    func toggleShuffle(completion: @escaping (Result<Void, Error>) -> Void) {
+        playerHandler.toggleShuffle(completion: completion)
+    }
+
+    func toggleRepeat(completion: @escaping (Result<Void, Error>) -> Void) {
+        playerHandler.toggleRepeat(completion: completion)
+    }
+
+    func setShuffle(shuffle: Bool, completion: @escaping (Result<Void, Error>) -> Void) {
+        playerHandler.setShuffle(shuffle: shuffle, completion: completion)
+    }
+
+    func setRepeatMode(
+        repeatMode: RepeatModeDto,
+        completion: @escaping (Result<Void, Error>) -> Void
+    ) {
+        playerHandler.setRepeatMode(repeatMode: repeatMode, completion: completion)
+    }
+
+    // MARK: - SpotifyHostApi (Library & Cover Art)
+
+    func addToLibrary(spotifyUri: String, completion: @escaping (Result<Void, Error>) -> Void) {
+        libraryHandler.addToLibrary(spotifyUri: spotifyUri, completion: completion)
+    }
+
+    func removeFromLibrary(spotifyUri: String, completion: @escaping (Result<Void, Error>) -> Void) {
+        libraryHandler.removeFromLibrary(spotifyUri: spotifyUri, completion: completion)
+    }
+
+    func getCapabilities(completion: @escaping (Result<CapabilitiesDto?, Error>) -> Void) {
+        libraryHandler.getCapabilities(completion: completion)
+    }
+
+    func getLibraryState(
+        spotifyUri: String,
+        completion: @escaping (Result<LibraryStateDto?, Error>) -> Void
+    ) {
+        libraryHandler.getLibraryState(spotifyUri: spotifyUri, completion: completion)
+    }
+
+    func getImage(
+        imageUri: String,
+        dimension: ImageDimensionDto,
+        completion: @escaping (Result<FlutterStandardTypedData?, Error>) -> Void
+    ) {
+        imageHandler.getImage(imageUri: imageUri, dimension: dimension, completion: completion)
+    }
+
+    // MARK: - SpotifyHostApi (Event Streams)
+
+    func subscribePlayerContext(
+        sink: SpotifySdkApiPigeonEventSink<PlayerContextDto>
+    ) -> (() -> Void)? {
+        return remoteManager.playerContextHandler.listen(sink: sink)
+    }
+
+    func subscribePlayerState(
+        sink: SpotifySdkApiPigeonEventSink<PlayerStateDto>
+    ) -> (() -> Void)? {
+        return remoteManager.playerStateHandler.listen(sink: sink)
+    }
+
+    func subscribeConnectionStatus(
+        sink: SpotifySdkApiPigeonEventSink<ConnectionStatusDto>
+    ) -> (() -> Void)? {
+        return remoteManager.connectionStatusHandler.listen(sink: sink)
+    }
+
+    func subscribeCapabilities(
+        sink: SpotifySdkApiPigeonEventSink<CapabilitiesDto>
+    ) -> (() -> Void)? {
+        return remoteManager.capabilitiesHandler.listen(sink: sink)
+    }
+
+    func subscribeUserStatus(
+        sink: SpotifySdkApiPigeonEventSink<UserStatusDto>
+    ) -> (() -> Void)? {
+        return remoteManager.userStatusHandler.listen(sink: sink)
+    }
+
+    // MARK: - URL & Universal Link Callbacks
+
+    public func application(
+        _ application: UIApplication,
+        open url: URL,
+        options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+    ) -> Bool {
         return handleIncomingURL(url, application: application, options: options)
     }
 
-    public func application(_ application: UIApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([Any]) -> Void) -> Bool {
+    public func application(
+        _ application: UIApplication,
+        continue userActivity: NSUserActivity,
+        restorationHandler: @escaping ([Any]) -> Void
+    ) -> Bool {
         return handleIncomingUserActivity(userActivity, application: application)
     }
 
@@ -174,16 +277,22 @@ public class SpotifySdkPlugin: NSObject, FlutterPlugin {
 
     private func setAccessTokenFromURL(url: URL) {
         guard let appRemote = remoteManager.appRemote else {
-            remoteManager.connectionStatusHandler?.completePendingResults(
-                with: SpotifyErrorMapper.makeError(code: SpotifyErrorCode.errorConnection, message: "AppRemote is null")
+            remoteManager.connectionStatusHandler.completePendingResults(
+                with: SpotifyErrorMapper.makeError(
+                    code: SpotifyErrorCode.errorConnection,
+                    message: "AppRemote is null"
+                )
             )
             return
         }
 
         guard let token = appRemote.authorizationParameters(from: url)?[SPTAppRemoteAccessTokenKey] else {
             let errorDescription = appRemote.authorizationParameters(from: url)?[SPTAppRemoteErrorDescriptionKey] ?? "Failed to retrieve access token"
-            remoteManager.connectionStatusHandler?.completePendingResults(
-                with: SpotifyErrorMapper.makeError(code: SpotifyErrorCode.authenticationTokenError, message: errorDescription)
+            remoteManager.connectionStatusHandler.completePendingResults(
+                with: SpotifyErrorMapper.makeError(
+                    code: SpotifyErrorCode.authenticationTokenError,
+                    message: errorDescription
+                )
             )
             return
         }

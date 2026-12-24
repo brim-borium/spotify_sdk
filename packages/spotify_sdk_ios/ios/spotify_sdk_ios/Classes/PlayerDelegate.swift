@@ -1,14 +1,11 @@
 import SpotifyiOS
-import Flutter
 
 class PlayerDelegate: NSObject, SPTAppRemotePlayerStateDelegate {
-
-    var playerStateSink: FlutterEventSink?
-    var playerContextSink: FlutterEventSink?
+    var playerStateSink: SpotifySdkApiPigeonEventSink<PlayerStateDto>?
+    var playerContextSink: SpotifySdkApiPigeonEventSink<PlayerContextDto>?
 
     func playerStateDidChange(_ playerState: SPTAppRemotePlayerState) {
-        print("playerStateDidChange")
-        playerStateSink?(State.playerStateDictionary(playerState).json)
-        playerContextSink?(State.playerContextDictionary(playerState).json)
+        playerStateSink?.success(State.playerStateDto(playerState))
+        playerContextSink?.success(State.playerContextDto(playerState))
     }
 }

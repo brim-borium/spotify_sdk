@@ -13,7 +13,7 @@ import 'package:spotify_sdk_platform_interface/models/library_state.dart';
 import 'package:spotify_sdk_platform_interface/models/player_context.dart';
 import 'package:spotify_sdk_platform_interface/models/player_state.dart';
 import 'package:spotify_sdk_platform_interface/models/user_status.dart';
-import 'package:spotify_sdk_platform_interface/src/method_channel_spotify_sdk.dart';
+import 'package:spotify_sdk_platform_interface/src/pigeon_spotify_sdk.dart';
 
 export 'package:spotify_sdk_auth/spotify_sdk_auth.dart';
 export 'package:spotify_sdk_platform_interface/enums/image_dimension_enum.dart';
@@ -35,7 +35,7 @@ export 'package:spotify_sdk_platform_interface/models/player_restrictions.dart';
 export 'package:spotify_sdk_platform_interface/models/player_state.dart';
 export 'package:spotify_sdk_platform_interface/models/track.dart';
 export 'package:spotify_sdk_platform_interface/models/user_status.dart';
-export 'package:spotify_sdk_platform_interface/src/method_channel_spotify_sdk.dart';
+export 'package:spotify_sdk_platform_interface/src/pigeon_spotify_sdk.dart';
 
 /// The interface that implementations of spotify_sdk must implement.
 abstract class SpotifySdkPlatform extends PlatformInterface {
@@ -44,11 +44,11 @@ abstract class SpotifySdkPlatform extends PlatformInterface {
 
   static final Object _token = Object();
 
-  static SpotifySdkPlatform _instance = MethodChannelSpotifySdk();
+  static SpotifySdkPlatform _instance = PigeonSpotifySdk();
 
   /// The default instance of [SpotifySdkPlatform] to use.
   ///
-  /// Defaults to [MethodChannelSpotifySdk].
+  /// Defaults to [PigeonSpotifySdk].
   static SpotifySdkPlatform get instance => _instance;
 
   /// Platform-specific implementations should set this with their own

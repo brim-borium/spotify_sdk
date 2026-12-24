@@ -207,7 +207,7 @@ abstract class SpotifyException implements Exception {
       );
     }
 
-    if (codeLower.contains('unimplemented')) {
+    if (codeLower.contains('unimplemented') || codeLower == 'channel-error') {
       return SpotifyUnimplementedException(
         msg,
         code: code,

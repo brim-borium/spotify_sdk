@@ -2,17 +2,15 @@ package de.minimalme.spotify_sdk
 
 import com.spotify.protocol.client.ErrorCallback
 import com.spotify.protocol.client.PendingResult
-import com.spotify.protocol.client.Result
 import com.spotify.protocol.client.Subscription
+import com.spotify.protocol.types.Image
+import com.spotify.protocol.types.PlaybackSpeed
+import com.spotify.protocol.types.Repeat
 import com.spotify.sdk.android.auth.AuthorizationResponse
 import de.minimalme.spotify_sdk.handlers.AuthHandler
 import de.minimalme.spotify_sdk.subscriptions.BaseSubscriptionChannel
-import io.flutter.embedding.engine.plugins.FlutterPlugin
+import io.flutter.plugin.common.BasicMessageChannel
 import io.flutter.plugin.common.BinaryMessenger
-import io.flutter.plugin.common.EventChannel
-import io.flutter.plugin.common.MethodCall
-import io.flutter.plugin.common.MethodChannel
-import io.flutter.plugin.common.StandardMethodCodec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -20,12 +18,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteBuffer
-import java.util.concurrent.TimeUnit
 
 class SpotifySdkPluginTest {
 
     private class FakeBinaryMessenger : BinaryMessenger {
         val handlers = mutableMapOf<String, BinaryMessenger.BinaryMessageHandler>()
+        val sentMessages = mutableListOf<Pair<String, Any?>>()
 
         override fun send(channel: String, message: ByteBuffer?) {
             send(channel, message, null)
@@ -34,12 +32,18 @@ class SpotifySdkPluginTest {
         override fun send(
             channel: String,
             message: ByteBuffer?,
-            callback: BinaryMessenger.BinaryReply?
+            callback: BinaryMessenger.BinaryReply?,
         ) {
+            val decoded = message?.let {
+                it.rewind()
+                SpotifyHostApi.codec.decodeMessage(it)
+            }
+            sentMessages.add(channel to decoded)
             val handler = handlers[channel]
             if (handler == null) {
                 callback?.reply(null)
             } else {
+                message?.rewind()
                 handler.onMessage(message) { reply ->
                     callback?.reply(reply)
                 }
@@ -48,7 +52,7 @@ class SpotifySdkPluginTest {
 
         override fun setMessageHandler(
             channel: String,
-            handler: BinaryMessenger.BinaryMessageHandler?
+            handler: BinaryMessenger.BinaryMessageHandler?,
         ) {
             if (handler == null) {
                 handlers.remove(channel)
@@ -59,123 +63,155 @@ class SpotifySdkPluginTest {
     }
 
     @Test
-    fun eventChannelsAcceptListenBeforeSpotifyConnected() {
+    fun pigeonHostApiRegistersAllMethodsAndStreamsBeforeSpotifyConnected() {
         val messenger = FakeBinaryMessenger()
         val plugin = SpotifySdkPlugin()
 
-        plugin.registerChannels(messenger, null)
+        plugin.registerApi(messenger, null)
 
-        val channels = listOf(
-            SpotifySdkConstants.CHANNEL_CONNECTION_STATUS,
-            SpotifySdkConstants.CHANNEL_PLAYER_STATE,
-            SpotifySdkConstants.CHANNEL_PLAYER_CONTEXT,
-            SpotifySdkConstants.CHANNEL_CAPABILITIES,
-            SpotifySdkConstants.CHANNEL_USER_STATUS,
+        val expectedChannels = listOf(
+            "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.connectToSpotifyRemote",
+            "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.isSpotifyInstalled",
+            "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.subscribePlayerContext",
+            "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.subscribePlayerState",
+            "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.subscribeConnectionStatus",
+            "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.subscribeCapabilities",
+            "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.subscribeUserStatus",
         )
 
-        val listenCall = StandardMethodCodec.INSTANCE.encodeMethodCall(MethodCall("listen", null))
-
-        for (channel in channels) {
-            var replyBytes: ByteBuffer? = null
-            var replied = false
-            listenCall.rewind()
-            messenger.send(channel, listenCall) { reply ->
-                replied = true
-                replyBytes = reply
-            }
-            assertTrue("Expected reply on channel $channel", replied)
-            // When no StreamHandler is registered on EventChannel, BinaryMessenger replies with null,
-            // which Flutter's MethodChannel decodes as MissingPluginException!
-            assertNotNull(
-                "MissingPluginException: No implementation found for method listen on channel $channel",
-                replyBytes
+        for (channel in expectedChannels) {
+            assertTrue(
+                "Expected Pigeon channel handler to be registered eagerly: $channel",
+                messenger.handlers.containsKey(channel),
             )
         }
     }
 
-    private class FakeSubscription : Subscription<Map<String, String>>(null, null) {
+    private class FakeSubscription : Subscription<String>(null, null) {
         var cancelled = false
-        var eventCallback: EventCallback<Map<String, String>>? = null
+        var eventCallback: EventCallback<String>? = null
+        var errorCallback: ErrorCallback? = null
 
         override fun cancel() {
             cancelled = true
         }
 
-        override fun setEventCallback(callback: EventCallback<Map<String, String>>?): Subscription<Map<String, String>> {
+        override fun setEventCallback(callback: EventCallback<String>?): Subscription<String> {
             eventCallback = callback
             return this
         }
 
-        override fun setErrorCallback(callback: ErrorCallback?): PendingResult<Map<String, String>> = this
+        override fun setErrorCallback(callback: ErrorCallback?): PendingResult<String> {
+            errorCallback = callback
+            return this
+        }
     }
 
     @Test
-    fun baseSubscriptionChannelSubscribesOnAttachAndCancelsOnDetach() {
+    fun baseSubscriptionChannelSubscribesOnAttachAndCancelsOnDetachAndClose() {
         var latestSub: FakeSubscription? = null
-        val handler = object : BaseSubscriptionChannel<String, Map<String, String>>(
+        val handler = object : BaseSubscriptionChannel<String, String, CapabilitiesDto>(
             errorCode = "testError",
             errorMessage = "test message",
         ) {
-            override fun createSubscription(api: String): Subscription<Map<String, String>> {
+            override fun createSubscription(api: String): Subscription<String> {
                 return FakeSubscription().also { latestSub = it }
             }
+
+            override fun mapEvent(event: String): CapabilitiesDto =
+                CapabilitiesDto(canPlayOnDemand = event == "premium")
         }
 
-        val emittedEvents = mutableListOf<Any?>()
-        val sink = object : EventChannel.EventSink {
-            override fun success(event: Any?) {
-                emittedEvents.add(event)
-            }
-            override fun error(errorCode: String?, errorMessage: String?, errorDetails: Any?) {}
-            override fun endOfStream() {}
-        }
+        val messenger = FakeBinaryMessenger()
+        val channel = BasicMessageChannel<Any?>(messenger, "test.stream", SpotifyHostApi.codec)
+        val sink = SpotifySdkApiPigeonEventSink<CapabilitiesDto>(1L, channel)
 
         // Listen before API is attached
-        handler.onListen(null, sink)
-        assertEquals(null, latestSub)
+        val handle = handler.listen(sink)
+        assertNull(latestSub)
 
-        // Attach API -> triggers subscription and forwards events
+        // Attach API -> triggers subscription and forwards typed DTO
         handler.attachApi("connected_api")
         val sub = latestSub
         assertNotNull(sub)
         assertFalse(sub!!.cancelled)
 
-        sub.eventCallback?.onEvent(mapOf("state" to "playing"))
-        assertEquals(listOf("{\"state\":\"playing\"}"), emittedEvents)
+        sub.eventCallback?.onEvent("premium")
+        assertEquals(1, messenger.sentMessages.size)
+        val frame = messenger.sentMessages.single().second as List<*>
+        assertEquals(CapabilitiesDto(canPlayOnDemand = true), frame[2])
 
         // Detach API -> cancels active subscription
         handler.attachApi(null)
         assertTrue(sub.cancelled)
+
+        // Re-attach and cancel via AutoCloseable handle
+        handler.attachApi("reconnected_api")
+        val secondSub = latestSub
+        assertNotNull(secondSub)
+        assertFalse(secondSub!!.cancelled)
+        handle.close()
+        assertTrue(secondSub.cancelled)
     }
 
-    private class RecordingMethodResult : MethodChannel.Result {
-        var successValue: Any? = null
-        var errorCode: String? = null
-        var errorMessage: String? = null
-        var errorDetails: Any? = null
+    @Test
+    fun baseSubscriptionChannelRecoversOnNewApiAfterErrorWithoutLoopingOnFailedApi() {
+        var subscribeCount = 0
+        var latestSub: FakeSubscription? = null
+        val handler = object : BaseSubscriptionChannel<Any, String, CapabilitiesDto>(
+            errorCode = "testError",
+            errorMessage = "test message",
+        ) {
+            override fun createSubscription(api: Any): Subscription<String> {
+                subscribeCount++
+                return FakeSubscription().also { latestSub = it }
+            }
 
-        override fun success(result: Any?) {
-            successValue = result
+            override fun mapEvent(event: String): CapabilitiesDto =
+                CapabilitiesDto(canPlayOnDemand = event == "premium")
         }
 
-        override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {
-            this.errorCode = errorCode
-            this.errorMessage = errorMessage
-            this.errorDetails = errorDetails
-        }
+        val messenger = FakeBinaryMessenger()
+        val channel = BasicMessageChannel<Any?>(messenger, "test.stream", SpotifyHostApi.codec)
+        val firstSink = SpotifySdkApiPigeonEventSink<CapabilitiesDto>(1L, channel)
+        val firstApi = Any()
 
-        override fun notImplemented() {}
+        val firstHandle = handler.listen(firstSink)
+        firstSink.attachCloseable(firstHandle)
+        handler.attachApi(firstApi)
+        assertEquals(1, subscribeCount)
+
+        // Trigger error callback -> terminates firstSink and remembers failed API.
+        val firstSub = latestSub!!
+        firstSub.errorCallback?.onError(RuntimeException("connection dropped"))
+        assertTrue(firstSub.cancelled)
+        assertEquals(1, messenger.sentMessages.size)
+        val errorFrame = messenger.sentMessages.single().second as List<*>
+        assertEquals("testError", errorFrame[2])
+
+        // Dart re-attaches a fresh sink while the failed API is still referenced:
+        // must NOT immediately re-subscribe to the failed API.
+        val secondSink = SpotifySdkApiPigeonEventSink<CapabilitiesDto>(2L, channel)
+        val secondHandle = handler.listen(secondSink)
+        assertEquals(1, subscribeCount)
+
+        // Reconnecting with a fresh API automatically subscribes using secondSink.
+        handler.attachApi(Any())
+        assertEquals(2, subscribeCount)
+        latestSub.eventCallback?.onEvent("premium")
+        assertEquals(2, messenger.sentMessages.size)
+        val dataFrame = messenger.sentMessages.last().second as List<*>
+        assertEquals(CapabilitiesDto(canPlayOnDemand = true), dataFrame[2])
+
+        secondHandle.close()
     }
 
     @Test
     fun authHandlerMapsCancelledAuthorizationResponseToCancelledErrorCode() {
         val remoteManager = RemoteManager()
         val authHandler = AuthHandler(remoteManager)
-        val result = RecordingMethodResult()
-        remoteManager.pendingOperation = PendingOperation(
-            SpotifySdkConstants.METHOD_GET_ACCESS_TOKEN,
-            result
-        )
+        var captured: Result<String>? = null
+        remoteManager.pendingOperation = PendingOperation("getAccessToken") { captured = it }
 
         val cancelledResponse = AuthorizationResponse.Builder()
             .setType(AuthorizationResponse.Type.CANCELLED)
@@ -183,8 +219,10 @@ class SpotifySdkPluginTest {
 
         authHandler.handleAuthorizationResponse(cancelledResponse)
 
-        assertEquals(SpotifySdkConstants.ERROR_AUTHENTICATION_CANCELLED, result.errorCode)
-        assertEquals("User cancelled Spotify authentication", result.errorMessage)
+        val err = captured?.exceptionOrNull() as? FlutterError
+        assertNotNull(err)
+        assertEquals(SpotifyErrorMapper.ERROR_AUTHENTICATION_CANCELLED, err?.code)
+        assertEquals("User cancelled Spotify authentication", err?.message)
         assertNull(remoteManager.pendingOperation)
     }
 
@@ -193,36 +231,37 @@ class SpotifySdkPluginTest {
         val remoteManager = RemoteManager()
         val authHandler = AuthHandler(remoteManager)
 
-        val tokenResult = RecordingMethodResult()
-        remoteManager.pendingOperation = PendingOperation(SpotifySdkConstants.METHOD_GET_ACCESS_TOKEN, tokenResult)
+        var tokenResult: Result<String>? = null
+        remoteManager.pendingOperation = PendingOperation("getAccessToken") { tokenResult = it }
         authHandler.handleAuthorizationResponse(
             AuthorizationResponse.Builder()
                 .setType(AuthorizationResponse.Type.TOKEN)
                 .setAccessToken("tok_123")
-                .build()
+                .build(),
         )
-        assertEquals("tok_123", tokenResult.successValue)
+        assertEquals("tok_123", tokenResult?.getOrNull())
 
-        val codeResult = RecordingMethodResult()
-        remoteManager.pendingOperation = PendingOperation(SpotifySdkConstants.METHOD_GET_SWAP_TOKEN, codeResult)
+        var codeResult: Result<String>? = null
+        remoteManager.pendingOperation = PendingOperation("getSwapToken") { codeResult = it }
         authHandler.handleAuthorizationResponse(
             AuthorizationResponse.Builder()
                 .setType(AuthorizationResponse.Type.CODE)
                 .setCode("code_456")
-                .build()
+                .build(),
         )
-        assertEquals("code_456", codeResult.successValue)
+        assertEquals("code_456", codeResult?.getOrNull())
 
-        val errResult = RecordingMethodResult()
-        remoteManager.pendingOperation = PendingOperation(SpotifySdkConstants.METHOD_GET_ACCESS_TOKEN, errResult)
+        var errResult: Result<String>? = null
+        remoteManager.pendingOperation = PendingOperation("getAccessToken") { errResult = it }
         authHandler.handleAuthorizationResponse(
             AuthorizationResponse.Builder()
                 .setType(AuthorizationResponse.Type.ERROR)
                 .setError("invalid_client")
-                .build()
+                .build(),
         )
-        assertEquals(SpotifySdkConstants.ERROR_AUTHENTICATION, errResult.errorCode)
-        assertEquals("invalid_client", errResult.errorMessage)
+        val err = errResult?.exceptionOrNull() as? FlutterError
+        assertEquals(SpotifyErrorMapper.ERROR_AUTHENTICATION, err?.code)
+        assertEquals("invalid_client", err?.message)
     }
 
     @Test
@@ -230,12 +269,63 @@ class SpotifySdkPluginTest {
         val remoteManager = RemoteManager()
         val authHandler = AuthHandler(remoteManager)
 
-        val connectResult = RecordingMethodResult()
-        authHandler.connectToSpotify("", "spotify-sdk://auth", connectResult)
-        assertEquals(SpotifySdkConstants.ERROR_AUTHENTICATION, connectResult.errorCode)
+        var connectResult: Result<Boolean>? = null
+        authHandler.connectToSpotify(
+            ConnectRequestDto(
+                clientId = "",
+                redirectUrl = "spotify-sdk://auth",
+                spotifyUri = "",
+                asRadio = false,
+                playerName = "Spotify SDK",
+            ),
+        ) { connectResult = it }
+        assertEquals(
+            SpotifyErrorMapper.ERROR_AUTHENTICATION,
+            (connectResult?.exceptionOrNull() as? FlutterError)?.code,
+        )
 
-        val blankRedirectResult = RecordingMethodResult()
-        authHandler.connectToSpotify("client_123", "   ", blankRedirectResult)
-        assertEquals(SpotifySdkConstants.ERROR_AUTHENTICATION, blankRedirectResult.errorCode)
+        var blankRedirectResult: Result<Boolean>? = null
+        authHandler.connectToSpotify(
+            ConnectRequestDto(
+                clientId = "client_123",
+                redirectUrl = "   ",
+                spotifyUri = "",
+                asRadio = false,
+                playerName = "Spotify SDK",
+            ),
+        ) { blankRedirectResult = it }
+        assertEquals(
+            SpotifyErrorMapper.ERROR_AUTHENTICATION,
+            (blankRedirectResult?.exceptionOrNull() as? FlutterError)?.code,
+        )
+    }
+
+    @Test
+    fun dtoMapperMapsAllImageDimensionsPodcastSpeedsAndRepeatModes() {
+        assertEquals(Image.Dimension.LARGE, SpotifyDtoMapper.toSdkDimension(ImageDimensionDto.LARGE))
+        assertEquals(Image.Dimension.MEDIUM, SpotifyDtoMapper.toSdkDimension(ImageDimensionDto.MEDIUM))
+        assertEquals(Image.Dimension.SMALL, SpotifyDtoMapper.toSdkDimension(ImageDimensionDto.SMALL))
+        assertEquals(Image.Dimension.X_SMALL, SpotifyDtoMapper.toSdkDimension(ImageDimensionDto.X_SMALL))
+        assertEquals(Image.Dimension.THUMBNAIL, SpotifyDtoMapper.toSdkDimension(ImageDimensionDto.THUMBNAIL))
+
+        assertEquals(
+            PlaybackSpeed.PodcastPlaybackSpeed.PLAYBACK_SPEED_50,
+            SpotifyDtoMapper.toSdkPodcastSpeed(PodcastPlaybackSpeedDto.SPEED50),
+        )
+        assertEquals(
+            PlaybackSpeed.PodcastPlaybackSpeed.PLAYBACK_SPEED_150,
+            SpotifyDtoMapper.toSdkPodcastSpeed(PodcastPlaybackSpeedDto.SPEED150),
+        )
+        assertEquals(
+            PlaybackSpeed.PodcastPlaybackSpeed.PLAYBACK_SPEED_300,
+            SpotifyDtoMapper.toSdkPodcastSpeed(PodcastPlaybackSpeedDto.SPEED300),
+        )
+
+        assertEquals(Repeat.OFF, SpotifyDtoMapper.toSdkRepeatMode(RepeatModeDto.OFF))
+        assertEquals(Repeat.ONE, SpotifyDtoMapper.toSdkRepeatMode(RepeatModeDto.TRACK))
+        assertEquals(Repeat.ALL, SpotifyDtoMapper.toSdkRepeatMode(RepeatModeDto.CONTEXT))
+        assertEquals(RepeatModeDto.OFF, SpotifyDtoMapper.toRepeatModeDto(Repeat.OFF))
+        assertEquals(RepeatModeDto.TRACK, SpotifyDtoMapper.toRepeatModeDto(Repeat.ONE))
+        assertEquals(RepeatModeDto.CONTEXT, SpotifyDtoMapper.toRepeatModeDto(Repeat.ALL))
     }
 }
