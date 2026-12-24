@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:spotify_sdk_auth/spotify_sdk_auth.dart';
 import 'package:spotify_sdk_platform_interface/enums/image_dimension_enum.dart';
 import 'package:spotify_sdk_platform_interface/enums/podcast_playback_speed.dart';
 import 'package:spotify_sdk_platform_interface/enums/repeat_mode_enum.dart';
@@ -38,7 +39,8 @@ export 'package:spotify_sdk_platform_interface/models/user_status.dart';
 export 'package:spotify_sdk_platform_interface/src/pigeon_spotify_sdk.dart';
 
 /// The interface that implementations of spotify_sdk must implement.
-abstract class SpotifySdkPlatform extends PlatformInterface {
+abstract class SpotifySdkPlatform extends PlatformInterface
+    implements SpotifyAccessTokenProvider {
   /// Constructs a SpotifySdkPlatform.
   new() : super(token: _token);
 
@@ -74,7 +76,49 @@ abstract class SpotifySdkPlatform extends PlatformInterface {
     );
   }
 
-  /// Returns an access token as a [String].
+  /// Configures the [SpotifyTokenStore] or [SpotifyAuthClient] used for
+  /// serverless PKCE authentication and automatic token refresh.
+  void configureAuth({
+    SpotifyTokenStore? tokenStore,
+    SpotifyAuthClient? authClient,
+  }) {
+    throw UnimplementedError('configureAuth() has not been implemented.');
+  }
+
+  /// Authenticates the user with Spotify using serverless OAuth 2.0 PKCE and
+  /// returns a refreshable [SpotifyToken].
+  ///
+  /// - On **Android**, uses `AuthorizationResponse.Type.CODE` with
+  ///   `PKCEInformation.sha256` (preserving native Spotify app SSO) and
+  ///   exchanges the code client-side via `spotify_sdk_auth`.
+  /// - On **iOS**, presents a silent `ASWebAuthenticationSession` without
+  ///   triggering App Remote playback and exchanges the code client-side via
+  ///   `spotify_sdk_auth`.
+  /// - On **Web**, performs browser popup PKCE via `SpotifyAuthSession`.
+  Future<SpotifyToken> authorize({
+    required String clientId,
+    required String redirectUrl,
+    String? scope,
+    bool showDialog = false,
+    bool prefersEphemeralSession = false,
+  }) {
+    throw UnimplementedError('authorize() has not been implemented.');
+  }
+
+  /// Returns a valid Spotify access token from the active PKCE session,
+  /// transparently refreshing an expired token when a refresh token is
+  /// available.
+  @override
+  Future<String> getValidAccessToken({bool forceRefresh = false}) {
+    throw UnimplementedError('getValidAccessToken() has not been implemented.');
+  }
+
+  /// Returns an access token as a [String] using serverless OAuth 2.0 PKCE.
+  ///
+  /// On Android and iOS, this delegates to [authorize] (silent on iOS; native
+  /// Spotify app SSO with `Type.CODE` + PKCE on Android). [spotifyUri] and
+  /// [asRadio] are kept for backwards compatibility and ignored under PKCE;
+  /// call [connectToSpotifyRemote] when App Remote IPC playback is needed.
   Future<String> getAccessToken({
     required String clientId,
     required String redirectUrl,

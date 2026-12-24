@@ -3,7 +3,6 @@ import SpotifyiOS
 
 class ConnectionStatusHandler: NSObject, SPTAppRemoteDelegate {
     private unowned let remoteManager: RemoteManager
-    var tokenCompletion: ((Result<String, Error>) -> Void)?
     var connectionCompletion: ((Result<Bool, Error>) -> Void)?
     private var eventSink: SpotifySdkApiPigeonEventSink<ConnectionStatusDto>?
 
@@ -24,9 +23,7 @@ class ConnectionStatusHandler: NSObject, SPTAppRemoteDelegate {
 
     func completePendingResults(with error: PigeonError) {
         connectionCompletion?(.failure(error))
-        tokenCompletion?(.failure(error))
         connectionCompletion = nil
-        tokenCompletion = nil
     }
 
     func appRemoteDidEstablishConnection(_ appRemote: SPTAppRemote) {
@@ -34,7 +31,6 @@ class ConnectionStatusHandler: NSObject, SPTAppRemoteDelegate {
         remoteManager.userStatusHandler.updateConnectionStatus(isConnected: true)
 
         connectionCompletion?(.success(true))
-        tokenCompletion?(.success(appRemote.connectionParameters.accessToken ?? ""))
         eventSink?.success(
             ConnectionStatusDto(
                 connected: true,
@@ -45,7 +41,6 @@ class ConnectionStatusHandler: NSObject, SPTAppRemoteDelegate {
         )
 
         connectionCompletion = nil
-        tokenCompletion = nil
     }
 
     func appRemote(_ appRemote: SPTAppRemote, didFailConnectionAttemptWithError error: Error?) {
@@ -55,7 +50,6 @@ class ConnectionStatusHandler: NSObject, SPTAppRemoteDelegate {
         remoteManager.userStatusHandler.updateConnectionStatus(isConnected: false)
         defer {
             connectionCompletion = nil
-            tokenCompletion = nil
         }
 
         eventSink?.success(makeDisconnectedStatus(error: error))
@@ -65,14 +59,12 @@ class ConnectionStatusHandler: NSObject, SPTAppRemoteDelegate {
             let message = error.localizedDescription
             let pigeonError = SpotifyErrorMapper.makeError(code: code, message: message)
             connectionCompletion?(.failure(pigeonError))
-            tokenCompletion?(.failure(pigeonError))
         } else {
             let pigeonError = SpotifyErrorMapper.makeError(
                 code: SpotifyErrorCode.errorConnection,
                 message: "Failed Connection Attempt"
             )
             connectionCompletion?(.failure(pigeonError))
-            tokenCompletion?(.failure(pigeonError))
         }
     }
 

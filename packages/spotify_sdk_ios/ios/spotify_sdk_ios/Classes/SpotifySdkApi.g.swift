@@ -633,57 +633,122 @@ struct ConnectRequestDto: Hashable, CustomStringConvertible {
 }
 
 /// Generated class from Pigeon that represents data sent in messages.
-struct AccessTokenRequestDto: Hashable, CustomStringConvertible {
+struct PkceAuthRequestDto: Hashable, CustomStringConvertible {
   var clientId: String
   var redirectUrl: String
-  var spotifyUri: String
-  var asRadio: Bool
+  var codeVerifier: String
+  var codeChallenge: String
+  var state: String
+  var authorizationUrl: String
   var scope: String? = nil
+  var showDialog: Bool
+  var prefersEphemeralSession: Bool
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
-  static func fromList(_ pigeonVar_list: [Any?]) -> AccessTokenRequestDto? {
+  static func fromList(_ pigeonVar_list: [Any?]) -> PkceAuthRequestDto? {
     let clientId = pigeonVar_list[0] as! String
     let redirectUrl = pigeonVar_list[1] as! String
-    let spotifyUri = pigeonVar_list[2] as! String
-    let asRadio = pigeonVar_list[3] as! Bool
-    let scope: String? = nilOrValue(pigeonVar_list[4])
+    let codeVerifier = pigeonVar_list[2] as! String
+    let codeChallenge = pigeonVar_list[3] as! String
+    let state = pigeonVar_list[4] as! String
+    let authorizationUrl = pigeonVar_list[5] as! String
+    let scope: String? = nilOrValue(pigeonVar_list[6])
+    let showDialog = pigeonVar_list[7] as! Bool
+    let prefersEphemeralSession = pigeonVar_list[8] as! Bool
 
-    return AccessTokenRequestDto(
+    return PkceAuthRequestDto(
       clientId: clientId,
       redirectUrl: redirectUrl,
-      spotifyUri: spotifyUri,
-      asRadio: asRadio,
-      scope: scope
+      codeVerifier: codeVerifier,
+      codeChallenge: codeChallenge,
+      state: state,
+      authorizationUrl: authorizationUrl,
+      scope: scope,
+      showDialog: showDialog,
+      prefersEphemeralSession: prefersEphemeralSession
     )
   }
   func toList() -> [Any?] {
     return [
       clientId,
       redirectUrl,
-      spotifyUri,
-      asRadio,
+      codeVerifier,
+      codeChallenge,
+      state,
+      authorizationUrl,
       scope,
+      showDialog,
+      prefersEphemeralSession,
     ]
   }
-  static func == (lhs: AccessTokenRequestDto, rhs: AccessTokenRequestDto) -> Bool {
+  static func == (lhs: PkceAuthRequestDto, rhs: PkceAuthRequestDto) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return SpotifySdkApiPigeonInternal.deepEquals(lhs.clientId, rhs.clientId) && SpotifySdkApiPigeonInternal.deepEquals(lhs.redirectUrl, rhs.redirectUrl) && SpotifySdkApiPigeonInternal.deepEquals(lhs.spotifyUri, rhs.spotifyUri) && SpotifySdkApiPigeonInternal.deepEquals(lhs.asRadio, rhs.asRadio) && SpotifySdkApiPigeonInternal.deepEquals(lhs.scope, rhs.scope)
+    return SpotifySdkApiPigeonInternal.deepEquals(lhs.clientId, rhs.clientId) && SpotifySdkApiPigeonInternal.deepEquals(lhs.redirectUrl, rhs.redirectUrl) && SpotifySdkApiPigeonInternal.deepEquals(lhs.codeVerifier, rhs.codeVerifier) && SpotifySdkApiPigeonInternal.deepEquals(lhs.codeChallenge, rhs.codeChallenge) && SpotifySdkApiPigeonInternal.deepEquals(lhs.state, rhs.state) && SpotifySdkApiPigeonInternal.deepEquals(lhs.authorizationUrl, rhs.authorizationUrl) && SpotifySdkApiPigeonInternal.deepEquals(lhs.scope, rhs.scope) && SpotifySdkApiPigeonInternal.deepEquals(lhs.showDialog, rhs.showDialog) && SpotifySdkApiPigeonInternal.deepEquals(lhs.prefersEphemeralSession, rhs.prefersEphemeralSession)
   }
 
   func hash(into hasher: inout Hasher) {
-    hasher.combine("AccessTokenRequestDto")
+    hasher.combine("PkceAuthRequestDto")
     SpotifySdkApiPigeonInternal.deepHash(value: clientId, hasher: &hasher)
     SpotifySdkApiPigeonInternal.deepHash(value: redirectUrl, hasher: &hasher)
-    SpotifySdkApiPigeonInternal.deepHash(value: spotifyUri, hasher: &hasher)
-    SpotifySdkApiPigeonInternal.deepHash(value: asRadio, hasher: &hasher)
+    SpotifySdkApiPigeonInternal.deepHash(value: codeVerifier, hasher: &hasher)
+    SpotifySdkApiPigeonInternal.deepHash(value: codeChallenge, hasher: &hasher)
+    SpotifySdkApiPigeonInternal.deepHash(value: state, hasher: &hasher)
+    SpotifySdkApiPigeonInternal.deepHash(value: authorizationUrl, hasher: &hasher)
     SpotifySdkApiPigeonInternal.deepHash(value: scope, hasher: &hasher)
+    SpotifySdkApiPigeonInternal.deepHash(value: showDialog, hasher: &hasher)
+    SpotifySdkApiPigeonInternal.deepHash(value: prefersEphemeralSession, hasher: &hasher)
   }
 
   public var description: String {
-    return "AccessTokenRequestDto(clientId: \(String(describing: clientId)), redirectUrl: \(String(describing: redirectUrl)), spotifyUri: \(String(describing: spotifyUri)), asRadio: \(String(describing: asRadio)), scope: \(String(describing: scope)))"
+    return "PkceAuthRequestDto(clientId: \(String(describing: clientId)), redirectUrl: \(String(describing: redirectUrl)), codeVerifier: \(String(describing: codeVerifier)), codeChallenge: \(String(describing: codeChallenge)), state: \(String(describing: state)), authorizationUrl: \(String(describing: authorizationUrl)), scope: \(String(describing: scope)), showDialog: \(String(describing: showDialog)), prefersEphemeralSession: \(String(describing: prefersEphemeralSession)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct PkceAuthResultDto: Hashable, CustomStringConvertible {
+  var code: String? = nil
+  var state: String? = nil
+  var callbackUrl: String? = nil
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> PkceAuthResultDto? {
+    let code: String? = nilOrValue(pigeonVar_list[0])
+    let state: String? = nilOrValue(pigeonVar_list[1])
+    let callbackUrl: String? = nilOrValue(pigeonVar_list[2])
+
+    return PkceAuthResultDto(
+      code: code,
+      state: state,
+      callbackUrl: callbackUrl
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      code,
+      state,
+      callbackUrl,
+    ]
+  }
+  static func == (lhs: PkceAuthResultDto, rhs: PkceAuthResultDto) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return SpotifySdkApiPigeonInternal.deepEquals(lhs.code, rhs.code) && SpotifySdkApiPigeonInternal.deepEquals(lhs.state, rhs.state) && SpotifySdkApiPigeonInternal.deepEquals(lhs.callbackUrl, rhs.callbackUrl)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("PkceAuthResultDto")
+    SpotifySdkApiPigeonInternal.deepHash(value: code, hasher: &hasher)
+    SpotifySdkApiPigeonInternal.deepHash(value: state, hasher: &hasher)
+    SpotifySdkApiPigeonInternal.deepHash(value: callbackUrl, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "PkceAuthResultDto(code: \(String(describing: code)), state: \(String(describing: state)), callbackUrl: \(String(describing: callbackUrl)))"
   }
 }
 
@@ -1346,32 +1411,34 @@ private class SpotifySdkApiPigeonCodecReader: FlutterStandardReader {
     case 132:
       return ConnectRequestDto.fromList(self.readValue() as! [Any?])
     case 133:
-      return AccessTokenRequestDto.fromList(self.readValue() as! [Any?])
+      return PkceAuthRequestDto.fromList(self.readValue() as! [Any?])
     case 134:
-      return SwapTokenRequestDto.fromList(self.readValue() as! [Any?])
+      return PkceAuthResultDto.fromList(self.readValue() as! [Any?])
     case 135:
-      return AlbumDto.fromList(self.readValue() as! [Any?])
+      return SwapTokenRequestDto.fromList(self.readValue() as! [Any?])
     case 136:
-      return ArtistDto.fromList(self.readValue() as! [Any?])
+      return AlbumDto.fromList(self.readValue() as! [Any?])
     case 137:
-      return CapabilitiesDto.fromList(self.readValue() as! [Any?])
+      return ArtistDto.fromList(self.readValue() as! [Any?])
     case 138:
-      return ConnectionStatusDto.fromList(self.readValue() as! [Any?])
+      return CapabilitiesDto.fromList(self.readValue() as! [Any?])
     case 139:
-      return CrossfadeStateDto.fromList(self.readValue() as! [Any?])
+      return ConnectionStatusDto.fromList(self.readValue() as! [Any?])
     case 140:
-      return LibraryStateDto.fromList(self.readValue() as! [Any?])
+      return CrossfadeStateDto.fromList(self.readValue() as! [Any?])
     case 141:
-      return PlayerContextDto.fromList(self.readValue() as! [Any?])
+      return LibraryStateDto.fromList(self.readValue() as! [Any?])
     case 142:
-      return PlayerOptionsDto.fromList(self.readValue() as! [Any?])
+      return PlayerContextDto.fromList(self.readValue() as! [Any?])
     case 143:
-      return PlayerRestrictionsDto.fromList(self.readValue() as! [Any?])
+      return PlayerOptionsDto.fromList(self.readValue() as! [Any?])
     case 144:
-      return TrackDto.fromList(self.readValue() as! [Any?])
+      return PlayerRestrictionsDto.fromList(self.readValue() as! [Any?])
     case 145:
-      return PlayerStateDto.fromList(self.readValue() as! [Any?])
+      return TrackDto.fromList(self.readValue() as! [Any?])
     case 146:
+      return PlayerStateDto.fromList(self.readValue() as! [Any?])
+    case 147:
       return UserStatusDto.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
@@ -1393,47 +1460,50 @@ private class SpotifySdkApiPigeonCodecWriter: FlutterStandardWriter {
     } else if let value = value as? ConnectRequestDto {
       super.writeByte(132)
       super.writeValue(value.toList())
-    } else if let value = value as? AccessTokenRequestDto {
+    } else if let value = value as? PkceAuthRequestDto {
       super.writeByte(133)
       super.writeValue(value.toList())
-    } else if let value = value as? SwapTokenRequestDto {
+    } else if let value = value as? PkceAuthResultDto {
       super.writeByte(134)
       super.writeValue(value.toList())
-    } else if let value = value as? AlbumDto {
+    } else if let value = value as? SwapTokenRequestDto {
       super.writeByte(135)
       super.writeValue(value.toList())
-    } else if let value = value as? ArtistDto {
+    } else if let value = value as? AlbumDto {
       super.writeByte(136)
       super.writeValue(value.toList())
-    } else if let value = value as? CapabilitiesDto {
+    } else if let value = value as? ArtistDto {
       super.writeByte(137)
       super.writeValue(value.toList())
-    } else if let value = value as? ConnectionStatusDto {
+    } else if let value = value as? CapabilitiesDto {
       super.writeByte(138)
       super.writeValue(value.toList())
-    } else if let value = value as? CrossfadeStateDto {
+    } else if let value = value as? ConnectionStatusDto {
       super.writeByte(139)
       super.writeValue(value.toList())
-    } else if let value = value as? LibraryStateDto {
+    } else if let value = value as? CrossfadeStateDto {
       super.writeByte(140)
       super.writeValue(value.toList())
-    } else if let value = value as? PlayerContextDto {
+    } else if let value = value as? LibraryStateDto {
       super.writeByte(141)
       super.writeValue(value.toList())
-    } else if let value = value as? PlayerOptionsDto {
+    } else if let value = value as? PlayerContextDto {
       super.writeByte(142)
       super.writeValue(value.toList())
-    } else if let value = value as? PlayerRestrictionsDto {
+    } else if let value = value as? PlayerOptionsDto {
       super.writeByte(143)
       super.writeValue(value.toList())
-    } else if let value = value as? TrackDto {
+    } else if let value = value as? PlayerRestrictionsDto {
       super.writeByte(144)
       super.writeValue(value.toList())
-    } else if let value = value as? PlayerStateDto {
+    } else if let value = value as? TrackDto {
       super.writeByte(145)
       super.writeValue(value.toList())
-    } else if let value = value as? UserStatusDto {
+    } else if let value = value as? PlayerStateDto {
       super.writeByte(146)
+      super.writeValue(value.toList())
+    } else if let value = value as? UserStatusDto {
+      super.writeByte(147)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -1459,7 +1529,7 @@ class SpotifySdkApiPigeonCodec: FlutterStandardMessageCodec, @unchecked Sendable
 /// Generated protocol from Pigeon that represents a handler of messages from Flutter.
 protocol SpotifyHostApi {
   func connectToSpotifyRemote(request: ConnectRequestDto, completion: @escaping (Result<Bool, Error>) -> Void)
-  func getAccessToken(request: AccessTokenRequestDto, completion: @escaping (Result<String, Error>) -> Void)
+  func authorizePkce(request: PkceAuthRequestDto, completion: @escaping (Result<PkceAuthResultDto, Error>) -> Void)
   func getSwapToken(request: SwapTokenRequestDto, completion: @escaping (Result<String, Error>) -> Void)
   func isSpotifyInstalled() throws -> Bool
   func disconnect(completion: @escaping (Result<Bool, Error>) -> Void)
@@ -1516,12 +1586,12 @@ class SpotifyHostApiSetup {
     } else {
       connectToSpotifyRemoteChannel.setMessageHandler(nil)
     }
-    let getAccessTokenChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.getAccessToken\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    let authorizePkceChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.authorizePkce\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
-      getAccessTokenChannel.setMessageHandler { message, reply in
+      authorizePkceChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
-        let requestArg = args[0] as! AccessTokenRequestDto
-        api.getAccessToken(request: requestArg) { result in
+        let requestArg = args[0] as! PkceAuthRequestDto
+        api.authorizePkce(request: requestArg) { result in
           switch result {
           case .success(let res):
             reply(wrapResult(res))
@@ -1531,7 +1601,7 @@ class SpotifyHostApiSetup {
         }
       }
     } else {
-      getAccessTokenChannel.setMessageHandler(nil)
+      authorizePkceChannel.setMessageHandler(nil)
     }
     let getSwapTokenChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.getSwapToken\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {

@@ -194,6 +194,42 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     return success;
   });
 
+  @override
+  void configureAuth({
+    SpotifyTokenStore? tokenStore,
+    SpotifyAuthClient? authClient,
+  }) {
+    _authSession.configureAuth(tokenStore: tokenStore, authClient: authClient);
+  }
+
+  @override
+  Future<SpotifyToken> authorize({
+    required String clientId,
+    required String redirectUrl,
+    String? scope,
+    bool showDialog = false,
+    bool prefersEphemeralSession = false,
+  }) => _guard('authorize', () async {
+    if (clientId.trim().isEmpty || redirectUrl.trim().isEmpty) {
+      throw const SpotifyAuthenticationException(
+        'Client id or redirectUrl are not set or have invalid format',
+        code: 'authenticationError',
+      );
+    }
+    return await _authSession.authorizeToken(
+      clientId: clientId,
+      redirectUrl: redirectUrl,
+      scopes: scope ?? defaultScopes,
+      showDialog: showDialog,
+    );
+  });
+
+  @override
+  Future<String> getValidAccessToken({bool forceRefresh = false}) => _guard(
+    'getValidAccessToken',
+    () => _authSession.getValidAccessToken(forceRefresh: forceRefresh),
+  );
+
   Future<String> _getAccessTokenInternal({
     required String clientId,
     required String redirectUrl,

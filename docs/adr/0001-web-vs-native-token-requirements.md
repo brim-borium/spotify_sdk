@@ -1,6 +1,6 @@
 # 1. Web vs Native Access Token Requirements for Remote Connection
 
-- **Status**: Accepted
+- **Status**: Accepted (updated by [ADR-0004](0004-serverless-pkce-auth-across-platforms.md))
 - **Date**: 2026-07-31
 
 ## Context
@@ -15,7 +15,8 @@ We accept a platform-dependent token lifecycle requirement for `connectToSpotify
 
 1. On **iOS and Android**, `accessToken` is optional when calling `connectToSpotifyRemote`, as the underlying native App Remote SDK initiates IPC authentication with the installed Spotify application.
 2. On **Web**, an explicit `accessToken` (obtained via `getAccessToken` or host application OAuth flow) MUST be passed to `connectToSpotifyRemote` to initialize the Web Playback SDK instance.
-3. If an `accessToken` is provided on native platforms, it is stored transiently for web API fallbacks but is not required for IPC connection state.
+3. If an `accessToken` is provided on native platforms, it is passed to the native remote session (on iOS, calling `SPTAppRemote.connect()` directly without `authorizeAndPlayURI`, which succeeds only when the Spotify app is already active in the background) and is not required for standard IPC connection startup.
+4. For Web API authentication across Android, iOS, and Web, OAuth token acquisition (`SpotifySdk.authorize`, `SpotifySdk.getAccessToken`, and `SpotifySdk.getValidAccessToken`) is decoupled from mobile App Remote IPC and uses serverless OAuth 2.0 PKCE via `spotify_sdk_auth` — see [ADR-0004](0004-serverless-pkce-auth-across-platforms.md).
 
 ## Consequences
 

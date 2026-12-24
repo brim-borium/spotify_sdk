@@ -104,5 +104,33 @@ void main() {
       expect(logger.errors, hasLength(1));
       expect(logger.errors.single, contains('getSwapToken'));
     });
+
+    test('authorize validates clientId and redirectUrl', () async {
+      await expectLater(
+        () => plugin.authorize(clientId: '', redirectUrl: ''),
+        throwsA(isA<SpotifyAuthenticationException>()),
+      );
+      expect(logger.errors, hasLength(1));
+      expect(logger.errors.single, contains('authorize'));
+    });
+
+    test(
+      'configureAuth and getValidAccessToken use configured store',
+      () async {
+        final store = InMemorySpotifyTokenStore()
+          ..save(
+            const SpotifyToken(
+              clientId: 'client_web',
+              accessToken: 'web_access_token',
+              refreshToken: 'web_refresh_token',
+              expiry: 4102444800,
+            ),
+          );
+        plugin.configureAuth(tokenStore: store);
+
+        final valid = await plugin.getValidAccessToken();
+        expect(valid, equals('web_access_token'));
+      },
+    );
   });
 }

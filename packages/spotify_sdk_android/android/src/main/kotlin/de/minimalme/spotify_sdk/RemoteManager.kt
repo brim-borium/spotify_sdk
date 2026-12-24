@@ -62,19 +62,19 @@ class RemoteManager {
         }
     }
 
-    fun checkAndSetPendingOperation(
-        methodName: String,
-        callback: (Result<String>) -> Unit,
+    fun <T> checkAndSetPendingOperation(
+        operation: PendingOperation,
+        callback: (Result<T>) -> Unit,
     ): Boolean {
         if (pendingOperation == null) {
-            pendingOperation = PendingOperation(methodName, callback)
+            pendingOperation = operation
             return true
         }
         callback(
             Result.failure(
                 FlutterError(
                     SpotifyErrorMapper.ERROR_PENDING_OPERATION,
-                    "Operation $methodName cannot be started because another operation is pending: ${pendingOperation?.methodName}",
+                    "Operation ${operation.methodName} cannot be started because another operation is pending: ${pendingOperation?.methodName}",
                     "",
                 ),
             ),

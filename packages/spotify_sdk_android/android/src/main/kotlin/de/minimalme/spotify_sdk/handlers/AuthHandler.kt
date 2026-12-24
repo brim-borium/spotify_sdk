@@ -1,5 +1,6 @@
 package de.minimalme.spotify_sdk.handlers
 
+import android.app.Activity
 import android.content.Intent
 import android.util.Log
 import com.spotify.android.appremote.api.ConnectionParams
@@ -8,10 +9,13 @@ import com.spotify.android.appremote.api.SpotifyAppRemote
 import com.spotify.sdk.android.auth.AuthorizationClient
 import com.spotify.sdk.android.auth.AuthorizationRequest
 import com.spotify.sdk.android.auth.AuthorizationResponse
-import de.minimalme.spotify_sdk.AccessTokenRequestDto
+import com.spotify.sdk.android.auth.PKCEInformation
 import de.minimalme.spotify_sdk.ConnectRequestDto
 import de.minimalme.spotify_sdk.ConnectionStatusDto
 import de.minimalme.spotify_sdk.FlutterError
+import de.minimalme.spotify_sdk.PendingOperation
+import de.minimalme.spotify_sdk.PkceAuthRequestDto
+import de.minimalme.spotify_sdk.PkceAuthResultDto
 import de.minimalme.spotify_sdk.RemoteManager
 import de.minimalme.spotify_sdk.SpotifyErrorMapper
 import de.minimalme.spotify_sdk.SwapTokenRequestDto
@@ -94,9 +98,16 @@ class AuthHandler(private val remoteManager: RemoteManager) {
         )
     }
 
-    fun getAccessToken(
-        request: AccessTokenRequestDto,
-        callback: (Result<String>) -> Unit,
+    /**
+     * Initiates OAuth 2.0 Authorization Code flow with PKCE via Spotify Android
+     * Auth SDK 5.0.0 (`AuthorizationResponse.Type.CODE` +
+     * `PKCEInformation.sha256`), preserving native Spotify app SSO when
+     * installed and returning the authorization code to Dart for serverless
+     * client-side token exchange via `spotify_sdk_auth`.
+     */
+    fun authorizePkce(
+        request: PkceAuthRequestDto,
+        callback: (Result<PkceAuthResultDto>) -> Unit,
     ) {
         val activity = remoteManager.applicationActivity
         if (activity == null) {
@@ -104,7 +115,7 @@ class AuthHandler(private val remoteManager: RemoteManager) {
                 Result.failure(
                     FlutterError(
                         SpotifyErrorMapper.ERROR_CONNECTING,
-                        "getAccessToken needs a foreground activity",
+                        "authorizePkce needs a foreground activity",
                         "",
                     ),
                 ),
@@ -123,19 +134,24 @@ class AuthHandler(private val remoteManager: RemoteManager) {
             )
             return
         }
-        if (!remoteManager.checkAndSetPendingOperation("getAccessToken", callback)) {
+        if (request.codeVerifier.isBlank() || request.codeChallenge.isBlank() || request.state.isBlank()) {
+            callback(
+                Result.failure(
+                    FlutterError(
+                        SpotifyErrorMapper.ERROR_AUTHENTICATION,
+                        "PKCE verifier, challenge, and state must not be blank",
+                        "",
+                    ),
+                ),
+            )
+            return
+        }
+        if (!remoteManager.checkAndSetPendingOperation(PendingOperation.PkceAuth(callback), callback)) {
             return
         }
 
-        val scopeArray = request.scope?.split(",")?.toTypedArray()
-        val authRequest = AuthorizationRequest.Builder(
-            request.clientId,
-            AuthorizationResponse.Type.TOKEN,
-            request.redirectUrl,
-        )
-            .setScopes(scopeArray)
-            .build()
-        AuthorizationClient.openLoginActivity(activity, requestCodeAuthentication, authRequest)
+        val authRequest = buildPkceAuthorizationRequest(request)
+        openLoginActivitySafely(activity, authRequest, callback)
     }
 
     fun getSwapToken(
@@ -167,19 +183,71 @@ class AuthHandler(private val remoteManager: RemoteManager) {
             )
             return
         }
-        if (!remoteManager.checkAndSetPendingOperation("getSwapToken", callback)) {
+        if (!remoteManager.checkAndSetPendingOperation(PendingOperation.SwapToken(callback), callback)) {
             return
         }
 
-        val scopeArray = request.scope?.split(",")?.toTypedArray()
-        val authRequest = AuthorizationRequest.Builder(
+        val authRequest = buildSwapTokenAuthorizationRequest(request)
+        openLoginActivitySafely(activity, authRequest, callback)
+    }
+
+    internal fun buildPkceAuthorizationRequest(request: PkceAuthRequestDto): AuthorizationRequest {
+        val builder = AuthorizationRequest.Builder(
             request.clientId,
             AuthorizationResponse.Type.CODE,
             request.redirectUrl,
         )
-            .setScopes(scopeArray)
-            .build()
-        AuthorizationClient.openLoginActivity(activity, requestCodeAuthentication, authRequest)
+            .setState(request.state)
+            .setShowDialog(request.showDialog)
+            .setPkceInformation(
+                PKCEInformation.sha256(
+                    request.codeVerifier,
+                    request.codeChallenge,
+                ),
+            )
+        normalizeScopeArray(request.scope)?.let { builder.setScopes(it) }
+        return builder.build()
+    }
+
+    internal fun buildSwapTokenAuthorizationRequest(request: SwapTokenRequestDto): AuthorizationRequest {
+        val builder = AuthorizationRequest.Builder(
+            request.clientId,
+            AuthorizationResponse.Type.CODE,
+            request.redirectUrl,
+        )
+        normalizeScopeArray(request.scope)?.let { builder.setScopes(it) }
+        return builder.build()
+    }
+
+    internal fun normalizeScopeArray(scope: String?): Array<String>? {
+        if (scope.isNullOrBlank()) {
+            return null
+        }
+        val tokens = scope
+            .split(Regex("[\\s,]+"))
+            .filter { it.isNotBlank() }
+        return if (tokens.isEmpty()) null else tokens.toTypedArray()
+    }
+
+    private fun <T> openLoginActivitySafely(
+        activity: Activity,
+        authRequest: AuthorizationRequest,
+        callback: (Result<T>) -> Unit,
+    ) {
+        try {
+            AuthorizationClient.openLoginActivity(activity, requestCodeAuthentication, authRequest)
+        } catch (e: IllegalStateException) {
+            remoteManager.pendingOperation = null
+            callback(
+                Result.failure(
+                    FlutterError(
+                        SpotifyErrorMapper.ERROR_AUTHENTICATION,
+                        e.message ?: "RedirectUriReceiverActivity is not configured for redirectUri",
+                        "Declare com.spotify.sdk.android.auth.browser.RedirectUriReceiverActivity with a matching <intent-filter> in AndroidManifest.xml.",
+                    ),
+                ),
+            )
+        }
     }
 
     fun isSpotifyInstalled(): Boolean {
@@ -227,45 +295,90 @@ class AuthHandler(private val remoteManager: RemoteManager) {
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
         if (requestCode == requestCodeAuthentication) {
             val response = AuthorizationClient.getResponse(resultCode, data)
-            handleAuthorizationResponse(response)
+            handleAuthorizationResponse(response, resultCode)
             return true
         }
         return false
     }
 
-    internal fun handleAuthorizationResponse(response: AuthorizationResponse) {
+    internal fun handleAuthorizationResponse(
+        response: AuthorizationResponse,
+        resultCode: Int = Activity.RESULT_OK,
+    ) {
         val pending = remoteManager.pendingOperation ?: return
         remoteManager.pendingOperation = null
+
+        // In android-auth 5.0.0, LoginActivity delivers Type.CANCELLED with
+        // RESULT_CANCELED, but AuthorizationClient.getResponse() converts any
+        // non-RESULT_OK intent into Type.EMPTY. Treat both as user cancellation.
+        val isCancelled = response.type == AuthorizationResponse.Type.CANCELLED ||
+            (resultCode == Activity.RESULT_CANCELED && response.type == AuthorizationResponse.Type.EMPTY)
+
+        if (isCancelled) {
+            failPending(
+                pending,
+                FlutterError(
+                    SpotifyErrorMapper.ERROR_AUTHENTICATION_CANCELLED,
+                    "User cancelled Spotify authentication",
+                    null,
+                ),
+            )
+            return
+        }
+
         when (response.type) {
-            AuthorizationResponse.Type.TOKEN -> pending.callback(Result.success(response.accessToken ?: ""))
-            AuthorizationResponse.Type.CODE -> pending.callback(Result.success(response.code ?: ""))
-            AuthorizationResponse.Type.CANCELLED -> pending.callback(
-                Result.failure(
-                    FlutterError(
-                        SpotifyErrorMapper.ERROR_AUTHENTICATION_CANCELLED,
-                        "User cancelled Spotify authentication",
-                        null,
-                    ),
+            AuthorizationResponse.Type.CODE -> {
+                val code = response.code
+                when (pending) {
+                    is PendingOperation.PkceAuth -> {
+                        if (code.isNullOrEmpty()) {
+                            pending.callback(
+                                Result.failure(
+                                    FlutterError(
+                                        SpotifyErrorMapper.ERROR_AUTHENTICATION,
+                                        "Spotify returned an empty authorization code",
+                                        null,
+                                    ),
+                                ),
+                            )
+                        } else {
+                            pending.callback(
+                                Result.success(
+                                    PkceAuthResultDto(
+                                        code = code,
+                                        state = response.state,
+                                        callbackUrl = null,
+                                    ),
+                                ),
+                            )
+                        }
+                    }
+                    is PendingOperation.SwapToken -> pending.callback(Result.success(code ?: ""))
+                }
+            }
+            AuthorizationResponse.Type.ERROR -> failPending(
+                pending,
+                FlutterError(
+                    SpotifyErrorMapper.ERROR_AUTHENTICATION,
+                    response.error ?: "Authentication failed",
+                    null,
                 ),
             )
-            AuthorizationResponse.Type.ERROR -> pending.callback(
-                Result.failure(
-                    FlutterError(
-                        SpotifyErrorMapper.ERROR_AUTHENTICATION,
-                        response.error,
-                        null,
-                    ),
+            else -> failPending(
+                pending,
+                FlutterError(
+                    SpotifyErrorMapper.ERROR_AUTHENTICATION,
+                    "Authentication failed with unknown response type",
+                    null,
                 ),
             )
-            else -> pending.callback(
-                Result.failure(
-                    FlutterError(
-                        SpotifyErrorMapper.ERROR_AUTHENTICATION,
-                        "Authentication failed with unknown response type",
-                        null,
-                    ),
-                ),
-            )
+        }
+    }
+
+    private fun failPending(pending: PendingOperation, error: FlutterError) {
+        when (pending) {
+            is PendingOperation.PkceAuth -> pending.callback(Result.failure(error))
+            is PendingOperation.SwapToken -> pending.callback(Result.failure(error))
         }
     }
 }

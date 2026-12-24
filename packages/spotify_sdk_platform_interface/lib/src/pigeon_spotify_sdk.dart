@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:spotify_sdk_platform_interface/logging/logger.dart';
@@ -8,14 +9,24 @@ import 'package:spotify_sdk_platform_interface/src/generated/spotify_sdk_api.g.d
 /// A Pigeon-backed implementation of [SpotifySdkPlatform] shared by Android
 /// and iOS.
 class PigeonSpotifySdk extends SpotifySdkPlatform {
-  /// Creates a [PigeonSpotifySdk], optionally taking a custom [api] and
-  /// [logger] for testing.
-  new({SpotifyHostApi? api, Logger? logger})
-    : _api = api ?? SpotifyHostApi(),
-      _logger = logger ?? Logger();
+  /// Creates a [PigeonSpotifySdk], optionally taking a custom [api],
+  /// [authClient], [logger], and [random] source for testing.
+  new({
+    SpotifyHostApi? api,
+    SpotifyAuthClient? authClient,
+    Logger? logger,
+    math.Random? random,
+  }) : _api = api ?? SpotifyHostApi(),
+       _authClient = authClient ?? SpotifyAuthClient(random: random),
+       _ownsAuthClient = authClient == null,
+       _logger = logger ?? Logger(),
+       _random = random;
 
   final SpotifyHostApi _api;
   final Logger _logger;
+  final math.Random? _random;
+  SpotifyAuthClient _authClient;
+  bool _ownsAuthClient;
 
   Stream<PlayerContext>? _playerContextStream;
   Stream<PlayerState>? _playerStateStream;
@@ -134,24 +145,145 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
   );
 
   @override
+  void configureAuth({
+    SpotifyTokenStore? tokenStore,
+    SpotifyAuthClient? authClient,
+  }) {
+    if (_ownsAuthClient) {
+      _authClient.close();
+    }
+    if (authClient != null) {
+      _authClient = authClient;
+      _ownsAuthClient = false;
+    } else {
+      _authClient = SpotifyAuthClient(tokenStore: tokenStore, random: _random);
+      _ownsAuthClient = true;
+    }
+  }
+
+  @override
+  Future<SpotifyToken> authorize({
+    required String clientId,
+    required String redirectUrl,
+    String? scope,
+    bool showDialog = false,
+    bool prefersEphemeralSession = false,
+  }) => _guard('authorize', () async {
+    final trimmedClientId = clientId.trim();
+    if (trimmedClientId.isEmpty) {
+      throw const SpotifyAuthenticationException(
+        'Client ID must not be empty.',
+        code: 'authenticationError',
+      );
+    }
+
+    final validatedRedirectUri = RedirectUriValidator.validate(redirectUrl);
+    final pkce = SpotifyPkce.createPair(random: _random);
+    final state = SpotifyPkce.createAuthState(random: _random);
+    final normalizedScope = SpotifyPkce.normalizeScopes(scope);
+
+    final authorizationUri = _authClient.buildAuthorizationUri(
+      clientId: trimmedClientId,
+      redirectUri: validatedRedirectUri,
+      state: state,
+      scopes: normalizedScope ?? '',
+      codeChallenge: pkce.codeChallenge,
+      showDialog: showDialog,
+    );
+
+    final result = await _api.authorizePkce(
+      PkceAuthRequestDto(
+        clientId: trimmedClientId,
+        redirectUrl: validatedRedirectUri.toString(),
+        codeVerifier: pkce.codeVerifier,
+        codeChallenge: pkce.codeChallenge,
+        state: state,
+        authorizationUrl: authorizationUri.toString(),
+        scope: normalizedScope,
+        showDialog: showDialog,
+        prefersEphemeralSession: prefersEphemeralSession,
+      ),
+    );
+
+    final authCode = _extractAuthorizationCode(
+      result: result,
+      expectedState: state,
+    );
+
+    final token = await _authClient.exchangeAuthCode(
+      clientId: trimmedClientId,
+      redirectUrl: validatedRedirectUri.toString(),
+      authCode: authCode,
+      codeVerifier: pkce.codeVerifier,
+    );
+    await _authClient.saveToken(token);
+    return token;
+  });
+
+  @override
+  Future<String> getValidAccessToken({bool forceRefresh = false}) => _guard(
+    'getValidAccessToken',
+    () => _authClient.getValidAccessToken(forceRefresh: forceRefresh),
+  );
+
+  @override
   Future<String> getAccessToken({
     required String clientId,
     required String redirectUrl,
     String spotifyUri = '',
     bool asRadio = false,
     String? scope,
-  }) => _guard(
-    'getAccessToken',
-    () => _api.getAccessToken(
-      AccessTokenRequestDto(
-        clientId: clientId,
-        redirectUrl: redirectUrl,
-        spotifyUri: spotifyUri,
-        asRadio: asRadio,
-        scope: scope,
-      ),
-    ),
-  );
+  }) async {
+    final token = await authorize(
+      clientId: clientId,
+      redirectUrl: redirectUrl,
+      scope: scope,
+    );
+    return token.accessToken;
+  }
+
+  static String _extractAuthorizationCode({
+    required PkceAuthResultDto result,
+    required String expectedState,
+  }) {
+    final callbackUrl = result.callbackUrl;
+    if (callbackUrl != null && callbackUrl.isNotEmpty) {
+      final Uri parsedUri;
+      try {
+        parsedUri = Uri.parse(callbackUrl);
+      } on FormatException catch (e) {
+        throw SpotifyAuthenticationException(
+          'Malformed Spotify callback URI: ${e.message}',
+          code: 'authenticationError',
+          cause: e,
+        );
+      }
+      return SpotifyPkce.parseCallbackUri(
+        callbackUri: parsedUri,
+        expectedState: expectedState,
+      );
+    }
+
+    final code = result.code;
+    if (code == null || code.isEmpty) {
+      throw const SpotifyAuthenticationException(
+        'Missing authorization code in Spotify callback.',
+        code: 'missing_code',
+      );
+    }
+
+    final returnedState = result.state;
+    if (returnedState != null &&
+        returnedState.isNotEmpty &&
+        returnedState != expectedState) {
+      throw const SpotifyAuthenticationException(
+        'OAuth state mismatch. Possible CSRF or stale authorization response.',
+        code: 'invalid_state',
+      );
+    }
+
+    return code;
+  }
 
   @override
   Future<String> getSwapToken({

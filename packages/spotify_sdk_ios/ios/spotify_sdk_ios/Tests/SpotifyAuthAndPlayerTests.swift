@@ -6,6 +6,190 @@ import XCTest
 @testable import spotify_sdk_ios
 
 final class SpotifyAuthAndPlayerTests: XCTestCase {
+    // MARK: - AuthHandler.validatePkceAuthRequest & Silent PKCE (ASWebAuthenticationSession)
+
+    private func makePkceRequest(
+        clientId: String = "client_123",
+        redirectUrl: String = "spotify-sdk://auth",
+        authorizationUrl: String = "https://accounts.spotify.com/authorize?client_id=client_123&response_type=code",
+        prefersEphemeralSession: Bool = false
+    ) -> PkceAuthRequestDto {
+        return PkceAuthRequestDto(
+            clientId: clientId,
+            redirectUrl: redirectUrl,
+            codeVerifier: "verifier_value",
+            codeChallenge: "challenge_value",
+            state: "csrf_state",
+            authorizationUrl: authorizationUrl,
+            scope: "user-read-email",
+            showDialog: false,
+            prefersEphemeralSession: prefersEphemeralSession
+        )
+    }
+
+    func testValidatePkceAuthRequestRejectsInvalidInputs() {
+        let blankClient = AuthHandler.validatePkceAuthRequest(makePkceRequest(clientId: "   "))
+        guard case .invalid(let blankClientErr) = blankClient else {
+            return XCTFail("Expected failure for blank clientId")
+        }
+        XCTAssertEqual(blankClientErr.code, SpotifyErrorCode.authenticationError)
+
+        let nonHttpsAuth = AuthHandler.validatePkceAuthRequest(
+            makePkceRequest(authorizationUrl: "http://accounts.spotify.com/authorize")
+        )
+        guard case .invalid(let nonHttpsErr) = nonHttpsAuth else {
+            return XCTFail("Expected failure for non-https authorizationUrl")
+        }
+        XCTAssertEqual(nonHttpsErr.code, SpotifyErrorCode.authenticationError)
+
+        let insecureHttpRedirect = AuthHandler.validatePkceAuthRequest(
+            makePkceRequest(redirectUrl: "http://example.com/callback")
+        )
+        guard case .invalid(let httpRedirectErr) = insecureHttpRedirect else {
+            return XCTFail("Expected failure for insecure http redirectUrl")
+        }
+        XCTAssertEqual(httpRedirectErr.code, SpotifyErrorCode.authenticationError)
+
+        let httpsOnOlderIos = AuthHandler.validatePkceAuthRequest(
+            makePkceRequest(redirectUrl: "https://example.com/callback"),
+            supportsHttpsCallback: false
+        )
+        guard case .invalid(let olderIosErr) = httpsOnOlderIos else {
+            return XCTFail("Expected failure for https callback on iOS < 17.4")
+        }
+        XCTAssertEqual(olderIosErr.code, SpotifyErrorCode.authenticationError)
+    }
+
+    func testValidatePkceAuthRequestAcceptsCustomSchemeAndIos174HttpsUniversalLink() {
+        let customResult = AuthHandler.validatePkceAuthRequest(
+            makePkceRequest(redirectUrl: "spotify-sdk://auth", prefersEphemeralSession: true),
+            supportsHttpsCallback: false
+        )
+        guard case .valid(let customReq) = customResult else {
+            return XCTFail("Expected valid custom scheme request")
+        }
+        XCTAssertEqual(customReq.callbackMode, .customScheme("spotify-sdk"))
+        XCTAssertTrue(customReq.prefersEphemeralSession)
+
+        let httpsResult = AuthHandler.validatePkceAuthRequest(
+            makePkceRequest(redirectUrl: "https://example.com/spotify/callback"),
+            supportsHttpsCallback: true
+        )
+        guard case .valid(let httpsReq) = httpsResult else {
+            return XCTFail("Expected valid https universal link request on iOS 17.4+")
+        }
+        XCTAssertEqual(httpsReq.callbackMode, .https(host: "example.com", path: "/spotify/callback"))
+    }
+
+    func testAuthorizePkceReturnsCallbackUrlWithoutTriggeringAppRemote() {
+        let remoteManager = RemoteManager()
+        var capturedRequest: PkceAuthRequest?
+        let authHandler = AuthHandler(
+            remoteManager: remoteManager,
+            webAuthSessionLauncher: { request, completion in
+                capturedRequest = request
+                completion(
+                    URL(string: "spotify-sdk://auth?code=ios_silent_code&state=csrf_state"),
+                    nil
+                )
+                return {}
+            }
+        )
+
+        var receivedResult: Result<PkceAuthResultDto, Error>?
+        authHandler.authorizePkce(request: makePkceRequest()) { receivedResult = $0 }
+
+        XCTAssertNotNil(capturedRequest)
+        XCTAssertNil(remoteManager.appRemote)
+        XCTAssertFalse(authHandler.hasPendingPkceAuth)
+        guard case .success(let dto) = receivedResult else {
+            return XCTFail("Expected PkceAuthResultDto success")
+        }
+        XCTAssertEqual(
+            dto.callbackUrl,
+            "spotify-sdk://auth?code=ios_silent_code&state=csrf_state"
+        )
+    }
+
+    func testAuthorizePkceMapsCancellationErrorAndStartFailure() {
+        let remoteManager = RemoteManager()
+
+        // User cancelled login
+        let cancelledHandler = AuthHandler(
+            remoteManager: remoteManager,
+            webAuthSessionLauncher: { _, completion in
+                let cancelError = NSError(
+                    domain: ASWebAuthenticationSessionErrorDomain,
+                    code: ASWebAuthenticationSessionError.canceledLogin.rawValue,
+                    userInfo: [NSLocalizedDescriptionKey: "Cancelled"]
+                )
+                completion(nil, cancelError)
+                return {}
+            }
+        )
+        var cancelledResult: Result<PkceAuthResultDto, Error>?
+        cancelledHandler.authorizePkce(request: makePkceRequest()) { cancelledResult = $0 }
+        guard case .failure(let cancelErr) = cancelledResult,
+              let cancelPigeon = cancelErr as? PigeonError else {
+            return XCTFail("Expected PigeonError on cancel")
+        }
+        XCTAssertEqual(cancelPigeon.code, SpotifyErrorCode.authenticationCancelled)
+
+        // Session start returned false (launcher returns nil)
+        let failedStartHandler = AuthHandler(
+            remoteManager: remoteManager,
+            webAuthSessionLauncher: { _, _ in nil }
+        )
+        var startFailResult: Result<PkceAuthResultDto, Error>?
+        failedStartHandler.authorizePkce(request: makePkceRequest()) { startFailResult = $0 }
+        guard case .failure(let startErr) = startFailResult,
+              let startPigeon = startErr as? PigeonError else {
+            return XCTFail("Expected PigeonError when session fails to start")
+        }
+        XCTAssertEqual(startPigeon.code, SpotifyErrorCode.authenticationError)
+        XCTAssertFalse(failedStartHandler.hasPendingPkceAuth)
+    }
+
+    func testAuthorizePkceSupersedingPendingSessionCancelsFirstRequest() {
+        let remoteManager = RemoteManager()
+        var firstCancelled = false
+        var secondCompletion: ((URL?, Error?) -> Void)?
+        var launchCount = 0
+
+        let authHandler = AuthHandler(
+            remoteManager: remoteManager,
+            webAuthSessionLauncher: { _, completion in
+                launchCount += 1
+                if launchCount == 1 {
+                    return { firstCancelled = true }
+                }
+                secondCompletion = completion
+                return {}
+            }
+        )
+
+        var firstResult: Result<PkceAuthResultDto, Error>?
+        var secondResult: Result<PkceAuthResultDto, Error>?
+
+        authHandler.authorizePkce(request: makePkceRequest()) { firstResult = $0 }
+        XCTAssertTrue(authHandler.hasPendingPkceAuth)
+
+        authHandler.authorizePkce(request: makePkceRequest()) { secondResult = $0 }
+        XCTAssertTrue(firstCancelled)
+        guard case .failure(let firstErr) = firstResult,
+              let firstPigeon = firstErr as? PigeonError else {
+            return XCTFail("Expected first request to fail with cancellation")
+        }
+        XCTAssertEqual(firstPigeon.code, SpotifyErrorCode.authenticationCancelled)
+
+        secondCompletion?(URL(string: "spotify-sdk://auth?code=second&state=csrf_state"), nil)
+        guard case .success(let secondDto) = secondResult else {
+            return XCTFail("Expected second request to succeed")
+        }
+        XCTAssertEqual(secondDto.callbackUrl, "spotify-sdk://auth?code=second&state=csrf_state")
+        XCTAssertFalse(authHandler.hasPendingPkceAuth)
+    }
+
     // MARK: - AuthHandler.validateSwapTokenRequest
 
     func testValidateSwapTokenRequestRejectsEmptyClientId() {

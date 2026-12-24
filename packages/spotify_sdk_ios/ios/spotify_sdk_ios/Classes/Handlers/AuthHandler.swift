@@ -1,5 +1,7 @@
+import AuthenticationServices
 import Flutter
 import SpotifyiOS
+import UIKit
 
 struct SwapTokenRequest: Equatable {
     let clientId: String
@@ -13,7 +15,24 @@ enum SwapTokenValidationResult {
     case invalid(PigeonError)
 }
 
-class AuthHandler: NSObject, SPTSessionManagerDelegate {
+enum PkceCallbackMode: Equatable {
+    case customScheme(String)
+    case https(host: String, path: String)
+}
+
+struct PkceAuthRequest: Equatable {
+    let authorizationURL: URL
+    let redirectURL: URL
+    let callbackMode: PkceCallbackMode
+    let prefersEphemeralSession: Bool
+}
+
+enum PkceAuthValidationResult {
+    case valid(PkceAuthRequest)
+    case invalid(PigeonError)
+}
+
+class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPresentationContextProviding {
     /// Non-routable RFC 2606 placeholder used when callers omit `tokenSwapUrl`.
     ///
     /// `SPTSessionManager` automatically attaches an internal PKCE
@@ -27,17 +46,53 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate {
         string: "https://token-swap.spotify-sdk.invalid"
     )!
 
+    /// Returns `true` when the runtime iOS version supports
+    /// `ASWebAuthenticationSession.Callback.https(host:path:)` (iOS 17.4+).
+    static var supportsHttpsWebAuthCallback: Bool {
+        if #available(iOS 17.4, *) {
+            return true
+        }
+        return false
+    }
+
+    typealias WebAuthSessionLauncher = (
+        _ request: PkceAuthRequest,
+        _ completion: @escaping (URL?, Error?) -> Void
+    ) -> (() -> Void)?
+
     private unowned let remoteManager: RemoteManager
     private var swapTokenCompletion: ((Result<String, Error>) -> Void)?
     private var pendingSwapTokenRedirectURL: URL?
+
+    private var pkceAuthCompletion: ((Result<PkceAuthResultDto, Error>) -> Void)?
+    private var activeWebAuthSession: ASWebAuthenticationSession?
+    private var activeWebAuthCancel: (() -> Void)?
+    private var activePresentationAnchor: UIWindow?
+    private let webAuthSessionLauncher: WebAuthSessionLauncher?
 
     var hasPendingSwapToken: Bool {
         return swapTokenCompletion != nil
     }
 
-    init(remoteManager: RemoteManager) {
+    var hasPendingPkceAuth: Bool {
+        return pkceAuthCompletion != nil
+    }
+
+    init(
+        remoteManager: RemoteManager,
+        webAuthSessionLauncher: WebAuthSessionLauncher? = nil
+    ) {
         self.remoteManager = remoteManager
+        self.webAuthSessionLauncher = webAuthSessionLauncher
         super.init()
+    }
+
+    deinit {
+        activeWebAuthCancel?()
+        activeWebAuthSession?.cancel()
+        activeWebAuthSession = nil
+        activeWebAuthCancel = nil
+        activePresentationAnchor = nil
     }
 
     func connectToSpotify(
@@ -73,37 +128,300 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate {
         }
     }
 
-    func getAccessToken(
-        request: AccessTokenRequestDto,
-        completion: @escaping (Result<String, Error>) -> Void
+    /// Initiates silent browser OAuth 2.0 PKCE authentication via
+    /// `ASWebAuthenticationSession` without triggering App Remote playback
+    /// (`authorizeAndPlayURI`), returning the callback URL to Dart for
+    /// `spotify_sdk_auth` state verification and client-side code exchange.
+    func authorizePkce(
+        request: PkceAuthRequestDto,
+        completion: @escaping (Result<PkceAuthResultDto, Error>) -> Void
     ) {
-        let clientID = request.clientId
-        let url = request.redirectUrl
-        if clientID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-           url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        switch AuthHandler.validatePkceAuthRequest(request) {
+        case .invalid(let error):
+            completion(.failure(error))
+            return
+        case .valid(let validated):
+            let startFlow = { [weak self] in
+                guard let self = self else {
+                    completion(
+                        .failure(
+                            SpotifyErrorMapper.authenticationError(
+                                "Spotify AuthHandler was released before authentication started"
+                            )
+                        )
+                    )
+                    return
+                }
+                self.startValidatedPkceAuth(validated, completion: completion)
+            }
+
+            if Thread.isMainThread {
+                startFlow()
+            } else {
+                DispatchQueue.main.async(execute: startFlow)
+            }
+        }
+    }
+
+    private func startValidatedPkceAuth(
+        _ request: PkceAuthRequest,
+        completion: @escaping (Result<PkceAuthResultDto, Error>) -> Void
+    ) {
+        if let existing = pkceAuthCompletion {
+            pkceAuthCompletion = nil
+            let cancel = activeWebAuthCancel
+            activeWebAuthCancel = nil
+            activeWebAuthSession = nil
+            activePresentationAnchor = nil
+            cancel?()
+            existing(
+                .failure(
+                    SpotifyErrorMapper.makeError(
+                        code: SpotifyErrorCode.authenticationCancelled,
+                        message: "Previous authorizePkce request was superseded by a new request"
+                    )
+                )
+            )
+        }
+
+        pkceAuthCompletion = completion
+        let token = UUID()
+        let handleCompletion: (URL?, Error?) -> Void = { [weak self] callbackURL, error in
+            let finish = { [weak self] in
+                guard let self = self else { return }
+                guard self.activeWebAuthToken == token else { return }
+                self.activeWebAuthToken = nil
+                self.activeWebAuthSession = nil
+                self.activeWebAuthCancel = nil
+                self.activePresentationAnchor = nil
+                guard let pending = self.pkceAuthCompletion else { return }
+                self.pkceAuthCompletion = nil
+                pending(AuthHandler.mapWebAuthSessionCompletion(callbackURL: callbackURL, error: error))
+            }
+            if Thread.isMainThread {
+                finish()
+            } else {
+                DispatchQueue.main.async(execute: finish)
+            }
+        }
+        activeWebAuthToken = token
+
+        if let customLauncher = webAuthSessionLauncher {
+            if let cancel = customLauncher(request, handleCompletion) {
+                if activeWebAuthToken == token {
+                    activeWebAuthCancel = cancel
+                }
+            } else if activeWebAuthToken == token {
+                activeWebAuthToken = nil
+                pkceAuthCompletion = nil
+                completion(
+                    .failure(
+                        SpotifyErrorMapper.authenticationError(
+                            "Failed to start ASWebAuthenticationSession"
+                        )
+                    )
+                )
+            }
+            return
+        }
+
+        guard let anchor = AuthHandler.activeForegroundWindow() else {
+            activeWebAuthToken = nil
+            pkceAuthCompletion = nil
             completion(
                 .failure(
                     SpotifyErrorMapper.authenticationError(
-                        "Client id or redirectUrl are not set or have invalid format"
+                        "No active foreground window available to present Spotify authentication"
                     )
                 )
             )
             return
         }
-        remoteManager.connectionStatusHandler.tokenCompletion = completion
+        activePresentationAnchor = anchor
 
-        do {
-            try connectToSpotifyInternal(
-                clientId: clientID,
-                redirectURL: url,
-                spotifyUri: request.spotifyUri,
-                asRadio: request.asRadio,
-                additionalScopes: request.scope
+        let session: ASWebAuthenticationSession
+        if #available(iOS 17.4, *) {
+            let callback: ASWebAuthenticationSession.Callback
+            switch request.callbackMode {
+            case .https(let host, let path):
+                callback = .https(host: host, path: path)
+            case .customScheme(let scheme):
+                callback = .customScheme(scheme)
+            }
+            session = ASWebAuthenticationSession(
+                url: request.authorizationURL,
+                callback: callback,
+                completionHandler: handleCompletion
             )
-        } catch {
-            remoteManager.connectionStatusHandler.tokenCompletion = nil
-            completion(.failure(mapConnectionInitError(error)))
+        } else {
+            switch request.callbackMode {
+            case .customScheme(let scheme):
+                session = ASWebAuthenticationSession(
+                    url: request.authorizationURL,
+                    callbackURLScheme: scheme,
+                    completionHandler: handleCompletion
+                )
+            case .https:
+                // Already rejected by validatePkceAuthRequest on iOS < 17.4.
+                activeWebAuthToken = nil
+                activePresentationAnchor = nil
+                pkceAuthCompletion = nil
+                completion(
+                    .failure(
+                        SpotifyErrorMapper.authenticationError(
+                            "HTTPS Universal Link callbacks in ASWebAuthenticationSession require iOS 17.4 or newer"
+                        )
+                    )
+                )
+                return
+            }
         }
+
+        session.presentationContextProvider = self
+        session.prefersEphemeralWebBrowserSession = request.prefersEphemeralSession
+        activeWebAuthSession = session
+        activeWebAuthCancel = { [weak session] in
+            session?.cancel()
+        }
+
+        if !session.start() {
+            if activeWebAuthToken == token {
+                activeWebAuthToken = nil
+                activeWebAuthSession = nil
+                activeWebAuthCancel = nil
+                activePresentationAnchor = nil
+                pkceAuthCompletion = nil
+                completion(
+                    .failure(
+                        SpotifyErrorMapper.authenticationError(
+                            "Failed to start ASWebAuthenticationSession"
+                        )
+                    )
+                )
+            }
+        }
+    }
+
+    private var activeWebAuthToken: UUID?
+
+    static func validatePkceAuthRequest(
+        _ request: PkceAuthRequestDto,
+        supportsHttpsCallback: Bool = AuthHandler.supportsHttpsWebAuthCallback
+    ) -> PkceAuthValidationResult {
+        if request.clientId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return .invalid(SpotifyErrorMapper.authenticationError("Client ID is not set"))
+        }
+
+        let trimmedAuthUrl = request.authorizationUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard
+            !trimmedAuthUrl.isEmpty,
+            let authURL = URL(string: trimmedAuthUrl),
+            authURL.scheme?.lowercased() == "https",
+            let authHost = authURL.host,
+            !authHost.isEmpty
+        else {
+            return .invalid(
+                SpotifyErrorMapper.authenticationError(
+                    "Authorization URL is not set or has invalid format"
+                )
+            )
+        }
+
+        let trimmedRedirect = request.redirectUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard
+            !trimmedRedirect.isEmpty,
+            let redirectURL = URL(string: trimmedRedirect),
+            let scheme = redirectURL.scheme,
+            !scheme.isEmpty
+        else {
+            return .invalid(
+                SpotifyErrorMapper.authenticationError(
+                    "Redirect URL is not set or has invalid format"
+                )
+            )
+        }
+
+        let schemeLower = scheme.lowercased()
+        let callbackMode: PkceCallbackMode
+        if schemeLower == "https" {
+            guard let host = redirectURL.host, !host.isEmpty else {
+                return .invalid(
+                    SpotifyErrorMapper.authenticationError(
+                        "HTTPS redirect URL must include a host"
+                    )
+                )
+            }
+            guard supportsHttpsCallback else {
+                return .invalid(
+                    SpotifyErrorMapper.authenticationError(
+                        "HTTPS Universal Link callbacks in ASWebAuthenticationSession require iOS 17.4 or newer. Use a custom URL scheme (e.g. spotify-sdk://auth) on older iOS versions."
+                    )
+                )
+            }
+            callbackMode = .https(host: host, path: redirectURL.path)
+        } else if schemeLower == "http" {
+            return .invalid(
+                SpotifyErrorMapper.authenticationError(
+                    "ASWebAuthenticationSession does not support insecure http:// redirect URIs on iOS. Use a custom URL scheme or an HTTPS Universal Link."
+                )
+            )
+        } else {
+            callbackMode = .customScheme(scheme)
+        }
+
+        return .valid(
+            PkceAuthRequest(
+                authorizationURL: authURL,
+                redirectURL: redirectURL,
+                callbackMode: callbackMode,
+                prefersEphemeralSession: request.prefersEphemeralSession
+            )
+        )
+    }
+
+    static func mapWebAuthSessionCompletion(
+        callbackURL: URL?,
+        error: Error?
+    ) -> Result<PkceAuthResultDto, Error> {
+        if let error = error {
+            return .failure(SpotifyErrorMapper.sessionManagerError(error))
+        }
+        guard let callbackURL = callbackURL else {
+            return .failure(
+                SpotifyErrorMapper.makeError(
+                    code: SpotifyErrorCode.authenticationTokenError,
+                    message: "Spotify authentication completed without a callback URL"
+                )
+            )
+        }
+        return .success(
+            PkceAuthResultDto(
+                code: nil,
+                state: nil,
+                callbackUrl: callbackURL.absoluteString
+            )
+        )
+    }
+
+    private static func activeForegroundWindow() -> UIWindow? {
+        let windowScenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let preferredScene =
+            windowScenes.first(where: { $0.activationState == .foregroundActive }) ??
+            windowScenes.first(where: { $0.activationState == .foregroundInactive })
+        guard let scene = preferredScene else {
+            return nil
+        }
+        if #available(iOS 15.0, *) {
+            return scene.keyWindow ?? scene.windows.first(where: { $0.isKeyWindow }) ?? scene.windows.first
+        } else {
+            return scene.windows.first(where: { $0.isKeyWindow }) ?? scene.windows.first
+        }
+    }
+
+    // MARK: - ASWebAuthenticationPresentationContextProviding
+
+    public func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        return activePresentationAnchor ?? AuthHandler.activeForegroundWindow() ?? ASPresentationAnchor()
     }
 
     /// Initiates OAuth authorization via `SPTSessionManager` and returns the

@@ -33,7 +33,54 @@ class SpotifySdk {
     accessToken: accessToken,
   );
 
-  /// Returns an access token as a [String].
+  /// Configures the [SpotifyTokenStore] or [SpotifyAuthClient] used for
+  /// serverless PKCE authentication and automatic token refresh.
+  static void configureAuth({
+    SpotifyTokenStore? tokenStore,
+    SpotifyAuthClient? authClient,
+  }) => SpotifySdkPlatform.instance.configureAuth(
+    tokenStore: tokenStore,
+    authClient: authClient,
+  );
+
+  /// Authenticates the user with Spotify using serverless OAuth 2.0 PKCE and
+  /// returns a refreshable [SpotifyToken].
+  ///
+  /// - On **Android**, uses `AuthorizationResponse.Type.CODE` with
+  ///   `PKCEInformation.sha256` (preserving native Spotify app SSO) and
+  ///   exchanges the code client-side via `spotify_sdk_auth`.
+  /// - On **iOS**, presents a silent `ASWebAuthenticationSession` without
+  ///   triggering App Remote playback and exchanges the code client-side via
+  ///   `spotify_sdk_auth`.
+  /// - On **Web**, performs browser popup PKCE via `SpotifyAuthSession`.
+  static Future<SpotifyToken> authorize({
+    required String clientId,
+    required String redirectUrl,
+    String? scope,
+    bool showDialog = false,
+    bool prefersEphemeralSession = false,
+  }) => SpotifySdkPlatform.instance.authorize(
+    clientId: clientId,
+    redirectUrl: redirectUrl,
+    scope: scope,
+    showDialog: showDialog,
+    prefersEphemeralSession: prefersEphemeralSession,
+  );
+
+  /// Returns a valid Spotify access token from the active PKCE session,
+  /// transparently refreshing an expired token when a refresh token is
+  /// available.
+  static Future<String> getValidAccessToken({bool forceRefresh = false}) =>
+      SpotifySdkPlatform.instance.getValidAccessToken(
+        forceRefresh: forceRefresh,
+      );
+
+  /// Returns an access token as a [String] using serverless OAuth 2.0 PKCE.
+  ///
+  /// On Android and iOS, this delegates to [authorize] (silent on iOS; native
+  /// Spotify app SSO with `Type.CODE` + PKCE on Android). [spotifyUri] and
+  /// [asRadio] are kept for backwards compatibility and ignored under PKCE;
+  /// call [connectToSpotifyRemote] when App Remote IPC playback is needed.
   static Future<String> getAccessToken({
     required String clientId,
     required String redirectUrl,

@@ -37,11 +37,11 @@ public class SpotifySdkPlugin: NSObject, FlutterPlugin, SpotifyHostApi {
         authHandler.connectToSpotify(request: request, completion: completion)
     }
 
-    func getAccessToken(
-        request: AccessTokenRequestDto,
-        completion: @escaping (Result<String, Error>) -> Void
+    func authorizePkce(
+        request: PkceAuthRequestDto,
+        completion: @escaping (Result<PkceAuthResultDto, Error>) -> Void
     ) {
-        authHandler.getAccessToken(request: request, completion: completion)
+        authHandler.authorizePkce(request: request, completion: completion)
     }
 
     func getSwapToken(
