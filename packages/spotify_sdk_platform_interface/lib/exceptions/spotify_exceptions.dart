@@ -33,7 +33,8 @@ abstract class SpotifyException implements Exception {
 
     if (codeLower.contains('notinstalled') ||
         codeLower.contains('not_installed') ||
-        codeLower.contains('spotifynotinstalled')) {
+        codeLower.contains('spotifynotinstalled') ||
+        codeLower.contains('couldnotfindspotifyapp')) {
       return SpotifyNotInstalledException(
         msg,
         code: e.code,

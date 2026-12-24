@@ -50,7 +50,17 @@ From the [Spotify Android SDK Quick Start](https://developer.spotify.com/documen
 
 Register your app in the [spotify developer portal](https://developer.spotify.com/dashboard/). You also need to register your Bundle ID as well as a Redirect URI.
 
-Follow the instructions in the section `Setup the iOS SDK` of [Spotify iOS SDK Quick Start](https://developer.spotify.com/documentation/ios/quick-start/).
+Follow the instructions in the section `Setup the iOS SDK` of [Spotify iOS SDK Quick Start](https://developer.spotify.com/documentation/ios/quick-start/), including declaring `spotify` in `LSApplicationQueriesSchemes` inside your `ios/Runner/Info.plist` so `isSpotifyInstalled()` and installation error detection work accurately:
+
+```xml
+<key>LSApplicationQueriesSchemes</key>
+<array>
+  <string>spotify</string>
+</array>
+```
+
+> [!NOTE]
+> On iOS, `LSApplicationQueriesSchemes` must declare `spotify` within Apple's 50-scheme limit (as an `<array>` of `<string>` entries) for `spotifyNotInstalled` (`SpotifyNotInstalledException`) detection to work. If `spotify` is missing from `LSApplicationQueriesSchemes`, launch failures from `authorizeAndPlayURI` report `authorizationFailed` (`SpotifyAuthenticationException`) with `Info.plist` setup guidance instead of a false-positive `spotifyNotInstalled`.
 
 ### Web
 

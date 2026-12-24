@@ -5,6 +5,13 @@ class ConnectionStatusHandler: StatusHandler, SPTAppRemoteDelegate {
 
     var tokenResult: FlutterResult?
     var connectionResult: FlutterResult?
+
+    func completePendingResults(with error: FlutterError) {
+        connectionResult?(error)
+        tokenResult?(error)
+        connectionResult = nil
+        tokenResult = nil
+    }
     
     func appRemoteDidEstablishConnection(_ appRemote: SPTAppRemote) {
         RemoteManager.shared.attachAppRemote(appRemote)

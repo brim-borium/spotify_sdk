@@ -29,12 +29,9 @@ class AuthHandler: NSObject {
 
         do {
             try connectToSpotifyInternal(clientId: clientID, redirectURL: url, accessToken: accessToken, spotifyUri: spotifyUri, asRadio: swiftArguments[SpotifySdkConstants.paramAsRadio] as? Bool, additionalScopes: swiftArguments[SpotifySdkConstants.scope] as? String)
-        }
-        catch SpotifyError.redirectURLInvalid {
-            result(SpotifyErrorMapper.makeError(code: "errorConnecting", message: "Redirect URL is not set or has invalid format"))
-        }
-        catch {
-            result(SpotifyErrorMapper.makeError(code: "CouldNotFindSpotifyApp", message: "The Spotify app is not installed on the device"))
+        } catch {
+            remoteManager.connectionStatusHandler?.connectionResult = nil
+            result(mapConnectionInitError(error))
         }
     }
 
@@ -50,17 +47,14 @@ class AuthHandler: NSObject {
 
         do {
             try connectToSpotifyInternal(clientId: clientID, redirectURL: url, spotifyUri: spotifyUri, asRadio: swiftArguments[SpotifySdkConstants.paramAsRadio] as? Bool, additionalScopes: swiftArguments[SpotifySdkConstants.scope] as? String)
-        }
-        catch SpotifyError.redirectURLInvalid {
-            result(SpotifyErrorMapper.makeError(code: "errorConnecting", message: "Redirect URL is not set or has invalid format"))
-        }
-        catch {
-            result(SpotifyErrorMapper.makeError(code: "CouldNotFindSpotifyApp", message: "The Spotify app is not installed on the device"))
+        } catch {
+            remoteManager.connectionStatusHandler?.tokenResult = nil
+            result(mapConnectionInitError(error))
         }
     }
 
     public func isSpotifyInstalled(result: @escaping FlutterResult) {
-        result(UIApplication.shared.canOpenURL(URL(string: "spotify:")!))
+        result(SpotifyInstallChecker.currentInstallState() == .installed)
     }
 
     public func disconnect(result: @escaping FlutterResult) {
@@ -88,14 +82,40 @@ class AuthHandler: NSObject {
         if accessToken != nil {
             appRemote.connect()
         } else {
-            appRemote.authorizeAndPlayURI(spotifyUri, asRadio: asRadio ?? false, additionalScopes: scopes) { success in
-                if (!success) {
-                    self.remoteManager.connectionStatusHandler?.connectionResult?(FlutterError(code: "spotifyNotInstalled", message: "Spotify app is not installed", details: nil))
-                    self.remoteManager.connectionStatusHandler?.tokenResult?(FlutterError(code: "spotifyNotInstalled", message: "Spotify app is not installed", details: nil))
-                    self.remoteManager.connectionStatusHandler?.connectionResult = nil
-                    self.remoteManager.connectionStatusHandler?.tokenResult = nil
+            appRemote.authorizeAndPlayURI(spotifyUri, asRadio: asRadio ?? false, additionalScopes: scopes) { [weak self] success in
+                guard !success else {
+                    return
+                }
+                let reportFailure = { [weak self] in
+                    guard let self = self else {
+                        return
+                    }
+                    let installState = SpotifyInstallChecker.currentInstallState()
+                    let error = SpotifyErrorMapper.authorizationLaunchError(for: installState)
+                    self.remoteManager.connectionStatusHandler?.completePendingResults(with: error)
+                }
+                if Thread.isMainThread {
+                    reportFailure()
+                } else {
+                    DispatchQueue.main.async(execute: reportFailure)
                 }
             }
+        }
+    }
+
+    private func mapConnectionInitError(_ error: Error) -> FlutterError {
+        switch error {
+        case SpotifyError.redirectURLInvalid:
+            return SpotifyErrorMapper.makeError(
+                code: SpotifyErrorCode.errorConnecting,
+                message: "Redirect URL is not set or has invalid format"
+            )
+        default:
+            return SpotifyErrorMapper.makeError(
+                code: SpotifyErrorCode.errorConnecting,
+                message: "Failed to initiate Spotify connection",
+                details: error.localizedDescription
+            )
         }
     }
 }
