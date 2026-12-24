@@ -35,12 +35,13 @@ For coding standards, channel synchronization, serialization, and exception rule
 
 1.  **Federated Monorepo Structure**: 
     *   [spotify_sdk](packages/spotify_sdk): The public user-facing API package.
-    *   [spotify_sdk_platform_interface](packages/spotify_sdk_platform_interface): The common contracts, model definitions, channels, and exception hierarchy.
+    *   [spotify_sdk_auth](packages/spotify_sdk_auth): Pure-Dart, WASM-compatible OAuth 2.0 PKCE authentication, single-flight token refresh (`SpotifyAuthClient`, `SpotifyAccessTokenProvider`), pluggable `SpotifyTokenStore`, desktop `LoopbackOAuthAdapter`, redirect URI validation, and pure-Dart `SpotifyException` hierarchy.
+    *   [spotify_sdk_platform_interface](packages/spotify_sdk_platform_interface): The common contracts, model definitions, channels, and Flutter `SpotifyPlatformExceptionMapper` (re-exporting `spotify_sdk_auth`).
     *   [spotify_sdk_android](packages/spotify_sdk_android), [spotify_sdk_ios](packages/spotify_sdk_ios), [spotify_sdk_web](packages/spotify_sdk_web): The platform-specific native implementations.
 2.  **Platform Channel Gateway (`PlatformChannelGateway`)**:
     *   Centralized deep module in `spotify_sdk_platform_interface` encapsulating method channel invocations, JSON deserialization, event stream subscriptions, and method-bound exception logging.
-3.  **Web Auth Session (`SpotifyAuthSession`)**:
-    *   Dedicated deep module in `spotify_sdk_web` managing browser OAuth PKCE code verifier/challenge math, token storage seams (`AuthSessionStorage`), popup authorization seams (`OAuthWindowAdapter`), and reentrant refresh locks.
+3.  **Shared Auth Client & Web Auth Session (`SpotifyAuthClient`, `SpotifyAuthSession`)**:
+    *   `SpotifyAuthClient` in `spotify_sdk_auth` owns RFC 7636 PKCE verifier/challenge math, redirect URI validation (rejecting `http://localhost`), CSRF state verification, pluggable `SpotifyTokenStore`, desktop loopback OAuth handling, and reentrant refresh locks. `SpotifyAuthSession` in `spotify_sdk_web` adapts browser popup OAuth (`OAuthWindowAdapter`) and `localStorage` onto `SpotifyAuthClient`.
 4.  **Web Player Dispatcher (`WebPlayerDispatcher`), Web SDK Loader (`WebSdkLoader`), and Player Manager (`WebPlayerManager`)**:
     *   Isolated deep modules in `spotify_sdk_web`: `WebSdkLoader` encapsulates DOM script injection and SDK ready callback detection; `WebPlayerManager` manages device ID resolution via event-driven `Completer<String>` (eliminating polling loops); `WebPlayerDispatcher` directly emits typed Dart domain models (`PlayerState`, `PlayerContext`, `ConnectionStatus`) into broadcast stream controllers without intermediate JSON string encoding/decoding.
 5.  **Web API Client (`SpotifyWebApiClient`)**:

@@ -27,7 +27,7 @@ void main() {
         code: 'spotifyNotInstalled',
         message: 'Spotify app is not installed',
       );
-      final ex = SpotifyException.fromPlatformException(pe);
+      final ex = SpotifyPlatformExceptionMapper.fromPlatformException(pe);
 
       expect(ex, isA<SpotifyNotInstalledException>());
       expect(ex.message, equals('Spotify app is not installed'));
@@ -42,7 +42,7 @@ void main() {
           code: 'CouldNotFindSpotifyApp',
           message: 'The Spotify app is not installed on the device',
         );
-        final ex = SpotifyException.fromPlatformException(pe);
+        final ex = SpotifyPlatformExceptionMapper.fromPlatformException(pe);
 
         expect(ex, isA<SpotifyNotInstalledException>());
         expect(
@@ -59,7 +59,9 @@ void main() {
         code: 'authenticationCancelled',
         message: 'User cancelled Spotify authentication',
       );
-      final ex1 = SpotifyException.fromPlatformException(cancelled);
+      final ex1 = SpotifyPlatformExceptionMapper.fromPlatformException(
+        cancelled,
+      );
       expect(ex1, isA<SpotifyUserCancelledException>());
       expect(ex1.code, equals('authenticationCancelled'));
       expect(ex1.cause, equals(cancelled));
@@ -68,7 +70,7 @@ void main() {
         code: 'access_denied',
         message: 'User denied authorization',
       );
-      final ex2 = SpotifyException.fromPlatformException(denied);
+      final ex2 = SpotifyPlatformExceptionMapper.fromPlatformException(denied);
       expect(ex2, isA<SpotifyUserCancelledException>());
     });
 
@@ -80,7 +82,7 @@ void main() {
           message: 'Quota exceeded',
           details: {'retryAfter': 120},
         );
-        final ex = SpotifyException.fromPlatformException(pe);
+        final ex = SpotifyPlatformExceptionMapper.fromPlatformException(pe);
 
         expect(ex, isA<SpotifyQuotaExceededException>());
         expect(
@@ -94,7 +96,7 @@ void main() {
           message: 'Quota exceeded',
           details: 45,
         );
-        final exInt = SpotifyException.fromPlatformException(
+        final exInt = SpotifyPlatformExceptionMapper.fromPlatformException(
           peInt,
         ) as SpotifyQuotaExceededException;
         expect(exInt.retryAfter, equals(const Duration(seconds: 45)));
@@ -104,7 +106,7 @@ void main() {
           message: 'Quota exceeded',
           details: const Duration(seconds: 10),
         );
-        final exDur = SpotifyException.fromPlatformException(
+        final exDur = SpotifyPlatformExceptionMapper.fromPlatformException(
           peDuration,
         ) as SpotifyQuotaExceededException;
         expect(exDur.retryAfter, equals(const Duration(seconds: 10)));
@@ -114,7 +116,7 @@ void main() {
           message: 'Quota exceeded',
           details: {'retry_after': '30'},
         );
-        final exStr = SpotifyException.fromPlatformException(
+        final exStr = SpotifyPlatformExceptionMapper.fromPlatformException(
           peMapStr,
         ) as SpotifyQuotaExceededException;
         expect(exStr.retryAfter, equals(const Duration(seconds: 30)));
@@ -124,7 +126,7 @@ void main() {
           message: 'Quota exceeded',
           details: {'retryAfter': const Duration(seconds: 15)},
         );
-        final exMapDur = SpotifyException.fromPlatformException(
+        final exMapDur = SpotifyPlatformExceptionMapper.fromPlatformException(
           peMapDur,
         ) as SpotifyQuotaExceededException;
         expect(exMapDur.retryAfter, equals(const Duration(seconds: 15)));
@@ -137,7 +139,7 @@ void main() {
         message: 'Too many requests',
         details: {'retryAfter': 5},
       );
-      final ex = SpotifyException.fromPlatformException(pe);
+      final ex = SpotifyPlatformExceptionMapper.fromPlatformException(pe);
 
       expect(ex, isA<SpotifyRateLimitException>());
       expect(ex, isA<SpotifyRetryableException>());
@@ -151,7 +153,7 @@ void main() {
         code: 'rate_limit_exceeded',
         message: 'Too many requests',
       );
-      final exNoDetails = SpotifyException.fromPlatformException(
+      final exNoDetails = SpotifyPlatformExceptionMapper.fromPlatformException(
         peNoDetails,
       ) as SpotifyRateLimitException;
       expect(exNoDetails.retryAfter, isNull);
@@ -161,9 +163,9 @@ void main() {
         message: 'Quota exceeded',
         details: {'info': 'no retry hint'},
       );
-      final exOtherDetails = SpotifyException.fromPlatformException(
-        peOtherDetails,
-      ) as SpotifyQuotaExceededException;
+      final exOtherDetails =
+          SpotifyPlatformExceptionMapper.fromPlatformException(peOtherDetails)
+              as SpotifyQuotaExceededException;
       expect(exOtherDetails, isA<SpotifyRetryableException>());
       expect(exOtherDetails.retryAfter, isNull);
 
@@ -179,7 +181,7 @@ void main() {
         code: 'PREMIUM_REQUIRED',
         message: 'Spotify Premium required',
       );
-      final ex = SpotifyException.fromPlatformException(pe);
+      final ex = SpotifyPlatformExceptionMapper.fromPlatformException(pe);
 
       expect(ex, isA<SpotifyPremiumRequiredException>());
       expect(ex.message, equals('Spotify Premium required'));
@@ -189,7 +191,7 @@ void main() {
         message: 'Failed to validate your Spotify account',
       );
       expect(
-        SpotifyException.fromPlatformException(accountErr),
+        SpotifyPlatformExceptionMapper.fromPlatformException(accountErr),
         isA<SpotifyPremiumRequiredException>(),
       );
     });
@@ -200,7 +202,7 @@ void main() {
         message: 'Failed to retrieve access token',
         details: 'User cancelled',
       );
-      final ex = SpotifyException.fromPlatformException(pe);
+      final ex = SpotifyPlatformExceptionMapper.fromPlatformException(pe);
 
       expect(ex, isA<SpotifyAuthenticationException>());
       expect(ex.message, equals('Failed to retrieve access token'));
@@ -215,7 +217,7 @@ void main() {
             'Spotify authorization failed: unable to open the Spotify app '
             'for authorization',
       );
-      final ex = SpotifyException.fromPlatformException(pe);
+      final ex = SpotifyPlatformExceptionMapper.fromPlatformException(pe);
 
       expect(ex, isA<SpotifyAuthenticationException>());
       expect(ex.code, equals('authorizationFailed'));
@@ -227,7 +229,7 @@ void main() {
         code: 'errorConnecting',
         message: 'Could not connect to Spotify remote',
       );
-      final ex = SpotifyException.fromPlatformException(pe);
+      final ex = SpotifyPlatformExceptionMapper.fromPlatformException(pe);
 
       expect(ex, isA<SpotifyConnectionException>());
       expect(ex.message, equals('Could not connect to Spotify remote'));
@@ -239,7 +241,7 @@ void main() {
         code: 'playError',
         message: 'Failed to initiate playback',
       );
-      final ex = SpotifyException.fromPlatformException(pe);
+      final ex = SpotifyPlatformExceptionMapper.fromPlatformException(pe);
 
       expect(ex, isA<SpotifyPlaybackException>());
       expect(ex.message, equals('Failed to initiate playback'));
@@ -251,7 +253,7 @@ void main() {
         code: 'addToLibraryError',
         message: 'Failed to add to library',
       );
-      final ex = SpotifyException.fromPlatformException(pe);
+      final ex = SpotifyPlatformExceptionMapper.fromPlatformException(pe);
 
       expect(ex, isA<SpotifyLibraryException>());
       expect(ex.message, equals('Failed to add to library'));
@@ -263,7 +265,7 @@ void main() {
         code: 'getImageError',
         message: 'Failed to fetch image',
       );
-      final ex = SpotifyException.fromPlatformException(pe);
+      final ex = SpotifyPlatformExceptionMapper.fromPlatformException(pe);
 
       expect(ex, isA<SpotifyImageException>());
       expect(ex.message, equals('Failed to fetch image'));
@@ -275,14 +277,14 @@ void main() {
         code: 'Unimplemented',
         message: 'Method not implemented',
       );
-      final ex = SpotifyException.fromPlatformException(pe);
+      final ex = SpotifyPlatformExceptionMapper.fromPlatformException(pe);
 
       expect(ex, isA<SpotifyUnimplementedException>());
     });
 
     test('maps MissingPluginException to SpotifyUnimplementedException', () {
       final mpe = MissingPluginException('No implementation found');
-      final ex = SpotifyException.fromException(mpe);
+      final ex = SpotifyPlatformExceptionMapper.fromException(mpe);
 
       expect(ex, isA<SpotifyUnimplementedException>());
       expect(ex.message, equals('No implementation found'));
@@ -294,7 +296,7 @@ void main() {
         code: 'UNKNOWN_CODE',
         message: 'An unknown error occurred',
       );
-      final ex = SpotifyException.fromPlatformException(pe);
+      final ex = SpotifyPlatformExceptionMapper.fromPlatformException(pe);
 
       expect(ex, isA<SpotifyGeneralException>());
       expect(ex.message, equals('An unknown error occurred'));

@@ -9,18 +9,25 @@ import 'package:spotify_sdk_web/src/auth/oauth_window_adapter.dart';
 import 'package:spotify_sdk_web/src/auth/spotify_auth_session.dart';
 
 void main() {
-  group('SpotifyAuthSession', () {
+  group('SpotifyAuthSession (backed by spotify_sdk_auth)', () {
     late InMemoryAuthStorage storage;
     late FakeWindowAdapter windowAdapter;
     late SpotifyAuthSession session;
 
     setUp(() {
+      SpotifyAuthSession.tokenSwapURL = null;
+      SpotifyAuthSession.tokenRefreshURL = null;
       storage = InMemoryAuthStorage();
       windowAdapter = FakeWindowAdapter(authCodeToReturn: 'fake_code_123');
       session = SpotifyAuthSession(
         storage: storage,
         windowAdapter: windowAdapter,
       );
+    });
+
+    tearDown(() {
+      SpotifyAuthSession.tokenSwapURL = null;
+      SpotifyAuthSession.tokenRefreshURL = null;
     });
 
     test('PKCE code verifier and challenge helpers generate valid strings', () {
@@ -33,7 +40,7 @@ void main() {
       expect(state, isNotEmpty);
     });
 
-    test('getValidToken returns active token if not expired', () async {
+    test('getValidToken and getValidAccessToken return active token', () async {
       final futureExpiry =
           (DateTime.now().millisecondsSinceEpoch / 1000).round() + 3600;
       storage.saveToken(
@@ -45,9 +52,78 @@ void main() {
         ),
       );
 
-      final token = await session.getValidToken();
-      expect(token, 'valid_token_abc');
+      expect(await session.getValidToken(), equals('valid_token_abc'));
+      expect(await session.getValidAccessToken(), equals('valid_token_abc'));
+      expect(session.currentToken?.accessToken, equals('valid_token_abc'));
     });
+
+    test('authorize completes PKCE flow and stores token', () async {
+      final authSession = SpotifyAuthSession(
+        storage: storage,
+        windowAdapter: windowAdapter,
+        httpClient: MockClient((request) async {
+          expect(
+            request.bodyFields['grant_type'],
+            equals('authorization_code'),
+          );
+          expect(request.bodyFields['code'], equals('fake_code_123'));
+          expect(request.bodyFields['code_verifier'], isNotEmpty);
+          return http.Response(
+            jsonEncode({
+              'access_token': 'web_acc_1',
+              'refresh_token': 'web_ref_1',
+              'expires_in': 3600,
+            }),
+            200,
+          );
+        }),
+      );
+
+      final accessToken = await authSession.authorize(
+        clientId: 'client_web',
+        redirectUrl: 'https://example.com/callback',
+        scopes: null,
+      );
+
+      expect(accessToken, equals('web_acc_1'));
+      expect(storage.loadToken()?.accessToken, equals('web_acc_1'));
+      expect(windowAdapter.lastAuthorizationUri, isNotNull);
+      expect(windowAdapter.lastExpectedState, isNotEmpty);
+    });
+
+    test(
+      'getValidToken auto-refreshes expired token via spotify_sdk_auth',
+      () async {
+        storage.saveToken(
+          const SpotifyToken(
+            clientId: 'client_123',
+            accessToken: 'expired_token',
+            refreshToken: 'refresh_xyz',
+            expiry: 1000,
+          ),
+        );
+
+        final refreshSession = SpotifyAuthSession(
+          storage: storage,
+          windowAdapter: windowAdapter,
+          httpClient: MockClient((request) async {
+            expect(request.bodyFields['grant_type'], equals('refresh_token'));
+            return http.Response(
+              jsonEncode({
+                'access_token': 'refreshed_web_token',
+                'refresh_token': 'rotated_refresh',
+                'expires_in': 3600,
+              }),
+              200,
+            );
+          }),
+        );
+
+        final token = await refreshSession.getValidToken();
+        expect(token, equals('refreshed_web_token'));
+        expect(storage.loadToken()?.refreshToken, equals('rotated_refresh'));
+      },
+    );
 
     test(
       'getValidToken throws SpotifyAuthenticationException when logged out',
@@ -122,9 +198,9 @@ void main() {
       },
     );
 
-    test('clearToken removes token from storage', () {
+    test('clearToken removes token from storage and memory', () {
       storage.saveToken(
-        SpotifyToken(
+        const SpotifyToken(
           clientId: 'client_123',
           accessToken: 'valid_token_abc',
           refreshToken: 'refresh_xyz',
@@ -134,6 +210,53 @@ void main() {
 
       session.clearToken();
       expect(storage.loadToken(), isNull);
+      expect(session.currentToken, isNull);
     });
+
+    test(
+      'BrowserWindowAdapter.parseCallbackMessage handles query and full URI',
+      () {
+        expect(
+          BrowserWindowAdapter.parseCallbackMessage(
+            rawMessage: '?code=abc&state=st1',
+            expectedState: 'st1',
+          ),
+          equals('abc'),
+        );
+        expect(
+          BrowserWindowAdapter.parseCallbackMessage(
+            rawMessage: 'https://app.example.com/callback?code=xyz&state=st2',
+            expectedState: 'st2',
+          ),
+          equals('xyz'),
+        );
+        expect(
+          () => BrowserWindowAdapter.parseCallbackMessage(
+            rawMessage: '?error=access_denied&state=st3',
+            expectedState: 'st3',
+          ),
+          throwsA(isA<SpotifyUserCancelledException>()),
+        );
+      },
+    );
+
+    test(
+      'BrowserAuthStorage persists and clears via localStorage on web',
+      () async {
+        final browserStorage = BrowserAuthStorage();
+        const token = SpotifyToken(
+          clientId: 'web_client',
+          accessToken: 'browser_acc',
+          refreshToken: 'browser_ref',
+          expiry: 9999999999,
+        );
+
+        await browserStorage.save(token);
+        expect(await browserStorage.load(), equals(token));
+
+        await browserStorage.clear();
+        expect(await browserStorage.load(), isNull);
+      },
+    );
   });
 }

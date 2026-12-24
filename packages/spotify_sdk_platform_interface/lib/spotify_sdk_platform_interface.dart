@@ -15,6 +15,7 @@ import 'package:spotify_sdk_platform_interface/models/player_state.dart';
 import 'package:spotify_sdk_platform_interface/models/user_status.dart';
 import 'package:spotify_sdk_platform_interface/src/method_channel_spotify_sdk.dart';
 
+export 'package:spotify_sdk_auth/spotify_sdk_auth.dart';
 export 'package:spotify_sdk_platform_interface/enums/image_dimension_enum.dart';
 export 'package:spotify_sdk_platform_interface/enums/podcast_playback_speed.dart';
 export 'package:spotify_sdk_platform_interface/enums/repeat_mode_enum.dart';

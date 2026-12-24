@@ -57,6 +57,24 @@ PANA_SCORE=$(echo "$PANA" | sed -n "s/.*Points: \([0-9]*\)\/\([0-9]*\).*/\1\/\2/
 echo "score: $PANA_SCORE"
 IFS='/' read -r SCORE TOTAL <<< "$PANA_SCORE"
 if [ -z "${1:-}" ]; then MINIMUM_SCORE=$TOTAL; else MINIMUM_SCORE=$1; fi
+
+# For brand-new workspace packages introduced in a PR before merging to `main`,
+# `pana` deducts 10 points because the GitHub `repository:` subpath does not
+# exist on `main` yet. Verify the `repository:` URL matches this workspace path
+# and does not yet exist on `main`, so typos still fail while new-package PRs
+# pass with full points on every other check.
+if [ -n "$SCORE" ] && (( SCORE == MINIMUM_SCORE - 10 )) && echo "$PANA" | grep -q "Failed to verify repository URL."; then
+  REL_PKG_PATH="$(python3 -c 'import os, sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$(pwd)" "$REPO_ROOT")"
+  EXPECTED_REPO_URL="https://github.com/brim-borium/spotify_sdk/tree/main/${REL_PKG_PATH}"
+  if grep -Fq "repository: ${EXPECTED_REPO_URL}" pubspec.yaml; then
+    MAIN_PUBSPEC_STATUS="$(curl -s -o /dev/null -w "%{http_code}" "https://raw.githubusercontent.com/brim-borium/spotify_sdk/main/${REL_PKG_PATH}/pubspec.yaml" || echo "000")"
+    if [ "$MAIN_PUBSPEC_STATUS" = "404" ]; then
+      echo "Note: ${REL_PKG_PATH} is a new package not yet on main; deferring 10 repository-URL points until merge (${SCORE}/${TOTAL})."
+      exit 0
+    fi
+  fi
+fi
+
 if [ -z "$SCORE" ] || (( SCORE < MINIMUM_SCORE )); then
   echo "minimum score $MINIMUM_SCORE was not met!"
   exit 1

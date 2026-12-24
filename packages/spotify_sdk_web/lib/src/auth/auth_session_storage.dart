@@ -1,48 +1,20 @@
-import 'dart:convert';
+import 'dart:async';
 
-import 'package:web/web.dart' as web;
+import 'package:spotify_sdk_auth/spotify_sdk_auth.dart';
 
-/// Spotify token data object.
-class SpotifyToken {
-  /// Creates a [SpotifyToken].
-  new({
-    required this.clientId,
-    required this.accessToken,
-    required this.refreshToken,
-    required this.expiry,
-  });
+export 'package:spotify_sdk_auth/spotify_sdk_auth.dart'
+    show
+        BrowserSpotifyTokenStore,
+        CallbackSpotifyTokenStore,
+        InMemorySpotifyTokenStore,
+        SpotifyToken,
+        SpotifyTokenStore;
 
-  /// Converts JSON map to [SpotifyToken].
-  factory fromJson(Map<String, dynamic> json) => SpotifyToken(
-    clientId: json['client_id'] as String,
-    accessToken: json['access_token'] as String,
-    refreshToken: json['refresh_token'] as String,
-    expiry: json['expiry'] as int,
-  );
-
-  /// Currently used client id.
-  final String clientId;
-
-  /// Access token data.
-  final String accessToken;
-
-  /// Refresh token data.
-  final String refreshToken;
-
-  /// Token expiry time in unix seconds.
-  final int expiry;
-
-  /// Converts [SpotifyToken] to JSON map.
-  Map<String, dynamic> toJson() => {
-    'client_id': clientId,
-    'access_token': accessToken,
-    'refresh_token': refreshToken,
-    'expiry': expiry,
-  };
-}
-
-/// Interface for persisting Spotify authentication tokens.
-abstract class AuthSessionStorage {
+/// Interface for persisting Spotify authentication tokens on Web.
+///
+/// Implements [SpotifyTokenStore] from `spotify_sdk_auth` so existing web
+/// storage implementations plug directly into [SpotifyAuthClient].
+abstract class AuthSessionStorage implements SpotifyTokenStore {
   /// Constructs an [AuthSessionStorage].
   const new();
 
@@ -54,58 +26,55 @@ abstract class AuthSessionStorage {
 
   /// Clears stored token.
   void clearToken();
+
+  @override
+  FutureOr<SpotifyToken?> load() => loadToken();
+
+  @override
+  FutureOr<void> save(SpotifyToken token) {
+    saveToken(token);
+  }
+
+  @override
+  FutureOr<void> clear() {
+    clearToken();
+  }
 }
 
-/// Production implementation of [AuthSessionStorage]
-/// backed by `web.window.localStorage`.
-class BrowserAuthStorage implements AuthSessionStorage {
+/// Production implementation of [AuthSessionStorage] backed by
+/// [BrowserSpotifyTokenStore] (`window.localStorage`).
+class BrowserAuthStorage extends AuthSessionStorage {
   /// Creates a [BrowserAuthStorage].
-  new();
+  new({BrowserSpotifyTokenStore? delegate})
+    : _delegate = delegate ?? const BrowserSpotifyTokenStore();
 
-  static const String _storageKey = 'spotify_sdk_token';
-
-  @override
-  void saveToken(SpotifyToken token) {
-    web.window.localStorage.setItem(_storageKey, jsonEncode(token.toJson()));
-  }
+  final BrowserSpotifyTokenStore _delegate;
 
   @override
-  SpotifyToken? loadToken() {
-    final rawJson = web.window.localStorage.getItem(_storageKey);
-    if (rawJson == null || rawJson.isEmpty) {
-      return null;
-    }
-    try {
-      final map = jsonDecode(rawJson) as Map<String, dynamic>;
-      return SpotifyToken.fromJson(map);
-    } on Exception catch (_) {
-      return null;
-    }
-  }
+  void saveToken(SpotifyToken token) => _delegate.save(token);
 
   @override
-  void clearToken() {
-    web.window.localStorage.removeItem(_storageKey);
-  }
+  SpotifyToken? loadToken() => _delegate.load();
+
+  @override
+  void clearToken() => _delegate.clear();
 }
 
-/// In-memory implementation of [AuthSessionStorage] for testing.
-class InMemoryAuthStorage implements AuthSessionStorage {
+/// In-memory implementation of [AuthSessionStorage] backed by
+/// [InMemorySpotifyTokenStore].
+class InMemoryAuthStorage extends AuthSessionStorage {
   /// Creates an [InMemoryAuthStorage].
-  new();
+  new({InMemorySpotifyTokenStore? delegate})
+    : _delegate = delegate ?? InMemorySpotifyTokenStore();
 
-  SpotifyToken? _token;
-
-  @override
-  void saveToken(SpotifyToken token) {
-    _token = token;
-  }
+  final InMemorySpotifyTokenStore _delegate;
 
   @override
-  SpotifyToken? loadToken() => _token;
+  void saveToken(SpotifyToken token) => _delegate.save(token);
 
   @override
-  void clearToken() {
-    _token = null;
-  }
+  SpotifyToken? loadToken() => _delegate.load();
+
+  @override
+  void clearToken() => _delegate.clear();
 }
