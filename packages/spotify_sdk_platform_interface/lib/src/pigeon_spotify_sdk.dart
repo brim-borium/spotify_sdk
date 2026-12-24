@@ -23,15 +23,17 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
   Stream<Capabilities>? _capabilitiesStream;
   Stream<UserStatus>? _userStatusStream;
 
+  SpotifyException _mapAndLogException(String method, Exception error) {
+    final mapped = SpotifyPlatformExceptionMapper.fromException(error);
+    _logger.e('$method failed with: ${mapped.message} (code: ${mapped.code})');
+    return mapped;
+  }
+
   Future<T> _guard<T>(String method, Future<T> Function() action) async {
     try {
       return await action();
     } on Exception catch (e) {
-      final mapped = SpotifyPlatformExceptionMapper.fromException(e);
-      _logger.e(
-        '$method failed with: ${mapped.message} (code: ${mapped.code})',
-      );
-      throw mapped;
+      throw _mapAndLogException(method, e);
     }
   }
 
@@ -43,43 +45,61 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
     // Cancelled in controller.onCancel when the last broadcast listener leaves.
     // ignore: cancel_subscriptions
     StreamSubscription<TDto>? sourceSubscription;
+    var consecutiveErrorCloses = 0;
     late final StreamController<TDomain> controller;
+
+    void attach() {
+      if (sourceSubscription != null || !controller.hasListener) {
+        return;
+      }
+      var sawError = false;
+      var isPermanentError = false;
+      try {
+        sourceSubscription = createSource().listen(
+          (dto) {
+            consecutiveErrorCloses = 0;
+            controller.add(decode(dto));
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            sawError = true;
+            if (error is Exception) {
+              final mapped = _mapAndLogException(method, error);
+              if (mapped is SpotifyUnimplementedException) {
+                isPermanentError = true;
+              }
+              controller.addError(mapped, stackTrace);
+            } else {
+              controller.addError(error, stackTrace);
+            }
+          },
+          onDone: () {
+            sourceSubscription = null;
+            if (!controller.hasListener || isPermanentError) {
+              return;
+            }
+            if (sawError) {
+              consecutiveErrorCloses++;
+              // Pigeon terminates its single-subscription sink on error.
+              // Re-attach once so existing broadcast listeners keep receiving
+              // events after reconnect, while avoiding infinite retry loops.
+              if (consecutiveErrorCloses <= 1) {
+                attach();
+              }
+            }
+          },
+        );
+      } on Exception catch (e, stackTrace) {
+        controller.addError(_mapAndLogException(method, e), stackTrace);
+      }
+    }
 
     controller = StreamController<TDomain>.broadcast(
       onListen: () {
-        if (sourceSubscription != null) {
-          return;
-        }
-        try {
-          sourceSubscription = createSource().listen(
-            (dto) => controller.add(decode(dto)),
-            onError: (Object error, StackTrace stackTrace) {
-              if (error is Exception) {
-                final mapped = SpotifyPlatformExceptionMapper.fromException(
-                  error,
-                );
-                _logger.e(
-                  '$method failed with: ${mapped.message} '
-                  '(code: ${mapped.code})',
-                );
-                controller.addError(mapped, stackTrace);
-              } else {
-                controller.addError(error, stackTrace);
-              }
-            },
-            onDone: () {
-              sourceSubscription = null;
-            },
-          );
-        } on Exception catch (e, stackTrace) {
-          final mapped = SpotifyPlatformExceptionMapper.fromException(e);
-          _logger.e(
-            '$method failed with: ${mapped.message} (code: ${mapped.code})',
-          );
-          controller.addError(mapped, stackTrace);
-        }
+        consecutiveErrorCloses = 0;
+        attach();
       },
       onCancel: () async {
+        consecutiveErrorCloses = 0;
         final sub = sourceSubscription;
         sourceSubscription = null;
         await sub?.cancel();

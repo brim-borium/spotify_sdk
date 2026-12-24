@@ -635,5 +635,107 @@ void main() {
         await sub.cancel();
       },
     );
+
+    test('broadcast streams re-attach after Pigeon terminal error and deliver '
+        'subsequent events to existing listeners', () async {
+      final received = <PlayerState>[];
+      final errors = <Object>[];
+      final sub = sdk.subscribePlayerState().listen(
+        received.add,
+        onError: errors.add,
+      );
+
+      expect(fakeApi.playerStateListenCount, equals(1));
+
+      // Simulate Pigeon 31.1.0 sink.error(...) which emits an error and closes
+      // the underlying single-subscription stream.
+      final firstController = fakeApi.playerStateController!
+        ..addError(
+          PlatformException(
+            code: 'subscribePlayerStateError',
+            message: 'Transient subscription failure',
+          ),
+        );
+      await firstController.close();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(errors, hasLength(1));
+      expect(errors.single, isA<SpotifyException>());
+      expect(fakeApi.playerStateListenCount, equals(2));
+
+      // Reconnected native session emits on the fresh subscription and reaches
+      // the existing Dart listener without needing to re-listen.
+      fakeApi.playerStateController!.add(_samplePlayerStateDto());
+      await Future<void>.delayed(Duration.zero);
+
+      expect(received, hasLength(1));
+      expect(received.single.track?.name, equals('Test Track'));
+
+      // A second transient error after receiving data can recover again.
+      final secondController = fakeApi.playerStateController!
+        ..addError(
+          PlatformException(
+            code: 'subscribePlayerStateError',
+            message: 'Second transient failure',
+          ),
+        );
+      await secondController.close();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(errors, hasLength(2));
+      expect(fakeApi.playerStateListenCount, equals(3));
+
+      await sub.cancel();
+    });
+
+    test('broadcast streams stop re-attaching on permanent channel-error or '
+        'consecutive immediate error closes', () async {
+      final errors = <Object>[];
+      final sub = sdk.subscribePlayerState().listen(
+        (_) {},
+        onError: errors.add,
+      );
+      expect(fakeApi.playerStateListenCount, equals(1));
+
+      // Permanent channel-error must not retry at all.
+      final permanentController = fakeApi.playerStateController!
+        ..addError(
+          PlatformException(code: 'channel-error', message: 'No handler'),
+        );
+      await permanentController.close();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(errors, hasLength(1));
+      expect(errors.single, isA<SpotifyUnimplementedException>());
+      expect(fakeApi.playerStateListenCount, equals(1));
+      await sub.cancel();
+
+      // Consecutive immediate errors without data stop after one re-attach.
+      errors.clear();
+      final sub2 = sdk.subscribePlayerState().listen(
+        (_) {},
+        onError: errors.add,
+      );
+      expect(fakeApi.playerStateListenCount, equals(2));
+
+      final failingFirst = fakeApi.playerStateController!
+        ..addError(
+          PlatformException(code: 'errorConnection', message: 'Fail 1'),
+        );
+      await failingFirst.close();
+      await Future<void>.delayed(Duration.zero);
+      expect(fakeApi.playerStateListenCount, equals(3));
+
+      final failingSecond = fakeApi.playerStateController!
+        ..addError(
+          PlatformException(code: 'errorConnection', message: 'Fail 2'),
+        );
+      await failingSecond.close();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(errors, hasLength(2));
+      expect(fakeApi.playerStateListenCount, equals(3));
+      await sub2.cancel();
+    });
   });
 }

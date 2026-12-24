@@ -294,4 +294,39 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         }
         XCTAssertEqual(unimplError.code, SpotifyErrorCode.unimplemented)
     }
+
+    func testConnectionStatusHandlerDetachesActiveAppRemoteOnDisconnectAndFailure() {
+        let remoteManager = RemoteManager()
+        let config = SPTConfiguration(
+            clientID: "client_123",
+            redirectURL: URL(string: "spotify-sdk://auth")!
+        )
+        let activeRemote = SPTAppRemote(configuration: config, logLevel: .none)
+        let staleRemote = SPTAppRemote(configuration: config, logLevel: .none)
+
+        remoteManager.attachAppRemote(activeRemote)
+        XCTAssertTrue(remoteManager.appRemote === activeRemote)
+
+        // Stale disconnect callback must not detach the newly attached remote.
+        remoteManager.connectionStatusHandler.appRemote(staleRemote, didDisconnectWithError: nil)
+        XCTAssertTrue(remoteManager.appRemote === activeRemote)
+
+        // Active remote disconnect detaches appRemote cleanly.
+        remoteManager.connectionStatusHandler.appRemote(activeRemote, didDisconnectWithError: nil)
+        XCTAssertNil(remoteManager.appRemote)
+
+        // Failed connection attempt on active remote also detaches appRemote.
+        remoteManager.attachAppRemote(activeRemote)
+        var completionResult: Result<Bool, Error>?
+        remoteManager.connectionStatusHandler.connectionCompletion = { completionResult = $0 }
+        remoteManager.connectionStatusHandler.appRemote(
+            activeRemote,
+            didFailConnectionAttemptWithError: nil
+        )
+        XCTAssertNil(remoteManager.appRemote)
+        guard case .failure(let err) = completionResult, let pigeonError = err as? PigeonError else {
+            return XCTFail("Expected PigeonError on failed connection attempt")
+        }
+        XCTAssertEqual(pigeonError.code, SpotifyErrorCode.errorConnection)
+    }
 }

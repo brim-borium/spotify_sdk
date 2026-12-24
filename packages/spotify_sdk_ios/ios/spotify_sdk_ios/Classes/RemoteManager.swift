@@ -8,7 +8,7 @@ class RemoteManager: NSObject {
     var appRemote: SPTAppRemote?
     var sessionManager: SPTSessionManager?
     let playerDelegate = PlayerDelegate()
-    let connectionStatusHandler = ConnectionStatusHandler()
+    lazy var connectionStatusHandler = ConnectionStatusHandler(remoteManager: self)
     lazy var playerStateHandler = PlayerSubscriptionHandler<PlayerStateDto>(
         playerDelegate: playerDelegate,
         sinkKeyPath: \.playerStateSink

@@ -2,9 +2,15 @@ import Flutter
 import SpotifyiOS
 
 class ConnectionStatusHandler: NSObject, SPTAppRemoteDelegate {
+    private unowned let remoteManager: RemoteManager
     var tokenCompletion: ((Result<String, Error>) -> Void)?
     var connectionCompletion: ((Result<Bool, Error>) -> Void)?
     private var eventSink: SpotifySdkApiPigeonEventSink<ConnectionStatusDto>?
+
+    init(remoteManager: RemoteManager) {
+        self.remoteManager = remoteManager
+        super.init()
+    }
 
     func listen(sink: SpotifySdkApiPigeonEventSink<ConnectionStatusDto>) -> () -> Void {
         eventSink = sink
@@ -24,8 +30,8 @@ class ConnectionStatusHandler: NSObject, SPTAppRemoteDelegate {
     }
 
     func appRemoteDidEstablishConnection(_ appRemote: SPTAppRemote) {
-        RemoteManager.shared.attachAppRemote(appRemote)
-        RemoteManager.shared.userStatusHandler.updateConnectionStatus(isConnected: true)
+        remoteManager.attachAppRemote(appRemote)
+        remoteManager.userStatusHandler.updateConnectionStatus(isConnected: true)
 
         connectionCompletion?(.success(true))
         tokenCompletion?(.success(appRemote.connectionParameters.accessToken ?? ""))
@@ -43,35 +49,24 @@ class ConnectionStatusHandler: NSObject, SPTAppRemoteDelegate {
     }
 
     func appRemote(_ appRemote: SPTAppRemote, didFailConnectionAttemptWithError error: Error?) {
-        RemoteManager.shared.userStatusHandler.updateConnectionStatus(isConnected: false)
+        if remoteManager.appRemote === appRemote {
+            remoteManager.detachAppRemote()
+        }
+        remoteManager.userStatusHandler.updateConnectionStatus(isConnected: false)
         defer {
             connectionCompletion = nil
             tokenCompletion = nil
         }
 
+        eventSink?.success(makeDisconnectedStatus(error: error))
+
         if let error = error {
             let code = String(error._code)
             let message = error.localizedDescription
-            eventSink?.success(
-                ConnectionStatusDto(
-                    connected: false,
-                    message: nil,
-                    errorCode: code,
-                    errorDetails: message
-                )
-            )
             let pigeonError = SpotifyErrorMapper.makeError(code: code, message: message)
             connectionCompletion?(.failure(pigeonError))
             tokenCompletion?(.failure(pigeonError))
         } else {
-            eventSink?.success(
-                ConnectionStatusDto(
-                    connected: false,
-                    message: nil,
-                    errorCode: nil,
-                    errorDetails: nil
-                )
-            )
             let pigeonError = SpotifyErrorMapper.makeError(
                 code: SpotifyErrorCode.errorConnection,
                 message: "Failed Connection Attempt"
@@ -82,25 +77,19 @@ class ConnectionStatusHandler: NSObject, SPTAppRemoteDelegate {
     }
 
     func appRemote(_ appRemote: SPTAppRemote, didDisconnectWithError error: Error?) {
-        RemoteManager.shared.userStatusHandler.updateConnectionStatus(isConnected: false)
-        if let error = error {
-            eventSink?.success(
-                ConnectionStatusDto(
-                    connected: false,
-                    message: nil,
-                    errorCode: String(error._code),
-                    errorDetails: error.localizedDescription
-                )
-            )
-        } else {
-            eventSink?.success(
-                ConnectionStatusDto(
-                    connected: false,
-                    message: nil,
-                    errorCode: nil,
-                    errorDetails: nil
-                )
-            )
+        if remoteManager.appRemote === appRemote {
+            remoteManager.detachAppRemote()
         }
+        remoteManager.userStatusHandler.updateConnectionStatus(isConnected: false)
+        eventSink?.success(makeDisconnectedStatus(error: error))
+    }
+
+    private func makeDisconnectedStatus(error: Error?) -> ConnectionStatusDto {
+        return ConnectionStatusDto(
+            connected: false,
+            message: nil,
+            errorCode: error.map { String($0._code) },
+            errorDetails: error?.localizedDescription
+        )
     }
 }

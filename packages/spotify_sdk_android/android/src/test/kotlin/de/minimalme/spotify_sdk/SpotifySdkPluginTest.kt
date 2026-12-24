@@ -90,6 +90,7 @@ class SpotifySdkPluginTest {
     private class FakeSubscription : Subscription<String>(null, null) {
         var cancelled = false
         var eventCallback: EventCallback<String>? = null
+        var errorCallback: ErrorCallback? = null
 
         override fun cancel() {
             cancelled = true
@@ -100,7 +101,10 @@ class SpotifySdkPluginTest {
             return this
         }
 
-        override fun setErrorCallback(callback: ErrorCallback?): PendingResult<String> = this
+        override fun setErrorCallback(callback: ErrorCallback?): PendingResult<String> {
+            errorCallback = callback
+            return this
+        }
     }
 
     @Test
@@ -148,6 +152,58 @@ class SpotifySdkPluginTest {
         assertFalse(secondSub!!.cancelled)
         handle.close()
         assertTrue(secondSub.cancelled)
+    }
+
+    @Test
+    fun baseSubscriptionChannelRecoversOnNewApiAfterErrorWithoutLoopingOnFailedApi() {
+        var subscribeCount = 0
+        var latestSub: FakeSubscription? = null
+        val handler = object : BaseSubscriptionChannel<Any, String, CapabilitiesDto>(
+            errorCode = "testError",
+            errorMessage = "test message",
+        ) {
+            override fun createSubscription(api: Any): Subscription<String> {
+                subscribeCount++
+                return FakeSubscription().also { latestSub = it }
+            }
+
+            override fun mapEvent(event: String): CapabilitiesDto =
+                CapabilitiesDto(canPlayOnDemand = event == "premium")
+        }
+
+        val messenger = FakeBinaryMessenger()
+        val channel = BasicMessageChannel<Any?>(messenger, "test.stream", SpotifyHostApi.codec)
+        val firstSink = SpotifySdkApiPigeonEventSink<CapabilitiesDto>(1L, channel)
+        val firstApi = Any()
+
+        val firstHandle = handler.listen(firstSink)
+        firstSink.attachCloseable(firstHandle)
+        handler.attachApi(firstApi)
+        assertEquals(1, subscribeCount)
+
+        // Trigger error callback -> terminates firstSink and remembers failed API.
+        val firstSub = latestSub!!
+        firstSub.errorCallback?.onError(RuntimeException("connection dropped"))
+        assertTrue(firstSub.cancelled)
+        assertEquals(1, messenger.sentMessages.size)
+        val errorFrame = messenger.sentMessages.single().second as List<*>
+        assertEquals("testError", errorFrame[2])
+
+        // Dart re-attaches a fresh sink while the failed API is still referenced:
+        // must NOT immediately re-subscribe to the failed API.
+        val secondSink = SpotifySdkApiPigeonEventSink<CapabilitiesDto>(2L, channel)
+        val secondHandle = handler.listen(secondSink)
+        assertEquals(1, subscribeCount)
+
+        // Reconnecting with a fresh API automatically subscribes using secondSink.
+        handler.attachApi(Any())
+        assertEquals(2, subscribeCount)
+        latestSub.eventCallback?.onEvent("premium")
+        assertEquals(2, messenger.sentMessages.size)
+        val dataFrame = messenger.sentMessages.last().second as List<*>
+        assertEquals(CapabilitiesDto(canPlayOnDemand = true), dataFrame[2])
+
+        secondHandle.close()
     }
 
     @Test
