@@ -1,3 +1,6 @@
+/// The Web platform implementation of `spotify_sdk`.
+library;
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:core';

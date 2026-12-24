@@ -43,6 +43,9 @@ class SpotifyToken {
 
 /// Interface for persisting Spotify authentication tokens.
 abstract class AuthSessionStorage {
+  /// Constructs an [AuthSessionStorage].
+  const new();
+
   /// Saves the active [token].
   void saveToken(SpotifyToken token);
 
@@ -56,6 +59,9 @@ abstract class AuthSessionStorage {
 /// Production implementation of [AuthSessionStorage]
 /// backed by `web.window.localStorage`.
 class BrowserAuthStorage implements AuthSessionStorage {
+  /// Creates a [BrowserAuthStorage].
+  new();
+
   static const String _storageKey = 'spotify_sdk_token';
 
   @override
@@ -85,6 +91,9 @@ class BrowserAuthStorage implements AuthSessionStorage {
 
 /// In-memory implementation of [AuthSessionStorage] for testing.
 class InMemoryAuthStorage implements AuthSessionStorage {
+  /// Creates an [InMemoryAuthStorage].
+  new();
+
   SpotifyToken? _token;
 
   @override

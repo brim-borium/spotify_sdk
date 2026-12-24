@@ -7,6 +7,9 @@ import 'package:web/web.dart' as web;
 
 /// Encapsulates Web Playback SDK script injection and readiness callbacks.
 class WebSdkLoader {
+  /// Creates a [WebSdkLoader].
+  new();
+
   /// Default Spotify Web Playback SDK script URL.
   static const String spotifySdkUrl = 'https://sdk.scdn.co/spotify-player.js';
 

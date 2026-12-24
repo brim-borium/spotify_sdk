@@ -160,8 +160,4 @@ jobs:
           sudo apt-get install -y webp
 
       - name: Verify Monorepo Pub Scores
-        run: |
-          for pkg in packages/spotify_sdk packages/spotify_sdk_platform_interface packages/spotify_sdk_android packages/spotify_sdk_ios packages/spotify_sdk_web; do
-            echo "Verifying Pana score for $pkg..."
-            (cd "$pkg" && ../../.github/scripts/verify_pub_score.sh 140)
-          done
+        run: melos run pana

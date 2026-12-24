@@ -6,6 +6,9 @@ import 'package:web/web.dart' as web;
 
 /// Interface for launching the Spotify authorization popup window.
 abstract class OAuthWindowAdapter {
+  /// Constructs an [OAuthWindowAdapter].
+  const new();
+
   /// Opens popup to [authorizationUri] and returns
   /// the OAuth response query string.
   Future<String> requestAuthCode({
@@ -16,6 +19,9 @@ abstract class OAuthWindowAdapter {
 
 /// Production implementation of [OAuthWindowAdapter] using `web.window.open`.
 class BrowserWindowAdapter implements OAuthWindowAdapter {
+  /// Creates a [BrowserWindowAdapter].
+  new();
+
   /// Checks if the current window is an OAuth popup child window (opened via
   /// `window.opener`) and posts the callback query parameter payload back to
   /// the opener before closing itself.

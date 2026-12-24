@@ -3,16 +3,61 @@
 # is greater or equal to the desired score. By default the desired score is
 # a perfect score but it can be overridden by passing the desired score as an argument.
 #
-# Ensure the package has a score of at least a 100
-# `./verify_pub_score.sh 100`
+# When executed inside a monorepo workspace (with sibling packages under
+# `<root>/packages/`), automatically starts a lightweight local pub overlay
+# proxy so workspace sibling dependencies resolve to the local working tree
+# rather than stale published versions on pub.dev.
+#
+# Ensure the package has a score of at least 160
+# `./verify_pub_score.sh 160`
 #
 # Ensure the package has a perfect score
 # `./verify_pub_score.sh`
 
-PANA=$(pana . --no-warning)
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+
+PROXY_PID=""
+PORT_FILE=""
+cleanup() {
+  if [ -n "$PROXY_PID" ]; then
+    kill "$PROXY_PID" 2>/dev/null || true
+    wait "$PROXY_PID" 2>/dev/null || true
+  fi
+  if [ -n "$PORT_FILE" ] && [ -f "$PORT_FILE" ]; then
+    rm -f "$PORT_FILE"
+  fi
+}
+trap cleanup EXIT
+
+PANA_ARGS=("." "--no-warning")
+if command -v python3 >/dev/null 2>&1 && [ -f "$SCRIPT_DIR/pana_workspace_proxy.py" ] && [ -d "$REPO_ROOT/packages" ]; then
+  PORT_FILE="$(mktemp)"
+  rm -f "$PORT_FILE"
+  python3 "$SCRIPT_DIR/pana_workspace_proxy.py" "$REPO_ROOT" "$PORT_FILE" &
+  PROXY_PID=$!
+  for _ in $(seq 1 50); do
+    if [ -s "$PORT_FILE" ]; then
+      break
+    fi
+    sleep 0.1
+  done
+  if [ -s "$PORT_FILE" ]; then
+    PROXY_PORT="$(cat "$PORT_FILE")"
+    export PUB_HOSTED_URL="http://127.0.0.1:${PROXY_PORT}"
+    PANA_ARGS=("--hosted-url" "$PUB_HOSTED_URL" "." "--no-warning")
+  fi
+fi
+
+PANA=$(pana "${PANA_ARGS[@]}")
 echo "$PANA"
 PANA_SCORE=$(echo "$PANA" | sed -n "s/.*Points: \([0-9]*\)\/\([0-9]*\).*/\1\/\2/p" | tail -n 1)
 echo "score: $PANA_SCORE"
 IFS='/' read -r SCORE TOTAL <<< "$PANA_SCORE"
-if [ -z "$1" ]; then MINIMUM_SCORE=$TOTAL; else MINIMUM_SCORE=$1; fi
-if [ -z "$SCORE" ] || (( SCORE < MINIMUM_SCORE )); then echo "minimum score $MINIMUM_SCORE was not met!"; exit 1; fi
+if [ -z "${1:-}" ]; then MINIMUM_SCORE=$TOTAL; else MINIMUM_SCORE=$1; fi
+if [ -z "$SCORE" ] || (( SCORE < MINIMUM_SCORE )); then
+  echo "minimum score $MINIMUM_SCORE was not met!"
+  exit 1
+fi

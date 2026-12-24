@@ -67,3 +67,11 @@ melos:
     publish:dry-run:
       run: melos publish --dry-run --yes
       description: Run dry-run package publishing check across all packages in the workspace.
+
+    pana:
+      run: |
+        for pkg in packages/spotify_sdk packages/spotify_sdk_platform_interface packages/spotify_sdk_android packages/spotify_sdk_ios packages/spotify_sdk_web; do
+          echo "Verifying Pana score for $pkg..."
+          (cd "$pkg" && ../../.github/scripts/verify_pub_score.sh 160) || exit 1
+        done
+      description: Verify 160/160 pub.dev scores across all publishable packages using pana.

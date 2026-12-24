@@ -1,3 +1,7 @@
+/// Flutter plugin for integrating with Spotify App Remote (Android/iOS) and
+/// the Spotify Web Playback SDK.
+library;
+
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -8,6 +12,8 @@ export 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.da
 /// [SpotifySdk] holds the functionality to connect via Spotify Remote or
 /// get an authToken to control the spotify playback.
 class SpotifySdk {
+  new _();
+
   /// Connects to Spotify Remote, returning a [bool] for confirmation.
   static Future<bool> connectToSpotifyRemote({
     required String clientId,
