@@ -15,6 +15,47 @@ Packages with breaking changes:
 
 Packages with other changes:
 
+ - [`spotify_sdk` - `v4.5.0`](#spotify_sdk---v450)
+ - [`spotify_sdk_android` - `v4.5.0`](#spotify_sdk_android---v450)
+ - [`spotify_sdk_ios` - `v4.5.0`](#spotify_sdk_ios---v450)
+ - [`spotify_sdk_platform_interface` - `v4.5.0`](#spotify_sdk_platform_interface---v450)
+ - [`spotify_sdk_web` - `v4.5.0`](#spotify_sdk_web---v450)
+
+---
+
+#### `spotify_sdk` - `v4.5.0`
+
+ - **FEAT**: v4.5.0 compliance & parity patch (typed exceptions, Web /v1/me/library, iOS SPTSessionManager & podcast speed, 160/160 pana gate, CI hardening) (#325).
+
+#### `spotify_sdk_android` - `v4.5.0`
+
+ - **FEAT**: v4.5.0 compliance & parity patch (typed exceptions, Web /v1/me/library, iOS SPTSessionManager & podcast speed, 160/160 pana gate, CI hardening) (#325).
+
+#### `spotify_sdk_ios` - `v4.5.0`
+
+ - **FEAT**: v4.5.0 compliance & parity patch (typed exceptions, Web /v1/me/library, iOS SPTSessionManager & podcast speed, 160/160 pana gate, CI hardening) (#325).
+
+#### `spotify_sdk_platform_interface` - `v4.5.0`
+
+ - **FEAT**: v4.5.0 compliance & parity patch (typed exceptions, Web /v1/me/library, iOS SPTSessionManager & podcast speed, 160/160 pana gate, CI hardening) (#325).
+
+#### `spotify_sdk_web` - `v4.5.0`
+
+ - **FEAT**: v4.5.0 compliance & parity patch (typed exceptions, Web /v1/me/library, iOS SPTSessionManager & podcast speed, 160/160 pana gate, CI hardening) (#325).
+
+
+## 2026-12-24
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
  - [`spotify_sdk` - `v4.4.1`](#spotify_sdk---v441)
  - [`spotify_sdk_ios` - `v4.4.1`](#spotify_sdk_ios---v441)
  - [`spotify_sdk_platform_interface` - `v4.4.1`](#spotify_sdk_platform_interface---v441)
