@@ -1,6 +1,6 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -31,7 +31,7 @@ void main() {
 
       httpClient = MockClient((request) async {
         requests.add(request);
-        if (request.url.path.contains('/tracks/contains')) {
+        if (request.url.path == '/v1/me/library/contains') {
           return http.Response(jsonEncode([true]), 200);
         } else if (request.url.path.contains('image')) {
           return http.Response.bytes([1, 2, 3, 4], 200);
@@ -45,57 +45,249 @@ void main() {
       );
     });
 
-    test('getLibraryState fetches saved status & attaches token', () async {
-      final state = await client.getLibraryState(
-        spotifyUri: 'spotify:track:track123',
-      );
+    test(
+      'getLibraryState calls /v1/me/library/contains with full URI',
+      () async {
+        final state = await client.getLibraryState(
+          spotifyUri: 'spotify:track:track123',
+        );
 
-      expect(state, isNotNull);
-      expect(state!.isSaved, isTrue);
-      expect(requests.length, 1);
-      expect(requests.first.headers['Authorization'], 'Bearer test_token_abc');
-      expect(requests.first.url.queryParameters['ids'], 'track123');
+        expect(state, isNotNull);
+        expect(state!.isSaved, isTrue);
+        expect(requests.length, 1);
+        expect(
+          requests.first.headers['Authorization'],
+          'Bearer test_token_abc',
+        );
+        expect(
+          requests.first.url.toString(),
+          'https://api.spotify.com/v1/me/library/contains?uris=spotify%3Atrack%3Atrack123',
+        );
+        expect(
+          requests.first.url.queryParameters['uris'],
+          'spotify:track:track123',
+        );
+      },
+    );
+
+    test('addToLibrary sends PUT to /v1/me/library with encoded URIs', () async {
+      const uris = [
+        'spotify:track:track456',
+        'spotify:album:alb123',
+        'spotify:episode:ep456',
+        'spotify:show:show789',
+        'spotify:audiobook:book001',
+        'spotify:playlist:pl999',
+      ];
+      for (final uri in uris) {
+        await client.addToLibrary(spotifyUri: uri);
+      }
+
+      expect(requests.length, uris.length);
+      for (var i = 0; i < uris.length; i++) {
+        expect(requests[i].method, 'PUT');
+        expect(requests[i].url.path, '/v1/me/library');
+        expect(requests[i].url.queryParameters['uris'], uris[i]);
+        expect(
+          requests[i].url.toString(),
+          'https://api.spotify.com/v1/me/library?uris=${Uri.encodeQueryComponent(uris[i])}',
+        );
+      }
     });
 
-    test('addToLibrary sends PUT request with extracted track ID', () async {
-      await client.addToLibrary(spotifyUri: 'spotify:track:track456');
-
-      expect(requests.length, 1);
-      expect(requests.first.method, 'PUT');
-      expect(
-        requests.first.url.toString(),
-        'https://api.spotify.com/v1/me/tracks?ids=track456',
-      );
-    });
-
-    test('removeFromLibrary sends DELETE with track ID', () async {
-      await client.removeFromLibrary(spotifyUri: 'spotify:track:track789');
+    test('removeFromLibrary sends DELETE to /v1/me/library with full URI', () async {
+      await client.removeFromLibrary(spotifyUri: 'spotify:album:album789');
 
       expect(requests.length, 1);
       expect(requests.first.method, 'DELETE');
       expect(
         requests.first.url.toString(),
-        'https://api.spotify.com/v1/me/tracks?ids=track789',
+        'https://api.spotify.com/v1/me/library?uris=spotify%3Aalbum%3Aalbum789',
       );
     });
 
-    test('skipToIndex throws PlatformException when deviceId null', () async {
-      expect(
-        () => client.skipToIndex(
-          spotifyUri: 'spotify:album:123',
-          trackIndex: 2,
-          deviceId: null,
-        ),
-        throwsA(isA<PlatformException>()),
-      );
-    });
+    test(
+      'library methods reject empty spotifyUri with SpotifyLibraryException',
+      () async {
+        await expectLater(
+          () => client.addToLibrary(spotifyUri: '   '),
+          throwsA(isA<SpotifyLibraryException>()),
+        );
+        await expectLater(
+          () => client.removeFromLibrary(spotifyUri: ''),
+          throwsA(isA<SpotifyLibraryException>()),
+        );
+        await expectLater(
+          () => client.getLibraryState(spotifyUri: ''),
+          throwsA(isA<SpotifyLibraryException>()),
+        );
+      },
+    );
 
-    test('switchToLocalDevice throws PlatformException when empty', () async {
-      expect(
-        () => client.switchToLocalDevice(deviceId: ''),
-        throwsA(isA<PlatformException>()),
-      );
-    });
+    test(
+      'library methods surface HTTP >= 400 errors instead of swallowing',
+      () async {
+        final errClient = SpotifyWebApiClient(
+          authSession: session,
+          httpClient: MockClient(
+            (request) async => http.Response(
+              jsonEncode({
+                'error': {
+                  'status': 429,
+                  'message': 'Quota exceeded',
+                  'reason': 'QUOTA_EXCEEDED',
+                },
+              }),
+              429,
+              headers: {'Retry-After': '60'},
+            ),
+          ),
+        );
+
+        await expectLater(
+          () => errClient.addToLibrary(spotifyUri: 'spotify:track:1'),
+          throwsA(
+            isA<SpotifyQuotaExceededException>().having(
+              (e) => e.retryAfter,
+              'retryAfter',
+              const Duration(seconds: 60),
+            ),
+          ),
+        );
+        await expectLater(
+          () => errClient.removeFromLibrary(spotifyUri: 'spotify:track:1'),
+          throwsA(isA<SpotifyQuotaExceededException>()),
+        );
+        await expectLater(
+          () => errClient.getLibraryState(spotifyUri: 'spotify:track:1'),
+          throwsA(isA<SpotifyQuotaExceededException>()),
+        );
+      },
+    );
+
+    test(
+      'playback controls surface HTTP >= 400 errors as typed exceptions',
+      () async {
+        final premiumClient = SpotifyWebApiClient(
+          authSession: session,
+          httpClient: MockClient(
+            (request) async => http.Response(
+              jsonEncode({
+                'error': {
+                  'status': 403,
+                  'message': 'Player command failed: Premium required',
+                  'reason': 'PREMIUM_REQUIRED',
+                },
+              }),
+              403,
+            ),
+          ),
+        );
+
+        await expectLater(
+          () => premiumClient.pause(deviceId: 'dev1'),
+          throwsA(isA<SpotifyPremiumRequiredException>()),
+        );
+        await expectLater(
+          () => premiumClient.resume(deviceId: 'dev1'),
+          throwsA(isA<SpotifyPremiumRequiredException>()),
+        );
+        await expectLater(
+          () => premiumClient.seekTo(
+            positionedMilliseconds: 1000,
+            deviceId: 'dev1',
+          ),
+          throwsA(isA<SpotifyPremiumRequiredException>()),
+        );
+        await expectLater(
+          () => premiumClient.skipNext(deviceId: 'dev1'),
+          throwsA(isA<SpotifyPremiumRequiredException>()),
+        );
+        await expectLater(
+          () => premiumClient.skipPrevious(deviceId: 'dev1'),
+          throwsA(isA<SpotifyPremiumRequiredException>()),
+        );
+      },
+    );
+
+    test(
+      'playback controls map HTTP 429 rate limit with Retry-After',
+      () async {
+        final rateLimitClient = SpotifyWebApiClient(
+          authSession: session,
+          httpClient: MockClient(
+            (request) async => http.Response(
+              jsonEncode({
+                'error': {'status': 429, 'message': 'Rate limit exceeded'},
+              }),
+              429,
+              headers: {'Retry-After': '15'},
+            ),
+          ),
+        );
+
+        await expectLater(
+          () => rateLimitClient.pause(deviceId: 'dev1'),
+          throwsA(
+            isA<SpotifyRateLimitException>().having(
+              (e) => e.retryAfter,
+              'retryAfter',
+              const Duration(seconds: 15),
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'playback controls throw SpotifyConnectionException without deviceId',
+      () async {
+        await expectLater(
+          () => client.pause(deviceId: null),
+          throwsA(isA<SpotifyConnectionException>()),
+        );
+        await expectLater(
+          () => client.resume(deviceId: ''),
+          throwsA(isA<SpotifyConnectionException>()),
+        );
+        await expectLater(
+          () => client.seekTo(positionedMilliseconds: 0, deviceId: null),
+          throwsA(isA<SpotifyConnectionException>()),
+        );
+        await expectLater(
+          () => client.skipNext(deviceId: null),
+          throwsA(isA<SpotifyConnectionException>()),
+        );
+        await expectLater(
+          () => client.skipPrevious(deviceId: null),
+          throwsA(isA<SpotifyConnectionException>()),
+        );
+      },
+    );
+
+    test(
+      'skipToIndex throws SpotifyConnectionException when deviceId null',
+      () async {
+        expect(
+          () => client.skipToIndex(
+            spotifyUri: 'spotify:album:123',
+            trackIndex: 2,
+            deviceId: null,
+          ),
+          throwsA(isA<SpotifyConnectionException>()),
+        );
+      },
+    );
+
+    test(
+      'switchToLocalDevice throws SpotifyConnectionException when empty',
+      () async {
+        expect(
+          () => client.switchToLocalDevice(deviceId: ''),
+          throwsA(isA<SpotifyConnectionException>()),
+        );
+      },
+    );
 
     test('getImage fetches byte data for spotify image URI', () async {
       final bytes = await client.getImage(

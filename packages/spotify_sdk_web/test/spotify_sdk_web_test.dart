@@ -2,9 +2,33 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:spotify_sdk_platform_interface/logging/logger.dart';
 import 'package:spotify_sdk_platform_interface/platform_channels.dart';
 import 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.dart';
 import 'package:spotify_sdk_web/spotify_sdk_web.dart';
+
+class _RecordingLogger extends Logger {
+  final List<String> errors = [];
+  final List<String> infos = [];
+
+  @override
+  void e(String message) {
+    errors.add(message);
+  }
+
+  @override
+  void i(String message) {
+    infos.add(message);
+  }
+}
+
+class _NoopSdkLoader extends WebSdkLoader {
+  @override
+  bool get isLoaded => true;
+
+  @override
+  Future<void> ensureSdkLoaded({String scriptUrl = ''}) async {}
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -15,6 +39,7 @@ void main() {
     late StreamController<Capabilities> capabilitiesController;
     late StreamController<UserStatus> userStatusController;
     late StreamController<ConnectionStatus> connectionStatusController;
+    late _RecordingLogger logger;
     late SpotifySdkPlugin plugin;
 
     setUp(() {
@@ -24,6 +49,7 @@ void main() {
       userStatusController = StreamController<UserStatus>.broadcast();
       connectionStatusController =
           StreamController<ConnectionStatus>.broadcast();
+      logger = _RecordingLogger();
 
       plugin = SpotifySdkPlugin(
         playerContextController,
@@ -31,6 +57,8 @@ void main() {
         capabilitiesController,
         userStatusController,
         connectionStatusController,
+        sdkLoader: _NoopSdkLoader(),
+        logger: logger,
       );
     });
 
@@ -58,26 +86,40 @@ void main() {
       );
     });
 
-    test('handleMethodCall throws PlatformException for unknown method', () {
-      expect(
-        () => plugin.handleMethodCall(const MethodCall('unimplementedMethod')),
-        throwsA(isA<PlatformException>()),
-      );
-    });
-
     test(
-      'handleMethodCall throws PlatformException when client ID missing',
+      'handleMethodCall throws unimplemented exception for unknown method',
       () {
         expect(
+          () =>
+              plugin.handleMethodCall(const MethodCall('unimplementedMethod')),
+          throwsA(isA<SpotifyUnimplementedException>()),
+        );
+      },
+    );
+
+    test(
+      'handleMethodCall throws auth exception when client ID is missing',
+      () async {
+        await expectLater(
           () => plugin.handleMethodCall(
             const MethodCall(MethodNames.connectToSpotify, {
               ParamNames.clientId: '',
               ParamNames.redirectUrl: '',
             }),
           ),
-          throwsA(isA<PlatformException>()),
+          throwsA(isA<SpotifyAuthenticationException>()),
         );
+        expect(logger.errors, hasLength(1));
       },
     );
+
+    test('getSwapToken logs failures once through shared Logger', () async {
+      await expectLater(
+        () => plugin.getSwapToken(clientId: '   ', redirectUrl: ''),
+        throwsA(isA<SpotifyAuthenticationException>()),
+      );
+      expect(logger.errors, hasLength(1));
+      expect(logger.errors.single, contains(MethodNames.getSwapToken));
+    });
   });
 }

@@ -6,7 +6,7 @@ Multi-platform Flutter plugin bridging native Spotify SDKs (Android, iOS, Web). 
 
 ## 1. Navigation Pointers
 
-- **Code Review**: Load [CODING_STANDARDS.md](CODING_STANDARDS.md) during `/code-review` (bridge patterns, channel registration, model generation, error handling, naming).
+- **Code Review**: Load [CODING_STANDARDS.md](CODING_STANDARDS.md) during `/code-review` (bridge patterns, channel registration, model generation, error handling, naming, deprecation management).
 - **Channel Constants**: [platform_channels.dart](packages/spotify_sdk_platform_interface/lib/platform_channels.dart)
 - **Public API**: [spotify_sdk.dart](packages/spotify_sdk/lib/spotify_sdk.dart)
 
@@ -19,6 +19,7 @@ Consult scoped rule files when touching platform-specific directories:
 * **iOS**: See [.agents/rules/ios.md](.agents/rules/ios.md)
 * **Web**: See [.agents/rules/web.md](.agents/rules/web.md)
 * **E2E Testing**: See [.agents/rules/e2e_testing.md](.agents/rules/e2e_testing.md)
+* **Deprecation Management**: See [.agents/rules/deprecation.md](.agents/rules/deprecation.md)
 
 ---
 
@@ -30,7 +31,8 @@ Use the Flutter SDK pinned in [.fvmrc](.fvmrc) (via `.fvm/flutter_sdk/bin` or `f
 2. **Formatting**: `melos run format`
 3. **Tests**: `melos run test:all`
 4. **Code Generation**: `melos run generate:all`
-5. **Manual Verification**: Run companion demo app in [example/](packages/spotify_sdk/example)
+5. **Pub Score Verification**: `melos run pana`
+6. **Manual Verification**: Run companion demo app in [example/](packages/spotify_sdk/example)
 
 ---
 

@@ -23,10 +23,13 @@ melos:
     bootstrap:
       usePubspecOverrides: true
       hooks:
-        post: melos run sync:license && git config core.hooksPath .githooks
+        post: melos run sync:license && melos run sync:readme && git config core.hooksPath .githooks
     version:
       mode: fixed
       workspaceTag: true
+      changelogCommitBodies:
+        include: true
+        onlyBreaking: true
       ignore:
         - "spotify_sdk_example"
         - "spotify_sdk_monorepo"
@@ -64,6 +67,18 @@ melos:
       run: melos exec -- cp "\$MELOS_ROOT_PATH/LICENSE" .
       description: Sync the root LICENSE file to all sub-packages.
 
+    sync:readme:
+      run: cp README.md packages/spotify_sdk/README.md
+      description: Sync the root README.md into packages/spotify_sdk for pub.dev and pana compatibility.
+
     publish:dry-run:
       run: melos publish --dry-run --yes
       description: Run dry-run package publishing check across all packages in the workspace.
+
+    pana:
+      run: |
+        for pkg in packages/spotify_sdk packages/spotify_sdk_platform_interface packages/spotify_sdk_android packages/spotify_sdk_ios packages/spotify_sdk_web; do
+          echo "Verifying Pana score for $pkg..."
+          (cd "$pkg" && ../../.github/scripts/verify_pub_score.sh 160) || exit 1
+        done
+      description: Verify 160/160 pub.dev scores across all publishable packages using pana.

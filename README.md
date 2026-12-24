@@ -64,9 +64,10 @@ Follow the instructions in the section `Setup the iOS SDK` of [Spotify iOS SDK Q
 
 ### Web
 
-1. Register your app in the [spotify developer portal](https://developer.spotify.com/dashboard/). You need to provide a redirect URL which points to a dedicated page on a website you own.
+1. Register your app in the [spotify developer portal](https://developer.spotify.com/dashboard/). Provide a redirect URI pointing to a dedicated callback page on your domain (for local development, Spotify requires loopback IPs such as `http://127.0.0.1:8080/callback.html` rather than `http://localhost`).
+2. Library operations (`addToLibrary`, `removeFromLibrary`, `getLibraryState`) use Spotify's unified `/v1/me/library` endpoints with full Spotify URIs (`spotify:<type>:<id>`), working out of the box on Spotify Personal-tier apps with zero extra setup.
 
-2. Paste the following onto the webpage, which you linked to in your redirect URL.  
+3. Paste the following onto the webpage, which you linked to in your redirect URL.  
 ```html
 <!DOCTYPE html>
 <html>
@@ -135,7 +136,7 @@ Have a look [in the example](example/lib/main.dart) for detailed insights on how
 
 ### Token Swap & Utilities
 
-If your application architecture uses an intermediate backend to exchange Spotify authorization codes and protect your Client Secret, you can retrieve the raw authorization code using `getSwapToken(...)`:
+If your application architecture uses an intermediate backend to exchange Spotify authorization codes and protect your Client Secret, you can retrieve the raw authorization code using `getSwapToken(...)` (powered by `AuthorizationResponse.Type.CODE` on Android and `SPTSessionManager` on iOS, without starting playback):
 
 ```dart
 final authorizationCode = await SpotifySdk.getSwapToken(
@@ -153,7 +154,7 @@ final isInstalled = await SpotifySdk.isSpotifyInstalled();
 
 ### Error Handling
 
-The SDK provides strongly-typed domain exceptions extending `SpotifyException`:
+All platforms (Android, iOS, and Web) translate native and HTTP errors into strongly-typed domain exceptions extending `SpotifyException`:
 
 ```dart
 try {
@@ -163,14 +164,22 @@ try {
   );
 } on SpotifyNotInstalledException catch (e) {
   // Prompt user to install Spotify
+} on SpotifyUserCancelledException catch (e) {
+  // User dismissed or denied the login prompt
+} on SpotifyPremiumRequiredException catch (e) {
+  // Playback control requires Spotify Premium
+} on SpotifyRateLimitException catch (e) {
+  // Short-term rate limit hit — wait e.retryAfter before retrying
+} on SpotifyQuotaExceededException catch (e) {
+  // Rolling app quota exhausted — back off for e.retryAfter
 } on SpotifyAuthenticationException catch (e) {
-  // Handle auth failure or user cancellation
+  // Handle invalid credentials, expired tokens, or allowlist/scope errors
 } on SpotifyConnectionException catch (e) {
   // Handle remote connection errors
 } on SpotifyPlaybackException catch (e) {
   // Handle playback or track seek errors
 } on SpotifyException catch (e) {
-  // Handle any general Spotify error (e.message, e.code, e.cause)
+  // Handle any other Spotify error (e.message, e.code, e.cause)
 }
 ```
 
@@ -201,7 +210,7 @@ The playerApi as described [here](https://spotify.github.io/android-sdk/app-remo
 | resume                  | Resumes the current track |✔ |  ✔ | ✔ |
 | seekTo                  | Seeks the current track to the given position in milliseconds | ✔ | ✔ | ✔ |
 | seekToRelativePosition  | Adds to the current position of the track the given milliseconds | ✔ | ✔ | ✔ |
-| setPodcastPlaybackSpeed | Set playback speed for Podcast  | ✔ | ❌ | ❌ |
+| setPodcastPlaybackSpeed | Set playback speed for Podcast  | ✔ | ✔ | ❌ |
 | setRepeatMode           | Set the repeat mode | ✔ |  ✔ | ✔ |
 | setShuffle              | Set the shuffle mode | ✔ |  ✔ | ✔ |
 | skipNext                | Skips to next track | ✔ | ✔  | ✔ |

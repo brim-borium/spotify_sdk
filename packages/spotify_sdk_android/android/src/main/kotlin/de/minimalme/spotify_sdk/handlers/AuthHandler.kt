@@ -21,7 +21,7 @@ class AuthHandler(private val remoteManager: RemoteManager) {
 
     fun connectToSpotify(clientId: String?, redirectUrl: String?, result: Result) {
         if (clientId.isNullOrBlank() || redirectUrl.isNullOrBlank()) {
-            result.error(SpotifySdkConstants.ERROR_CONNECTING, "client id or redirectUrl are not set or have invalid format", "")
+            result.error(SpotifySdkConstants.ERROR_AUTHENTICATION, "Client id or redirectUrl are not set or have invalid format", "")
             return
         }
         val connectionParams = ConnectionParams.Builder(clientId)
@@ -63,7 +63,7 @@ class AuthHandler(private val remoteManager: RemoteManager) {
             return
         }
         if (clientId.isNullOrBlank() || redirectUrl.isNullOrBlank()) {
-            result.error(SpotifySdkConstants.ERROR_CONNECTING, "client id or redirectUrl are not set or have invalid format", "")
+            result.error(SpotifySdkConstants.ERROR_AUTHENTICATION, "Client id or redirectUrl are not set or have invalid format", "")
             return
         }
         val scopeArray = scope?.split(",")?.toTypedArray()
@@ -82,7 +82,7 @@ class AuthHandler(private val remoteManager: RemoteManager) {
             return
         }
         if (clientId.isNullOrBlank() || redirectUrl.isNullOrBlank()) {
-            result.error(SpotifySdkConstants.ERROR_CONNECTING, "client id or redirectUrl are not set or have invalid format", "")
+            result.error(SpotifySdkConstants.ERROR_AUTHENTICATION, "Client id or redirectUrl are not set or have invalid format", "")
             return
         }
         val scopeArray = scope?.split(",")?.toTypedArray()
@@ -120,18 +120,33 @@ class AuthHandler(private val remoteManager: RemoteManager) {
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
         if (requestCode == requestCodeAuthentication) {
             val response = AuthorizationClient.getResponse(resultCode, data)
-            val pending = remoteManager.pendingOperation
-            if (pending != null) {
-                when (response.type) {
-                    AuthorizationResponse.Type.TOKEN -> pending.result.success(response.accessToken)
-                    AuthorizationResponse.Type.CODE -> pending.result.success(response.code)
-                    AuthorizationResponse.Type.ERROR -> pending.result.error("authenticationError", response.error, null)
-                    else -> pending.result.error("authenticationError", "Authentication cancelled or failed", null)
-                }
-                remoteManager.pendingOperation = null
-            }
+            handleAuthorizationResponse(response)
             return true
         }
         return false
+    }
+
+    internal fun handleAuthorizationResponse(response: AuthorizationResponse) {
+        val pending = remoteManager.pendingOperation ?: return
+        when (response.type) {
+            AuthorizationResponse.Type.TOKEN -> pending.result.success(response.accessToken)
+            AuthorizationResponse.Type.CODE -> pending.result.success(response.code)
+            AuthorizationResponse.Type.CANCELLED -> pending.result.error(
+                SpotifySdkConstants.ERROR_AUTHENTICATION_CANCELLED,
+                "User cancelled Spotify authentication",
+                null
+            )
+            AuthorizationResponse.Type.ERROR -> pending.result.error(
+                SpotifySdkConstants.ERROR_AUTHENTICATION,
+                response.error,
+                null
+            )
+            else -> pending.result.error(
+                SpotifySdkConstants.ERROR_AUTHENTICATION,
+                "Authentication failed with unknown response type",
+                null
+            )
+        }
+        remoteManager.pendingOperation = null
     }
 }

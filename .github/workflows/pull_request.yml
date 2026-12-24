@@ -11,19 +11,20 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-permissions:
-  contents: read
-  pull-requests: write
-  checks: write
+permissions: {}
 
 jobs:
   # Linux Job: Handles linting, formatting, analysis, unit tests, and compiles Android & Web
   build-linux:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
+          persist-credentials: false
 
       - name: Setup Workspace
         uses: ./.github/actions/setup-workspace
@@ -79,20 +80,20 @@ jobs:
       - name: Post Sticky PR Coverage Comment
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && always()
         continue-on-error: true
-        uses: marocchino/sticky-pull-request-comment@v3
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
         with:
           header: monorepo-coverage
           path: coverage_report.md
 
       - name: Upload Raw Coverage Artifacts
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-reports
           path: packages/*/coverage/lcov.info
 
       - name: Upload Coverage to Codecov
-        uses: codecov/codecov-action@v7
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         continue-on-error: true
         with:
           files: packages/*/coverage/lcov.info
@@ -117,10 +118,13 @@ jobs:
   # macOS Job: Tests iOS compilation (Swift, CocoaPods)
   build-ios:
     runs-on: macos-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
+          persist-credentials: false
 
       - name: Setup Workspace
         uses: ./.github/actions/setup-workspace
@@ -146,10 +150,13 @@ jobs:
   pana:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
+          persist-credentials: false
 
       - name: Setup Workspace
         uses: ./.github/actions/setup-workspace
@@ -160,8 +167,4 @@ jobs:
           sudo apt-get install -y webp
 
       - name: Verify Monorepo Pub Scores
-        run: |
-          for pkg in packages/spotify_sdk packages/spotify_sdk_platform_interface packages/spotify_sdk_android packages/spotify_sdk_ios packages/spotify_sdk_web; do
-            echo "Verifying Pana score for $pkg..."
-            (cd "$pkg" && ../../.github/scripts/verify_pub_score.sh 140)
-          done
+        run: melos run pana

@@ -53,8 +53,10 @@ public class SpotifySdkPlugin: NSObject, FlutterPlugin {
         // Auth & Session
         case SpotifySdkConstants.methodConnectToSpotify:
             authHandler.connectToSpotify(call: call, result: result)
-        case SpotifySdkConstants.methodGetAccessToken, SpotifySdkConstants.methodGetSwapToken:
-            authHandler.getAccessTokenOrSwapToken(call: call, result: result)
+        case SpotifySdkConstants.methodGetAccessToken:
+            authHandler.getAccessToken(call: call, result: result)
+        case SpotifySdkConstants.methodGetSwapToken:
+            authHandler.getSwapToken(call: call, result: result)
         case SpotifySdkConstants.methodIsSpotifyInstalled:
             authHandler.isSpotifyInstalled(result: result)
         case SpotifySdkConstants.methodDisconnectFromSpotify:
@@ -81,6 +83,8 @@ public class SpotifySdkPlugin: NSObject, FlutterPlugin {
             playerHandler.seekTo(call: call, result: result)
         case SpotifySdkConstants.methodSeekToRelativePosition:
             playerHandler.seekToRelativePosition(call: call, result: result)
+        case SpotifySdkConstants.methodSetPodcastPlaybackSpeed:
+            playerHandler.setPodcastPlaybackSpeed(call: call, result: result)
         case SpotifySdkConstants.methodGetCrossfadeState:
             playerHandler.getCrossfadeState(result: result)
         case SpotifySdkConstants.methodSetShuffle:
@@ -114,11 +118,52 @@ public class SpotifySdkPlugin: NSObject, FlutterPlugin {
     }
 
     public func application(_ application: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        return handleIncomingURL(url, application: application, options: options)
+    }
+
+    public func application(_ application: UIApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([Any]) -> Void) -> Bool {
+        return handleIncomingUserActivity(userActivity, application: application)
+    }
+
+    @discardableResult
+    private func handleIncomingURL(
+        _ url: URL,
+        application: UIApplication,
+        options: [UIApplication.OpenURLOptionsKey: Any]
+    ) -> Bool {
+        if authHandler.hasPendingSwapToken {
+            if let sessionManager = remoteManager.sessionManager,
+               sessionManager.application(application, open: url, options: options) {
+                return true
+            }
+            if authHandler.handleSwapTokenCallbackURL(url) {
+                return true
+            }
+        }
         setAccessTokenFromURL(url: url)
         return true
     }
 
-    public func application(_ application: UIApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([Any]) -> Void) -> Bool {
+    @discardableResult
+    private func handleIncomingUserActivity(
+        _ userActivity: NSUserActivity,
+        application: UIApplication
+    ) -> Bool {
+        if authHandler.hasPendingSwapToken {
+            if let sessionManager = remoteManager.sessionManager,
+               sessionManager.application(
+                   application,
+                   continue: userActivity,
+                   restorationHandler: { _ in }
+               ) {
+                return true
+            }
+            if userActivity.activityType == NSUserActivityTypeBrowsingWeb,
+               let url = userActivity.webpageURL,
+               authHandler.handleSwapTokenCallbackURL(url) {
+                return true
+            }
+        }
         guard userActivity.activityType == NSUserActivityTypeBrowsingWeb,
               let url = userActivity.webpageURL else {
             return false
@@ -151,15 +196,19 @@ public class SpotifySdkPlugin: NSObject, FlutterPlugin {
 @available(iOS 13.0, *)
 extension SpotifySdkPlugin: UIWindowSceneDelegate {
     public func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
-        guard let url = URLContexts.first?.url else { return }
-        setAccessTokenFromURL(url: url)
+        guard let context = URLContexts.first else { return }
+        var options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+        if let sourceApp = context.options.sourceApplication {
+            options[.sourceApplication] = sourceApp
+        }
+        if let annotation = context.options.annotation {
+            options[.annotation] = annotation
+        }
+        options[.openInPlace] = context.options.openInPlace
+        handleIncomingURL(context.url, application: UIApplication.shared, options: options)
     }
 
     public func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
-        guard userActivity.activityType == NSUserActivityTypeBrowsingWeb,
-              let url = userActivity.webpageURL else {
-            return
-        }
-        setAccessTokenFromURL(url: url)
+        handleIncomingUserActivity(userActivity, application: UIApplication.shared)
     }
 }

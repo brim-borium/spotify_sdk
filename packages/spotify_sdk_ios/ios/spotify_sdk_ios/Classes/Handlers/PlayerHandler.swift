@@ -1,6 +1,58 @@
 import Flutter
 import SpotifyiOS
 
+/// Concrete `SPTAppRemotePodcastPlaybackSpeed` wrapper holding a validated
+/// podcast speed multiplier (e.g. `0.5`, `1.0`, `1.5`, `2.0`, `3.0`).
+final class SpotifyPodcastPlaybackSpeed: NSObject, SPTAppRemotePodcastPlaybackSpeed {
+    let value: NSNumber
+
+    init(multiplier: Double) {
+        self.value = NSNumber(value: multiplier)
+        super.init()
+    }
+}
+
+/// Maps Dart `PodcastPlaybackSpeed` percentage values (`50`..`300`) into
+/// `SpotifyPodcastPlaybackSpeed` multipliers (`0.5`..`3.0`).
+enum PodcastPlaybackSpeedMapper {
+    static let supportedMultipliers: [Int: Double] = [
+        50: 0.5,
+        80: 0.8,
+        100: 1.0,
+        120: 1.2,
+        150: 1.5,
+        200: 2.0,
+        300: 3.0,
+    ]
+
+    static func resolve(from rawValue: Any?) -> SpotifyPodcastPlaybackSpeed? {
+        guard let rawValue = rawValue else { return nil }
+        let intValue: Int?
+        if let value = rawValue as? Int {
+            intValue = value
+        } else if let number = rawValue as? NSNumber {
+            // Reject booleans bridged as NSNumber
+            if CFGetTypeID(number) == CFBooleanGetTypeID() {
+                return nil
+            }
+            let doubleValue = number.doubleValue
+            if doubleValue.rounded() == doubleValue {
+                intValue = Int(doubleValue)
+            } else {
+                intValue = nil
+            }
+        } else {
+            intValue = nil
+        }
+
+        guard let percentage = intValue,
+              let multiplier = supportedMultipliers[percentage] else {
+            return nil
+        }
+        return SpotifyPodcastPlaybackSpeed(multiplier: multiplier)
+    }
+}
+
 class PlayerHandler: NSObject {
     private unowned let remoteManager: RemoteManager
 
@@ -253,6 +305,44 @@ class PlayerHandler: NSObject {
             }
             appRemote.playerAPI?.setRepeatMode(nextMode, callback: self.defaultPlayCallback(result))
         })
+    }
+
+    public func setPodcastPlaybackSpeed(call: FlutterMethodCall, result: @escaping FlutterResult) {
+        guard let swiftArguments = call.arguments as? [String: Any],
+              let rawSpeed = swiftArguments[SpotifySdkConstants.paramPodcastPlaybackSpeed] else {
+            result(
+                SpotifyErrorMapper.makeError(
+                    code: SpotifyErrorCode.setPodcastPlaybackSpeedError,
+                    message: "podcastPlaybackSpeed is not set"
+                )
+            )
+            return
+        }
+        guard let speed = PodcastPlaybackSpeedMapper.resolve(from: rawSpeed) else {
+            result(
+                SpotifyErrorMapper.makeError(
+                    code: SpotifyErrorCode.setPodcastPlaybackSpeedError,
+                    message: "podcastPlaybackSpeed value is invalid"
+                )
+            )
+            return
+        }
+        guard let appRemote = remoteManager.appRemote else {
+            result(SpotifyErrorMapper.notConnectedError())
+            return
+        }
+        appRemote.playerAPI?.setPodcastPlaybackSpeed(speed) { _, error in
+            if let error = error {
+                result(
+                    SpotifyErrorMapper.makeError(
+                        code: SpotifyErrorCode.setPodcastPlaybackSpeedError,
+                        message: error.localizedDescription
+                    )
+                )
+            } else {
+                result(true)
+            }
+        }
     }
 
     public func switchToLocalDevice(result: @escaping FlutterResult) {

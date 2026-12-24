@@ -27,7 +27,7 @@ To avoid ambiguity, the codebase aligns on the following terminology:
 *   **Player Options**: Toggleable flags governing player behavior, including shuffle state (`isShuffling`) and repeat mode (`repeatMode`).
 *   **Player Restrictions**: Operation permissions dictated by user subscription tier or resource licensing (e.g., `canSkipNext`, `canSeek`, `canToggleShuffle`).
 *   **Artwork Image**: Refers to raw cover art assets. Represented by a persistent identifier (`ImageUri.raw`) and requested at specific resolution constraints (`ImageDimension`: `large`, `medium`, `small`, `thumbnail`).
-*   **Domain Exceptions** (represented in code by `SpotifyException`): Strongly-typed domain errors categorized by failure context (`SpotifyAuthenticationException`, `SpotifyNotInstalledException`, `SpotifyConnectionException`, `SpotifyPlaybackException`, `SpotifyLibraryException`, `SpotifyImageException`, `SpotifyUnimplementedException`, `SpotifyGeneralException`) with underlying `cause` preservation.
+*   **Domain Exceptions** (represented in code by `SpotifyException`): Strongly-typed domain errors categorized by failure context (`SpotifyAuthenticationException`, `SpotifyUserCancelledException`, `SpotifyNotInstalledException`, `SpotifyPremiumRequiredException`, `SpotifyRateLimitException`, `SpotifyQuotaExceededException`, `SpotifyConnectionException`, `SpotifyPlaybackException`, `SpotifyLibraryException`, `SpotifyImageException`, `SpotifyUnimplementedException`, `SpotifyGeneralException`) with underlying `cause` preservation and HTTP `Retry-After` support for rate limits and rolling quota exhaustion.
 
 ## Deep Modules & Package Boundaries
 

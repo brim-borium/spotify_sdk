@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:logger/logger.dart';
 import 'package:spotify_sdk/spotify_sdk.dart';
@@ -172,6 +171,58 @@ class SpotifyController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _logSpotifyException(String actionName, SpotifyException e) {
+    if (e is SpotifyUserCancelledException) {
+      log(
+        'Cancelled $actionName',
+        detail: e.message,
+        severity: LogSeverity.warning,
+      );
+    } else if (e is SpotifyNotInstalledException) {
+      log(
+        'Spotify app not installed ($actionName)',
+        detail: e.message,
+        severity: LogSeverity.error,
+      );
+    } else if (e is SpotifyPremiumRequiredException) {
+      log(
+        'Spotify Premium required for $actionName',
+        detail: e.message,
+        severity: LogSeverity.error,
+      );
+    } else if (e is SpotifyQuotaExceededException) {
+      final wait = e.retryAfter != null
+          ? ' (retry after ${e.retryAfter!.inSeconds}s)'
+          : '';
+      log(
+        'Quota exceeded while $actionName$wait',
+        detail: e.message,
+        severity: LogSeverity.error,
+      );
+    } else if (e is SpotifyRateLimitException) {
+      final wait = e.retryAfter != null
+          ? ' (retry after ${e.retryAfter!.inSeconds}s)'
+          : '';
+      log(
+        'Rate limited while $actionName$wait',
+        detail: e.message,
+        severity: LogSeverity.warning,
+      );
+    } else if (e is SpotifyUnimplementedException) {
+      log(
+        '$actionName not supported on this platform',
+        detail: e.message,
+        severity: LogSeverity.warning,
+      );
+    } else {
+      log(
+        'Error $actionName',
+        detail: '${e.code ?? e.runtimeType}: ${e.message}',
+        severity: LogSeverity.error,
+      );
+    }
+  }
+
   Future<T?> _runSdkCall<T>(
     String actionName,
     Future<T?> Function() call, {
@@ -181,15 +232,8 @@ class SpotifyController extends ChangeNotifier {
       final result = await call();
       onSuccess?.call(result);
       return result;
-    } on PlatformException catch (e) {
-      log(
-        'Error $actionName',
-        detail: '${e.code}: ${e.message}',
-        severity: LogSeverity.error,
-      );
-      return null;
-    } on MissingPluginException {
-      log('$actionName not implemented', severity: LogSeverity.error);
+    } on SpotifyException catch (e) {
+      _logSpotifyException(actionName, e);
       return null;
     } on Exception catch (e) {
       log(
@@ -223,18 +267,8 @@ class SpotifyController extends ChangeNotifier {
       }
       notifyListeners();
       return success;
-    } on PlatformException catch (e) {
-      log(
-        'PlatformException during connect',
-        detail: '${e.code}: ${e.message}',
-        severity: LogSeverity.error,
-      );
-      return false;
-    } on MissingPluginException {
-      log(
-        'MissingPluginException: Spotify SDK not implemented on platform',
-        severity: LogSeverity.error,
-      );
+    } on SpotifyException catch (e) {
+      _logSpotifyException('connecting to Spotify', e);
       return false;
     } on Exception catch (e) {
       log(
@@ -288,18 +322,8 @@ class SpotifyController extends ChangeNotifier {
       );
       notifyListeners();
       return token;
-    } on PlatformException catch (e) {
-      log(
-        'PlatformException getting access token',
-        detail: '${e.code}: ${e.message}',
-        severity: LogSeverity.error,
-      );
-      return null;
-    } on MissingPluginException {
-      log(
-        'MissingPluginException: Access token not implemented on platform',
-        severity: LogSeverity.error,
-      );
+    } on SpotifyException catch (e) {
+      _logSpotifyException('getting access token', e);
       return null;
     } on Exception catch (e) {
       log(
@@ -361,12 +385,8 @@ class SpotifyController extends ChangeNotifier {
         severity: LogSeverity.success,
       );
       return token;
-    } on PlatformException catch (e) {
-      log(
-        'PlatformException getting swap token',
-        detail: '${e.code}: ${e.message}',
-        severity: LogSeverity.error,
-      );
+    } on SpotifyException catch (e) {
+      _logSpotifyException('getting swap token', e);
       return null;
     } on Exception catch (e) {
       log(
@@ -395,15 +415,15 @@ class SpotifyController extends ChangeNotifier {
       );
       notifyListeners();
       return success;
-    } on PlatformException catch (e) {
+    } on SpotifyException catch (e) {
+      _logSpotifyException('disconnecting from Spotify', e);
+      return false;
+    } on Exception catch (e) {
       log(
-        'PlatformException during disconnect',
-        detail: '${e.code}: ${e.message}',
+        'Error disconnecting from Spotify',
+        detail: '$e',
         severity: LogSeverity.error,
       );
-      return false;
-    } on MissingPluginException {
-      log('MissingPluginException', severity: LogSeverity.error);
       return false;
     } finally {
       _setLoading(false);
