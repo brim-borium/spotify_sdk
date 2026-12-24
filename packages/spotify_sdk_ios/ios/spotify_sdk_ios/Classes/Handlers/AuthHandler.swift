@@ -29,14 +29,9 @@ class AuthHandler: NSObject {
 
         do {
             try connectToSpotifyInternal(clientId: clientID, redirectURL: url, accessToken: accessToken, spotifyUri: spotifyUri, asRadio: swiftArguments[SpotifySdkConstants.paramAsRadio] as? Bool, additionalScopes: swiftArguments[SpotifySdkConstants.scope] as? String)
-        }
-        catch SpotifyError.redirectURLInvalid {
+        } catch {
             remoteManager.connectionStatusHandler?.connectionResult = nil
-            result(SpotifyErrorMapper.makeError(code: SpotifyErrorCode.errorConnecting, message: "Redirect URL is not set or has invalid format"))
-        }
-        catch {
-            remoteManager.connectionStatusHandler?.connectionResult = nil
-            result(SpotifyErrorMapper.makeError(code: SpotifyErrorCode.errorConnecting, message: "Failed to initiate Spotify connection", details: error.localizedDescription))
+            result(mapConnectionInitError(error))
         }
     }
 
@@ -52,19 +47,14 @@ class AuthHandler: NSObject {
 
         do {
             try connectToSpotifyInternal(clientId: clientID, redirectURL: url, spotifyUri: spotifyUri, asRadio: swiftArguments[SpotifySdkConstants.paramAsRadio] as? Bool, additionalScopes: swiftArguments[SpotifySdkConstants.scope] as? String)
-        }
-        catch SpotifyError.redirectURLInvalid {
+        } catch {
             remoteManager.connectionStatusHandler?.tokenResult = nil
-            result(SpotifyErrorMapper.makeError(code: SpotifyErrorCode.errorConnecting, message: "Redirect URL is not set or has invalid format"))
-        }
-        catch {
-            remoteManager.connectionStatusHandler?.tokenResult = nil
-            result(SpotifyErrorMapper.makeError(code: SpotifyErrorCode.errorConnecting, message: "Failed to initiate Spotify connection", details: error.localizedDescription))
+            result(mapConnectionInitError(error))
         }
     }
 
     public func isSpotifyInstalled(result: @escaping FlutterResult) {
-        result(SpotifyErrorMapper.currentInstallState() == .installed)
+        result(SpotifyInstallChecker.currentInstallState() == .installed)
     }
 
     public func disconnect(result: @escaping FlutterResult) {
@@ -100,7 +90,7 @@ class AuthHandler: NSObject {
                     guard let self = self else {
                         return
                     }
-                    let installState = SpotifyErrorMapper.currentInstallState()
+                    let installState = SpotifyInstallChecker.currentInstallState()
                     let error = SpotifyErrorMapper.authorizationLaunchError(for: installState)
                     self.remoteManager.connectionStatusHandler?.completePendingResults(with: error)
                 }
@@ -110,6 +100,22 @@ class AuthHandler: NSObject {
                     DispatchQueue.main.async(execute: reportFailure)
                 }
             }
+        }
+    }
+
+    private func mapConnectionInitError(_ error: Error) -> FlutterError {
+        switch error {
+        case SpotifyError.redirectURLInvalid:
+            return SpotifyErrorMapper.makeError(
+                code: SpotifyErrorCode.errorConnecting,
+                message: "Redirect URL is not set or has invalid format"
+            )
+        default:
+            return SpotifyErrorMapper.makeError(
+                code: SpotifyErrorCode.errorConnecting,
+                message: "Failed to initiate Spotify connection",
+                details: error.localizedDescription
+            )
         }
     }
 }

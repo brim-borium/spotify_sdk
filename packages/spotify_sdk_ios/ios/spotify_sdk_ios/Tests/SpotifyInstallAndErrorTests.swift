@@ -1,0 +1,167 @@
+import XCTest
+@testable import spotify_sdk_ios
+
+final class SpotifyInstallAndErrorTests: XCTestCase {
+    // MARK: - SpotifyInstallChecker.resolveInstallState
+
+    func testSpotifySchemeDeclaredAndOpenableReturnsInstalled() {
+        var queriedURLs: [String] = []
+        let state = SpotifyInstallChecker.resolveInstallState(
+            queriedSchemes: ["spotify"]
+        ) { url in
+            queriedURLs.append(url.absoluteString)
+            return url.scheme == "spotify"
+        }
+
+        XCTAssertEqual(state, .installed)
+        XCTAssertEqual(queriedURLs, ["spotify:"])
+    }
+
+    func testSpotifySchemeDeclaredAndNotOpenableReturnsNotInstalled() {
+        let state = SpotifyInstallChecker.resolveInstallState(
+            queriedSchemes: ["spotify"]
+        ) { _ in false }
+
+        XCTAssertEqual(state, .notInstalled)
+    }
+
+    func testSpotifyActionSchemeOnlyDeclaredAndOpenableReturnsInstalled() {
+        let state = SpotifyInstallChecker.resolveInstallState(
+            queriedSchemes: ["spotify-action"]
+        ) { url in
+            url.scheme == "spotify-action"
+        }
+
+        XCTAssertEqual(state, .installed)
+    }
+
+    func testBothSchemesDeclaredChecksSpotifyAndFallsBackWithoutFalseNegative() {
+        var queriedURLs: [String] = []
+        let state = SpotifyInstallChecker.resolveInstallState(
+            queriedSchemes: ["spotify-action", "spotify"]
+        ) { url in
+            queriedURLs.append(url.absoluteString)
+            return url.scheme == "spotify-action"
+        }
+
+        XCTAssertEqual(state, .installed)
+        XCTAssertEqual(queriedURLs, ["spotify:", "spotify-action:"])
+    }
+
+    func testBothSchemesDeclaredWhenOnlySpotifyOpenableReturnsInstalled() {
+        var queriedURLs: [String] = []
+        let state = SpotifyInstallChecker.resolveInstallState(
+            queriedSchemes: ["spotify-action", "spotify"]
+        ) { url in
+            queriedURLs.append(url.absoluteString)
+            return url.scheme == "spotify"
+        }
+
+        XCTAssertEqual(state, .installed)
+        XCTAssertEqual(queriedURLs, ["spotify:"])
+    }
+
+    func testBothSchemesDeclaredWhenNeitherOpenableReturnsNotInstalled() {
+        var queriedURLs: [String] = []
+        let state = SpotifyInstallChecker.resolveInstallState(
+            queriedSchemes: ["spotify-action", "spotify"]
+        ) { url in
+            queriedURLs.append(url.absoluteString)
+            return false
+        }
+
+        XCTAssertEqual(state, .notInstalled)
+        XCTAssertEqual(queriedURLs, ["spotify:", "spotify-action:"])
+    }
+
+    func testMissingOrEmptyQuerySchemesReturnsUnknownWithoutCallingCanOpenURL() {
+        var called = false
+        let nilState = SpotifyInstallChecker.resolveInstallState(
+            queriedSchemes: nil
+        ) { _ in
+            called = true
+            return false
+        }
+        let emptyState = SpotifyInstallChecker.resolveInstallState(
+            queriedSchemes: []
+        ) { _ in
+            called = true
+            return false
+        }
+        let unrelatedState = SpotifyInstallChecker.resolveInstallState(
+            queriedSchemes: ["fbapi", "whatsapp"]
+        ) { _ in
+            called = true
+            return false
+        }
+
+        XCTAssertEqual(nilState, .unknownMissingQueryScheme)
+        XCTAssertEqual(emptyState, .unknownMissingQueryScheme)
+        XCTAssertEqual(unrelatedState, .unknownMissingQueryScheme)
+        XCTAssertFalse(called)
+    }
+
+    func testSpotifyBeyondApple50SchemeLimitReturnsUnknown() {
+        let schemes = (0..<50).map { "scheme-\($0)" } + ["spotify"]
+        var called = false
+        let state = SpotifyInstallChecker.resolveInstallState(
+            queriedSchemes: schemes
+        ) { _ in
+            called = true
+            return false
+        }
+
+        XCTAssertEqual(state, .unknownMissingQueryScheme)
+        XCTAssertFalse(called)
+    }
+
+    func testSpotifyAt50thSlotWithinLimitIsEvaluated() {
+        let schemes = (0..<49).map { "scheme-\($0)" } + ["spotify"]
+        let state = SpotifyInstallChecker.resolveInstallState(
+            queriedSchemes: schemes
+        ) { _ in false }
+
+        XCTAssertEqual(state, .notInstalled)
+    }
+
+    func testMixedCaseSchemeReturnsInstalledWhenOpenableAndUnknownWhenFalse() {
+        let installedState = SpotifyInstallChecker.resolveInstallState(
+            queriedSchemes: ["Spotify"]
+        ) { _ in true }
+        let unknownState = SpotifyInstallChecker.resolveInstallState(
+            queriedSchemes: ["Spotify"]
+        ) { _ in false }
+
+        XCTAssertEqual(installedState, .installed)
+        XCTAssertEqual(unknownState, .unknownMissingQueryScheme)
+    }
+
+    // MARK: - SpotifyErrorMapper.authorizationLaunchError
+
+    func testAuthorizationLaunchErrorForNotInstalled() {
+        let error = SpotifyErrorMapper.authorizationLaunchError(for: .notInstalled)
+
+        XCTAssertEqual(error.code, SpotifyErrorCode.spotifyNotInstalled)
+        XCTAssertEqual(error.message, "Spotify app is not installed")
+        XCTAssertNil(error.details)
+    }
+
+    func testAuthorizationLaunchErrorForInstalled() {
+        let error = SpotifyErrorMapper.authorizationLaunchError(for: .installed)
+
+        XCTAssertEqual(error.code, SpotifyErrorCode.authorizationFailed)
+        XCTAssertEqual(
+            error.message,
+            "Spotify authorization failed: unable to open the Spotify app for authorization"
+        )
+        XCTAssertNil(error.details)
+    }
+
+    func testAuthorizationLaunchErrorForUnknownMissingQueryScheme() {
+        let error = SpotifyErrorMapper.authorizationLaunchError(for: .unknownMissingQueryScheme)
+
+        XCTAssertEqual(error.code, SpotifyErrorCode.authorizationFailed)
+        XCTAssertTrue(error.message?.contains("LSApplicationQueriesSchemes") == true)
+        XCTAssertNotNil(error.details)
+    }
+}

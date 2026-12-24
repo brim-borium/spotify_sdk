@@ -59,6 +59,9 @@ Follow the instructions in the section `Setup the iOS SDK` of [Spotify iOS SDK Q
 </array>
 ```
 
+> [!NOTE]
+> On iOS, `LSApplicationQueriesSchemes` must declare `spotify` within Apple's 50-scheme limit (as an `<array>` of `<string>` entries) for `spotifyNotInstalled` (`SpotifyNotInstalledException`) detection to work. If `spotify` is missing from `LSApplicationQueriesSchemes`, launch failures from `authorizeAndPlayURI` report `authorizationFailed` (`SpotifyAuthenticationException`) with `Info.plist` setup guidance instead of a false-positive `spotifyNotInstalled`.
+
 ### Web
 
 1. Register your app in the [spotify developer portal](https://developer.spotify.com/dashboard/). You need to provide a redirect URL which points to a dedicated page on a website you own.

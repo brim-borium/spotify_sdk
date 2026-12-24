@@ -26,6 +26,11 @@ let package = Package(
         .binaryTarget(
             name: "SpotifyiOS",
             path: "ios-sdk/SpotifyiOS.xcframework"
+        ),
+        .testTarget(
+            name: "spotify_sdk_iosTests",
+            dependencies: ["spotify_sdk_ios"],
+            path: "Tests"
         )
     ]
 )
