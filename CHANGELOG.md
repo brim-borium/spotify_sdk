@@ -3,6 +3,44 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-24
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`spotify_sdk` - `v4.4.1`](#spotify_sdk---v441)
+ - [`spotify_sdk_ios` - `v4.4.1`](#spotify_sdk_ios---v441)
+ - [`spotify_sdk_platform_interface` - `v4.4.1`](#spotify_sdk_platform_interface---v441)
+
+Packages versioned in lockstep only:
+
+> Packages listed below have no changes of their own. Their versions have been bumped to keep all packages in this workspace in lockstep.
+
+ - `spotify_sdk_android` - `v4.4.1`
+ - `spotify_sdk_web` - `v4.4.1`
+
+---
+
+#### `spotify_sdk` - `v4.4.1`
+
+ - **FIX**(ios): distinguish authorizeAndPlayURI launch failures from missing Spotify app (#300).
+
+#### `spotify_sdk_ios` - `v4.4.1`
+
+ - **FIX**(ios): distinguish authorizeAndPlayURI launch failures from missing Spotify app (#300).
+
+#### `spotify_sdk_platform_interface` - `v4.4.1`
+
+ - **FIX**(ios): distinguish authorizeAndPlayURI launch failures from missing Spotify app (#300).
+
+
 ## 2026-11-28
 
 ### Changes

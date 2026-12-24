@@ -1,3 +1,7 @@
+## 4.4.1
+
+ - **FIX**(ios): distinguish authorizeAndPlayURI launch failures from missing Spotify app (#300).
+
 ## 4.4.0
 
  - **FEAT**(deps): upgrade Flutter to 3.50.0 and update Dart and Gradle dependencies (#291).

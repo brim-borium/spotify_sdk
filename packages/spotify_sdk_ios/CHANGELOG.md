@@ -1,3 +1,7 @@
+## 4.4.1
+
+ - **FIX**(ios): distinguish authorizeAndPlayURI launch failures from missing Spotify app (#300).
+
 ## 4.4.0
 
  - **FIX**(ios): add FlutterFramework dependency to SwiftPM Package.swift (#290).
