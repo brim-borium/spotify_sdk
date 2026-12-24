@@ -21,11 +21,33 @@ class _RecordingLogger extends Logger {
 }
 
 class _NoopSdkLoader extends WebSdkLoader {
+  int ensureLoadedCalls = 0;
+
   @override
   bool get isLoaded => true;
 
   @override
-  Future<void> ensureSdkLoaded({String scriptUrl = ''}) async {}
+  Future<void> ensureSdkLoaded({String scriptUrl = ''}) async {
+    ensureLoadedCalls++;
+  }
+}
+
+class _FakeAuthClient extends SpotifyAuthClient {
+  new() : super(tokenStore: InMemorySpotifyTokenStore());
+
+  @override
+  Future<SpotifyToken> authorize({
+    required String clientId,
+    required String redirectUrl,
+    String? scopes,
+    bool showDialog = false,
+    SpotifyOAuthAdapter? adapter,
+  }) async => const SpotifyToken(
+    clientId: 'client_web',
+    accessToken: 'delegated_web_token',
+    refreshToken: 'delegated_web_refresh',
+    expiry: 4102444800,
+  );
 }
 
 void main() {
@@ -38,6 +60,7 @@ void main() {
     late StreamController<UserStatus> userStatusController;
     late StreamController<ConnectionStatus> connectionStatusController;
     late _RecordingLogger logger;
+    late _NoopSdkLoader sdkLoader;
     late SpotifySdkPlugin plugin;
 
     setUp(() {
@@ -48,6 +71,7 @@ void main() {
       connectionStatusController =
           StreamController<ConnectionStatus>.broadcast();
       logger = _RecordingLogger();
+      sdkLoader = _NoopSdkLoader();
 
       plugin = SpotifySdkPlugin(
         playerContextController,
@@ -55,7 +79,7 @@ void main() {
         capabilitiesController,
         userStatusController,
         connectionStatusController,
-        sdkLoader: _NoopSdkLoader(),
+        sdkLoader: sdkLoader,
         logger: logger,
       );
     });
@@ -130,6 +154,21 @@ void main() {
 
         final valid = await plugin.getValidAccessToken();
         expect(valid, equals('web_access_token'));
+      },
+    );
+
+    test(
+      'getAccessToken delegates to PKCE authorize without loading Web SDK',
+      () async {
+        plugin.configureAuth(authClient: _FakeAuthClient());
+
+        final accessToken = await plugin.getAccessToken(
+          clientId: 'client_web',
+          redirectUrl: 'https://example.com/callback',
+        );
+
+        expect(accessToken, equals('delegated_web_token'));
+        expect(sdkLoader.ensureLoadedCalls, equals(0));
       },
     );
   });

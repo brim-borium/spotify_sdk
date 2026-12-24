@@ -124,13 +124,13 @@ void main() {
       );
       addTearDown(authSession.close);
 
-      final accessToken = await authSession.authorize(
+      final token = await authSession.authorize(
         clientId: 'client_web',
         redirectUrl: 'https://example.com/callback',
-        scopes: null,
       );
 
-      expect(accessToken, equals('web_acc_1'));
+      expect(token.accessToken, equals('web_acc_1'));
+      expect(token.refreshToken, equals('web_ref_1'));
       expect(storage.loadToken()?.accessToken, equals('web_acc_1'));
       expect(windowAdapter.lastAuthorizationUri, isNotNull);
       expect(windowAdapter.lastExpectedState, isNotEmpty);
@@ -159,7 +159,8 @@ void main() {
         redirectUrl: 'https://example.com/callback',
         scopes: 'streaming',
       );
-      expect(token, equals('direct_acc'));
+      expect(token.accessToken, equals('direct_acc'));
+      expect(token.refreshToken, equals('direct_ref'));
     });
 
     test(
@@ -169,7 +170,6 @@ void main() {
           () => session.authorize(
             clientId: 'client_web',
             redirectUrl: 'http://localhost:8080/callback',
-            scopes: null,
           ),
           throwsA(
             isA<SpotifyAuthenticationException>()

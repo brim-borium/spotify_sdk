@@ -88,11 +88,38 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
     }
 
     deinit {
-        activeWebAuthCancel?()
-        activeWebAuthSession?.cancel()
-        activeWebAuthSession = nil
+        resetWebAuthState(cancelActiveSession: true)
+    }
+
+    private func resetWebAuthState(cancelActiveSession: Bool = false) {
+        let cancel = activeWebAuthCancel
+        let session = activeWebAuthSession
+        activeWebAuthToken = nil
         activeWebAuthCancel = nil
+        activeWebAuthSession = nil
         activePresentationAnchor = nil
+        pkceAuthCompletion = nil
+        if cancelActiveSession {
+            // Keep `session` strongly retained across `cancel()` so closures
+            // capturing `[weak session]` still invoke `session?.cancel()`.
+            if let cancel = cancel {
+                cancel()
+            } else {
+                session?.cancel()
+            }
+        }
+    }
+
+    func setActiveWebAuthSessionForTesting(
+        _ session: ASWebAuthenticationSession,
+        completion: @escaping (Result<PkceAuthResultDto, Error>) -> Void
+    ) {
+        activeWebAuthToken = UUID()
+        activeWebAuthSession = session
+        activeWebAuthCancel = { [weak session] in
+            session?.cancel()
+        }
+        pkceAuthCompletion = completion
     }
 
     func connectToSpotify(
@@ -168,12 +195,7 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
         completion: @escaping (Result<PkceAuthResultDto, Error>) -> Void
     ) {
         if let existing = pkceAuthCompletion {
-            pkceAuthCompletion = nil
-            let cancel = activeWebAuthCancel
-            activeWebAuthCancel = nil
-            activeWebAuthSession = nil
-            activePresentationAnchor = nil
-            cancel?()
+            resetWebAuthState(cancelActiveSession: true)
             existing(
                 .failure(
                     SpotifyErrorMapper.makeError(
@@ -190,12 +212,11 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
             let finish = { [weak self] in
                 guard let self = self else { return }
                 guard self.activeWebAuthToken == token else { return }
-                self.activeWebAuthToken = nil
-                self.activeWebAuthSession = nil
-                self.activeWebAuthCancel = nil
-                self.activePresentationAnchor = nil
-                guard let pending = self.pkceAuthCompletion else { return }
-                self.pkceAuthCompletion = nil
+                guard let pending = self.pkceAuthCompletion else {
+                    self.resetWebAuthState()
+                    return
+                }
+                self.resetWebAuthState()
                 pending(AuthHandler.mapWebAuthSessionCompletion(callbackURL: callbackURL, error: error))
             }
             if Thread.isMainThread {
@@ -212,8 +233,7 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
                     activeWebAuthCancel = cancel
                 }
             } else if activeWebAuthToken == token {
-                activeWebAuthToken = nil
-                pkceAuthCompletion = nil
+                resetWebAuthState()
                 completion(
                     .failure(
                         SpotifyErrorMapper.authenticationError(
@@ -226,8 +246,7 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
         }
 
         guard let anchor = AuthHandler.activeForegroundWindow() else {
-            activeWebAuthToken = nil
-            pkceAuthCompletion = nil
+            resetWebAuthState()
             completion(
                 .failure(
                     SpotifyErrorMapper.authenticationError(
@@ -263,9 +282,7 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
                 )
             case .https:
                 // Already rejected by validatePkceAuthRequest on iOS < 17.4.
-                activeWebAuthToken = nil
-                activePresentationAnchor = nil
-                pkceAuthCompletion = nil
+                resetWebAuthState()
                 completion(
                     .failure(
                         SpotifyErrorMapper.authenticationError(
@@ -286,11 +303,7 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
 
         if !session.start() {
             if activeWebAuthToken == token {
-                activeWebAuthToken = nil
-                activeWebAuthSession = nil
-                activeWebAuthCancel = nil
-                activePresentationAnchor = nil
-                pkceAuthCompletion = nil
+                resetWebAuthState()
                 completion(
                     .failure(
                         SpotifyErrorMapper.authenticationError(

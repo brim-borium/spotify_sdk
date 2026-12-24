@@ -426,4 +426,21 @@ class SpotifySdkPluginTest {
         assertEquals(RepeatModeDto.TRACK, SpotifyDtoMapper.toRepeatModeDto(Repeat.ONE))
         assertEquals(RepeatModeDto.CONTEXT, SpotifyDtoMapper.toRepeatModeDto(Repeat.ALL))
     }
+
+    @Test
+    fun remoteManagerCheckAndSetPendingOperationFailsConcurrentOperationViaPendingOperationFail() {
+        val remoteManager = RemoteManager()
+        var firstResult: Result<PkceAuthResultDto>? = null
+        var secondResult: Result<String>? = null
+
+        assertTrue(remoteManager.checkAndSetPendingOperation(PendingOperation.PkceAuth { firstResult = it }))
+        assertFalse(remoteManager.checkAndSetPendingOperation(PendingOperation.SwapToken { secondResult = it }))
+
+        assertNull(firstResult)
+        val err = secondResult?.exceptionOrNull() as? FlutterError
+        assertNotNull(err)
+        assertEquals(SpotifyErrorMapper.ERROR_PENDING_OPERATION, err?.code)
+        assertTrue(err?.message?.contains("getSwapToken") == true)
+        assertTrue(err?.message?.contains("authorizePkce") == true)
+    }
 }

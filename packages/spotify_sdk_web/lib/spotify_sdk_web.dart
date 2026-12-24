@@ -168,12 +168,7 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     _logger.i('Connecting to Spotify...');
     final scopes = scope ?? defaultScopes;
 
-    if (clientId.trim().isEmpty || redirectUrl.trim().isEmpty) {
-      throw const SpotifyAuthenticationException(
-        'Client id or redirectUrl are not set or have invalid format',
-        code: 'authenticationError',
-      );
-    }
+    _validateCredentials(clientId, redirectUrl);
 
     if (accessToken == null || accessToken.isEmpty) {
       await _authSession.authorize(
@@ -202,6 +197,30 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     _authSession.configureAuth(tokenStore: tokenStore, authClient: authClient);
   }
 
+  void _validateCredentials(String clientId, String redirectUrl) {
+    if (clientId.trim().isEmpty || redirectUrl.trim().isEmpty) {
+      throw const SpotifyAuthenticationException(
+        'Client id or redirectUrl are not set or have invalid format',
+        code: 'authenticationError',
+      );
+    }
+  }
+
+  Future<SpotifyToken> _authorizeInternal({
+    required String clientId,
+    required String redirectUrl,
+    String? scope,
+    bool showDialog = false,
+  }) {
+    _validateCredentials(clientId, redirectUrl);
+    return _authSession.authorize(
+      clientId: clientId,
+      redirectUrl: redirectUrl,
+      scopes: scope ?? defaultScopes,
+      showDialog: showDialog,
+    );
+  }
+
   @override
   Future<SpotifyToken> authorize({
     required String clientId,
@@ -209,45 +228,21 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     String? scope,
     bool showDialog = false,
     bool prefersEphemeralSession = false,
-  }) => _guard('authorize', () async {
-    if (clientId.trim().isEmpty || redirectUrl.trim().isEmpty) {
-      throw const SpotifyAuthenticationException(
-        'Client id or redirectUrl are not set or have invalid format',
-        code: 'authenticationError',
-      );
-    }
-    return await _authSession.authorizeToken(
+  }) => _guard(
+    'authorize',
+    () => _authorizeInternal(
       clientId: clientId,
       redirectUrl: redirectUrl,
-      scopes: scope ?? defaultScopes,
+      scope: scope,
       showDialog: showDialog,
-    );
-  });
+    ),
+  );
 
   @override
   Future<String> getValidAccessToken({bool forceRefresh = false}) => _guard(
     'getValidAccessToken',
     () => _authSession.getValidAccessToken(forceRefresh: forceRefresh),
   );
-
-  Future<String> _getAccessTokenInternal({
-    required String clientId,
-    required String redirectUrl,
-    String? scope,
-  }) async {
-    await _sdkLoader.ensureSdkLoaded();
-    if (clientId.trim().isEmpty || redirectUrl.trim().isEmpty) {
-      throw const SpotifyAuthenticationException(
-        'Client id or redirectUrl are not set or have invalid format',
-        code: 'authenticationError',
-      );
-    }
-    return await _authSession.authorize(
-      clientId: clientId,
-      redirectUrl: redirectUrl,
-      scopes: scope ?? defaultScopes,
-    );
-  }
 
   @override
   Future<String> getAccessToken({
@@ -256,14 +251,14 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     String spotifyUri = '',
     bool asRadio = false,
     String? scope,
-  }) => _guard(
-    'getAccessToken',
-    () => _getAccessTokenInternal(
+  }) => _guard('getAccessToken', () async {
+    final token = await _authorizeInternal(
       clientId: clientId,
       redirectUrl: redirectUrl,
       scope: scope,
-    ),
-  );
+    );
+    return token.accessToken;
+  });
 
   @override
   Future<String> getSwapToken({
@@ -271,14 +266,14 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     required String redirectUrl,
     String? scope,
     String? tokenSwapUrl,
-  }) => _guard(
-    'getSwapToken',
-    () => _getAccessTokenInternal(
+  }) => _guard('getSwapToken', () async {
+    final token = await _authorizeInternal(
       clientId: clientId,
       redirectUrl: redirectUrl,
       scope: scope,
-    ),
-  );
+    );
+    return token.accessToken;
+  });
 
   @override
   Future<bool> isSpotifyInstalled() =>

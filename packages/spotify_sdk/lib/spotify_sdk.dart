@@ -77,20 +77,36 @@ class SpotifySdk {
 
   /// Returns an access token as a [String] using serverless OAuth 2.0 PKCE.
   ///
-  /// On Android and iOS, this delegates to [authorize] (silent on iOS; native
-  /// Spotify app SSO with `Type.CODE` + PKCE on Android). [spotifyUri] and
-  /// [asRadio] are kept for backwards compatibility and ignored under PKCE;
-  /// call [connectToSpotifyRemote] when App Remote IPC playback is needed.
+  /// Delegates to [authorize] across Android, iOS, and Web (silent on iOS;
+  /// native Spotify app SSO with `Type.CODE` + PKCE on Android). [spotifyUri]
+  /// and [asRadio] are deprecated and ignored under PKCE; call
+  /// [connectToSpotifyRemote] when App Remote IPC playback is needed.
   static Future<String> getAccessToken({
     required String clientId,
     required String redirectUrl,
+    // Retained for v5.x source compatibility; scheduled for removal in v6.0.0.
+    // ignore: remove_deprecations_in_breaking_versions
+    @Deprecated(
+      'Ignored under PKCE; call connectToSpotifyRemote() for App Remote '
+      'playback. Will be removed in v6.0.0.',
+    )
     String spotifyUri = '',
+    // Retained for v5.x source compatibility; scheduled for removal in v6.0.0.
+    // ignore: remove_deprecations_in_breaking_versions
+    @Deprecated(
+      'Ignored under PKCE; call connectToSpotifyRemote() for App Remote '
+      'playback. Will be removed in v6.0.0.',
+    )
     bool asRadio = false,
     String? scope,
   }) => SpotifySdkPlatform.instance.getAccessToken(
     clientId: clientId,
     redirectUrl: redirectUrl,
+    // Forward deprecated compatibility parameter to platform interface.
+    // ignore: deprecated_member_use
     spotifyUri: spotifyUri,
+    // Forward deprecated compatibility parameter to platform interface.
+    // ignore: deprecated_member_use
     asRadio: asRadio,
     scope: scope,
   );

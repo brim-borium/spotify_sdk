@@ -146,7 +146,7 @@ class AuthHandler(private val remoteManager: RemoteManager) {
             )
             return
         }
-        if (!remoteManager.checkAndSetPendingOperation(PendingOperation.PkceAuth(callback), callback)) {
+        if (!remoteManager.checkAndSetPendingOperation(PendingOperation.PkceAuth(callback))) {
             return
         }
 
@@ -183,7 +183,7 @@ class AuthHandler(private val remoteManager: RemoteManager) {
             )
             return
         }
-        if (!remoteManager.checkAndSetPendingOperation(PendingOperation.SwapToken(callback), callback)) {
+        if (!remoteManager.checkAndSetPendingOperation(PendingOperation.SwapToken(callback))) {
             return
         }
 
@@ -315,8 +315,7 @@ class AuthHandler(private val remoteManager: RemoteManager) {
             (resultCode == Activity.RESULT_CANCELED && response.type == AuthorizationResponse.Type.EMPTY)
 
         if (isCancelled) {
-            failPending(
-                pending,
+            pending.fail(
                 FlutterError(
                     SpotifyErrorMapper.ERROR_AUTHENTICATION_CANCELLED,
                     "User cancelled Spotify authentication",
@@ -332,13 +331,11 @@ class AuthHandler(private val remoteManager: RemoteManager) {
                 when (pending) {
                     is PendingOperation.PkceAuth -> {
                         if (code.isNullOrEmpty()) {
-                            pending.callback(
-                                Result.failure(
-                                    FlutterError(
-                                        SpotifyErrorMapper.ERROR_AUTHENTICATION,
-                                        "Spotify returned an empty authorization code",
-                                        null,
-                                    ),
+                            pending.fail(
+                                FlutterError(
+                                    SpotifyErrorMapper.ERROR_AUTHENTICATION,
+                                    "Spotify returned an empty authorization code",
+                                    null,
                                 ),
                             )
                         } else {
@@ -356,29 +353,20 @@ class AuthHandler(private val remoteManager: RemoteManager) {
                     is PendingOperation.SwapToken -> pending.callback(Result.success(code ?: ""))
                 }
             }
-            AuthorizationResponse.Type.ERROR -> failPending(
-                pending,
+            AuthorizationResponse.Type.ERROR -> pending.fail(
                 FlutterError(
                     SpotifyErrorMapper.ERROR_AUTHENTICATION,
                     response.error ?: "Authentication failed",
                     null,
                 ),
             )
-            else -> failPending(
-                pending,
+            else -> pending.fail(
                 FlutterError(
                     SpotifyErrorMapper.ERROR_AUTHENTICATION,
                     "Authentication failed with unknown response type",
                     null,
                 ),
             )
-        }
-    }
-
-    private fun failPending(pending: PendingOperation, error: FlutterError) {
-        when (pending) {
-            is PendingOperation.PkceAuth -> pending.callback(Result.failure(error))
-            is PendingOperation.SwapToken -> pending.callback(Result.failure(error))
         }
     }
 }

@@ -23,17 +23,19 @@ class SpotifyAuthSession implements SpotifyAccessTokenProvider {
        _oauthAdapter =
            oauthAdapter ??
            OAuthWindowAdapterBridge(windowAdapter ?? BrowserWindowAdapter()) {
-    _client = SpotifyAuthClient(
-      tokenStore: _tokenStore,
-      oauthAdapter: _oauthAdapter,
-      httpClient: _httpClient,
-      tokenSwapUrl: tokenSwapURL,
-      tokenRefreshUrl: tokenRefreshURL,
-      expiryLeeway: _expiryLeeway,
-      clock: _clock,
-    );
+    _client = _createAuthClient();
     _ownsClient = true;
   }
+
+  SpotifyAuthClient _createAuthClient() => SpotifyAuthClient(
+    tokenStore: _tokenStore,
+    oauthAdapter: _oauthAdapter,
+    httpClient: _httpClient,
+    tokenSwapUrl: tokenSwapURL,
+    tokenRefreshUrl: tokenRefreshURL,
+    expiryLeeway: _expiryLeeway,
+    clock: _clock,
+  );
 
   AuthSessionStorage? _syncStorage;
   SpotifyTokenStore _tokenStore;
@@ -119,22 +121,14 @@ class SpotifyAuthSession implements SpotifyAccessTokenProvider {
           ? effectiveStore
           : null;
       _tokenStore = effectiveStore;
-      _client = SpotifyAuthClient(
-        tokenStore: _tokenStore,
-        oauthAdapter: _oauthAdapter,
-        httpClient: _httpClient,
-        tokenSwapUrl: tokenSwapURL,
-        tokenRefreshUrl: tokenRefreshURL,
-        expiryLeeway: _expiryLeeway,
-        clock: _clock,
-      );
+      _client = _createAuthClient();
       _ownsClient = true;
     }
   }
 
   /// Authorizes user with Spotify PKCE flow, persists the token, and returns
   /// the full [SpotifyToken].
-  Future<SpotifyToken> authorizeToken({
+  Future<SpotifyToken> authorize({
     required String clientId,
     required String redirectUrl,
     String? scopes,
@@ -148,22 +142,6 @@ class SpotifyAuthSession implements SpotifyAccessTokenProvider {
     );
     _currentToken = token;
     return token;
-  }
-
-  /// Authorizes user with Spotify PKCE flow and saves token.
-  Future<String> authorize({
-    required String clientId,
-    required String redirectUrl,
-    required String? scopes,
-    bool showDialog = false,
-  }) async {
-    final token = await authorizeToken(
-      clientId: clientId,
-      redirectUrl: redirectUrl,
-      scopes: scopes,
-      showDialog: showDialog,
-    );
-    return token.accessToken;
   }
 
   /// Clears the active token from memory and storage.

@@ -190,6 +190,67 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         XCTAssertFalse(authHandler.hasPendingPkceAuth)
     }
 
+    func testAuthorizePkceSupersedingActiveASWebAuthenticationSessionCancelsBeforeRelease() {
+        final class SpyWebAuthSession: ASWebAuthenticationSession {
+            let onCancel: () -> Void
+            init(onCancel: @escaping () -> Void) {
+                self.onCancel = onCancel
+                super.init(
+                    url: URL(string: "https://accounts.spotify.com/authorize")!,
+                    callbackURLScheme: "spotify-sdk",
+                    completionHandler: { _, _ in }
+                )
+            }
+
+            override func cancel() {
+                onCancel()
+            }
+        }
+
+        let remoteManager = RemoteManager()
+        var sessionCancelled = false
+        let authHandler = AuthHandler(
+            remoteManager: remoteManager,
+            webAuthSessionLauncher: { _, completion in
+                completion(
+                    URL(string: "spotify-sdk://auth?code=new_code&state=csrf_state"),
+                    nil
+                )
+                return {}
+            }
+        )
+
+        var firstResult: Result<PkceAuthResultDto, Error>?
+        weak var weakSession: SpyWebAuthSession?
+        do {
+            let spySession = SpyWebAuthSession {
+                sessionCancelled = true
+            }
+            weakSession = spySession
+            authHandler.setActiveWebAuthSessionForTesting(spySession) { firstResult = $0 }
+        }
+        // Only AuthHandler retains `spySession` now.
+        XCTAssertNotNil(weakSession)
+
+        var secondResult: Result<PkceAuthResultDto, Error>?
+        authHandler.authorizePkce(request: makePkceRequest()) { secondResult = $0 }
+
+        XCTAssertTrue(
+            sessionCancelled,
+            "Expected active ASWebAuthenticationSession.cancel() to run before strong reference is released"
+        )
+        XCTAssertNil(weakSession)
+        guard case .failure(let firstErr) = firstResult,
+              let firstPigeon = firstErr as? PigeonError else {
+            return XCTFail("Expected superseded request to fail with cancellation")
+        }
+        XCTAssertEqual(firstPigeon.code, SpotifyErrorCode.authenticationCancelled)
+        guard case .success(let secondDto) = secondResult else {
+            return XCTFail("Expected second request to succeed")
+        }
+        XCTAssertEqual(secondDto.callbackUrl, "spotify-sdk://auth?code=new_code&state=csrf_state")
+    }
+
     // MARK: - AuthHandler.validateSwapTokenRequest
 
     func testValidateSwapTokenRequestRejectsEmptyClientId() {
