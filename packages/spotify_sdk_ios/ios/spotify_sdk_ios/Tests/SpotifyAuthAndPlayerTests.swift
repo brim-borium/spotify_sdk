@@ -12,7 +12,7 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         guard case .invalid(let error) = result else {
             return XCTFail("Expected failure for nil arguments")
         }
-        XCTAssertEqual(error.code, SpotifyErrorCode.argumentError)
+        XCTAssertEqual(error.code, SpotifyErrorCode.authenticationError)
     }
 
     func testValidateSwapTokenArgumentsRejectsEmptyClientId() {
@@ -23,7 +23,7 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         guard case .invalid(let error) = result else {
             return XCTFail("Expected failure for blank clientId")
         }
-        XCTAssertEqual(error.code, SpotifyErrorCode.argumentError)
+        XCTAssertEqual(error.code, SpotifyErrorCode.authenticationError)
     }
 
     func testValidateSwapTokenArgumentsRejectsMissingOrInvalidRedirectUrl() {
@@ -33,7 +33,7 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         guard case .invalid(let missingErr) = missingResult else {
             return XCTFail("Expected failure for missing redirectUrl")
         }
-        XCTAssertEqual(missingErr.code, SpotifyErrorCode.argumentError)
+        XCTAssertEqual(missingErr.code, SpotifyErrorCode.authenticationError)
 
         let invalidResult = AuthHandler.validateSwapTokenArguments([
             SpotifySdkConstants.paramClientId: "client_123",
@@ -42,7 +42,7 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         guard case .invalid(let invalidErr) = invalidResult else {
             return XCTFail("Expected failure for invalid redirectUrl")
         }
-        XCTAssertEqual(invalidErr.code, SpotifyErrorCode.errorConnecting)
+        XCTAssertEqual(invalidErr.code, SpotifyErrorCode.authenticationError)
     }
 
     func testValidateSwapTokenArgumentsRejectsInvalidTokenSwapUrl() {
@@ -54,7 +54,7 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         guard case .invalid(let error) = result else {
             return XCTFail("Expected failure for invalid tokenSwapUrl")
         }
-        XCTAssertEqual(error.code, SpotifyErrorCode.argumentError)
+        XCTAssertEqual(error.code, SpotifyErrorCode.authenticationError)
     }
 
     func testValidateSwapTokenArgumentsAcceptsValidParametersAndNormalizesScopes() {
@@ -157,6 +157,77 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         let authErr = SpotifyErrorMapper.sessionManagerError(genericError)
         XCTAssertEqual(authErr.code, SpotifyErrorCode.authenticationTokenError)
         XCTAssertEqual(authErr.message, "Invalid client ID")
+    }
+
+    func testSessionManagerConfigurationAlwaysSetsTokenSwapURL() {
+        let withoutSwap = SwapTokenRequest(
+            clientId: "client_123",
+            redirectURL: URL(string: "spotify-sdk://auth")!,
+            tokenSwapURL: nil,
+            rawScope: ""
+        )
+        let defaultConfig = AuthHandler.makeSessionConfiguration(for: withoutSwap)
+        XCTAssertEqual(
+            defaultConfig.tokenSwapURL,
+            AuthHandler.defaultTokenSwapPlaceholderURL
+        )
+
+        let customSwapURL = URL(string: "https://example.com/swap")!
+        let withSwap = SwapTokenRequest(
+            clientId: "client_123",
+            redirectURL: URL(string: "spotify-sdk://auth")!,
+            tokenSwapURL: customSwapURL,
+            rawScope: ""
+        )
+        let customConfig = AuthHandler.makeSessionConfiguration(for: withSwap)
+        XCTAssertEqual(customConfig.tokenSwapURL, customSwapURL)
+    }
+
+    func testHandleSwapTokenCallbackURLMapsAccessDeniedToCancellation() {
+        let remoteManager = RemoteManager()
+        let authHandler = AuthHandler(remoteManager: remoteManager)
+        let redirectURL = URL(string: "spotify-sdk://auth")!
+
+        var receivedResult: Any?
+        authHandler.setPendingSwapTokenResultForTesting(redirectURL: redirectURL) { value in
+            receivedResult = value
+        }
+
+        let handled = authHandler.handleSwapTokenCallbackURL(
+            URL(string: "spotify-sdk://auth?error=access_denied")!
+        )
+
+        XCTAssertTrue(handled)
+        XCTAssertFalse(authHandler.hasPendingSwapToken)
+        let flutterError = receivedResult as? FlutterError
+        XCTAssertEqual(flutterError?.code, SpotifyErrorCode.authenticationCancelled)
+    }
+
+    func testHandleSwapTokenCallbackURLMapsOtherOAuthErrorsAndIgnoresUnrelatedURLs() {
+        let remoteManager = RemoteManager()
+        let authHandler = AuthHandler(remoteManager: remoteManager)
+        let redirectURL = URL(string: "spotify-sdk://auth")!
+
+        var receivedResult: Any?
+        authHandler.setPendingSwapTokenResultForTesting(redirectURL: redirectURL) { value in
+            receivedResult = value
+        }
+
+        let unrelatedHandled = authHandler.handleSwapTokenCallbackURL(
+            URL(string: "other-scheme://host?error=access_denied")!
+        )
+        XCTAssertFalse(unrelatedHandled)
+        XCTAssertTrue(authHandler.hasPendingSwapToken)
+        XCTAssertNil(receivedResult)
+
+        let errorHandled = authHandler.handleSwapTokenCallbackURL(
+            URL(string: "spotify-sdk://auth?error=invalid_scope&error_description=Bad%20scope")!
+        )
+        XCTAssertTrue(errorHandled)
+        XCTAssertFalse(authHandler.hasPendingSwapToken)
+        let flutterError = receivedResult as? FlutterError
+        XCTAssertEqual(flutterError?.code, SpotifyErrorCode.authenticationTokenError)
+        XCTAssertEqual(flutterError?.message, "Bad scope")
     }
 
     // MARK: - PodcastPlaybackSpeedMapper & PlayerHandler.setPodcastPlaybackSpeed

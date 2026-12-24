@@ -21,7 +21,7 @@ class AuthHandler(private val remoteManager: RemoteManager) {
 
     fun connectToSpotify(clientId: String?, redirectUrl: String?, result: Result) {
         if (clientId.isNullOrBlank() || redirectUrl.isNullOrBlank()) {
-            result.error(SpotifySdkConstants.ERROR_CONNECTING, "client id or redirectUrl are not set or have invalid format", "")
+            result.error(SpotifySdkConstants.ERROR_AUTHENTICATION, "Client id or redirectUrl are not set or have invalid format", "")
             return
         }
         val connectionParams = ConnectionParams.Builder(clientId)
@@ -63,7 +63,7 @@ class AuthHandler(private val remoteManager: RemoteManager) {
             return
         }
         if (clientId.isNullOrBlank() || redirectUrl.isNullOrBlank()) {
-            result.error(SpotifySdkConstants.ERROR_CONNECTING, "client id or redirectUrl are not set or have invalid format", "")
+            result.error(SpotifySdkConstants.ERROR_AUTHENTICATION, "Client id or redirectUrl are not set or have invalid format", "")
             return
         }
         val scopeArray = scope?.split(",")?.toTypedArray()
@@ -82,7 +82,7 @@ class AuthHandler(private val remoteManager: RemoteManager) {
             return
         }
         if (clientId.isNullOrBlank() || redirectUrl.isNullOrBlank()) {
-            result.error(SpotifySdkConstants.ERROR_CONNECTING, "client id or redirectUrl are not set or have invalid format", "")
+            result.error(SpotifySdkConstants.ERROR_AUTHENTICATION, "Client id or redirectUrl are not set or have invalid format", "")
             return
         }
         val scopeArray = scope?.split(",")?.toTypedArray()

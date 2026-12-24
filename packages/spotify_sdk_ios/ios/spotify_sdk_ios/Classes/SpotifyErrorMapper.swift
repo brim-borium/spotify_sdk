@@ -4,6 +4,7 @@ import Flutter
 enum SpotifyErrorCode {
     static let spotifyNotInstalled = "spotifyNotInstalled"
     static let authorizationFailed = "authorizationFailed"
+    static let authenticationError = "authenticationError"
     static let authenticationTokenError = "authenticationTokenError"
     static let authenticationCancelled = "authenticationCancelled"
     static let errorConnecting = "errorConnecting"
@@ -24,6 +25,10 @@ public struct SpotifyErrorMapper {
 
     public static func argumentError(_ message: String = "Argument Error") -> FlutterError {
         return FlutterError(code: SpotifyErrorCode.argumentError, message: message, details: nil)
+    }
+
+    public static func authenticationError(_ message: String, details: Any? = nil) -> FlutterError {
+        return FlutterError(code: SpotifyErrorCode.authenticationError, message: message, details: details)
     }
 
     /// Maps an `SPTSessionManager` failure into a typed `FlutterError`,

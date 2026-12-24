@@ -2,6 +2,28 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
+/// Domain hint used by [SpotifyException.fromHttpResponse] when mapping
+/// non-specialized HTTP error responses into typed domain exceptions.
+enum SpotifyErrorDomain {
+  /// Authentication or OAuth token exchange/refresh errors.
+  auth,
+
+  /// Playback control or player state errors.
+  playback,
+
+  /// User library or capabilities errors.
+  library,
+
+  /// Device connection or transfer errors.
+  connection,
+
+  /// Artwork or image retrieval errors.
+  image,
+
+  /// Uncategorized general errors.
+  general,
+}
+
 /// Base exception class for all Spotify SDK errors.
 abstract class SpotifyException implements Exception {
   /// Constructs a [SpotifyException].
@@ -167,13 +189,12 @@ abstract class SpotifyException implements Exception {
   /// Handles Spotify's structured HTTP `429` responses (`Retry-After` header
   /// and `"reason": "QUOTA_EXCEEDED"`), HTTP `403` responses
   /// (`PREMIUM_REQUIRED`, allowlist, and scope errors), HTTP `401`
-  /// authentication errors, and domain-scoped [operation] fallbacks
-  /// (`auth`, `playback`, `library`, `connection`, `image`).
+  /// authentication errors, and domain-scoped [domain] fallbacks.
   factory fromHttpResponse({
     required int statusCode,
     String? body,
     Map<String, String>? headers,
-    String? operation,
+    SpotifyErrorDomain domain = SpotifyErrorDomain.general,
     Object? cause,
   }) {
     final parsed = _parseErrorPayload(body);
@@ -233,43 +254,43 @@ abstract class SpotifyException implements Exception {
     }
 
     final errorCode = reason ?? 'HTTP_$statusCode';
-    switch (operation?.toLowerCase()) {
-      case 'auth':
+    switch (domain) {
+      case SpotifyErrorDomain.auth:
         return SpotifyAuthenticationException(
           effectiveMessage,
           code: errorCode,
           details: body,
           cause: cause,
         );
-      case 'playback':
+      case SpotifyErrorDomain.playback:
         return SpotifyPlaybackException(
           effectiveMessage,
           code: errorCode,
           details: body,
           cause: cause,
         );
-      case 'library':
+      case SpotifyErrorDomain.library:
         return SpotifyLibraryException(
           effectiveMessage,
           code: errorCode,
           details: body,
           cause: cause,
         );
-      case 'connection':
+      case SpotifyErrorDomain.connection:
         return SpotifyConnectionException(
           effectiveMessage,
           code: errorCode,
           details: body,
           cause: cause,
         );
-      case 'image':
+      case SpotifyErrorDomain.image:
         return SpotifyImageException(
           effectiveMessage,
           code: errorCode,
           details: body,
           cause: cause,
         );
-      default:
+      case SpotifyErrorDomain.general:
         return SpotifyGeneralException(
           effectiveMessage,
           code: errorCode,
@@ -408,9 +429,10 @@ class SpotifyPremiumRequiredException extends SpotifyException {
   const new(super.message, {super.code, super.details, super.cause});
 }
 
-/// Thrown when Spotify Web API short-term rate limits are hit (HTTP 429).
-class SpotifyRateLimitException extends SpotifyException {
-  /// Constructs a [SpotifyRateLimitException].
+/// Base exception for retryable Spotify throttling responses carrying an
+/// optional [retryAfter] duration parsed from HTTP `Retry-After` headers.
+abstract class SpotifyRetryableException extends SpotifyException {
+  /// Constructs a [SpotifyRetryableException].
   const new(
     super.message, {
     this.retryAfter,
@@ -432,29 +454,29 @@ class SpotifyRateLimitException extends SpotifyException {
   }
 }
 
-/// Thrown when a Spotify application's rolling quota is exhausted
-/// (HTTP 429 with `"reason": "QUOTA_EXCEEDED"`).
-class SpotifyQuotaExceededException extends SpotifyException {
-  /// Constructs a [SpotifyQuotaExceededException].
+/// Thrown when Spotify Web API short-term rate limits are hit (HTTP 429).
+class SpotifyRateLimitException extends SpotifyRetryableException {
+  /// Constructs a [SpotifyRateLimitException].
   const new(
     super.message, {
-    this.retryAfter,
+    super.retryAfter,
     super.code,
     super.details,
     super.cause,
   });
+}
 
-  /// Suggested duration to wait before retrying, parsed from `Retry-After`.
-  final Duration? retryAfter;
-
-  @override
-  String toString() {
-    final base = super.toString();
-    if (retryAfter != null) {
-      return '$base [retryAfter: ${retryAfter!.inSeconds}s]';
-    }
-    return base;
-  }
+/// Thrown when a Spotify application's rolling quota is exhausted
+/// (HTTP 429 with `"reason": "QUOTA_EXCEEDED"`).
+class SpotifyQuotaExceededException extends SpotifyRetryableException {
+  /// Constructs a [SpotifyQuotaExceededException].
+  const new(
+    super.message, {
+    super.retryAfter,
+    super.code,
+    super.details,
+    super.cause,
+  });
 }
 
 /// Thrown when connecting to Spotify App Remote fails or Spotify Remote

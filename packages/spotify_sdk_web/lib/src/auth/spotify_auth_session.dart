@@ -173,7 +173,7 @@ class SpotifyAuthSession {
           statusCode: response.statusCode,
           body: response.body,
           headers: response.headers,
-          operation: 'auth',
+          domain: SpotifyErrorDomain.auth,
         );
       }
 
@@ -228,7 +228,7 @@ class SpotifyAuthSession {
           statusCode: response.statusCode,
           body: response.body,
           headers: response.headers,
-          operation: 'auth',
+          domain: SpotifyErrorDomain.auth,
         );
       }
 

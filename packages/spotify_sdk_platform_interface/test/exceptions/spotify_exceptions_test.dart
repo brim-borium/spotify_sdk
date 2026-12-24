@@ -140,11 +140,32 @@ void main() {
       final ex = SpotifyException.fromPlatformException(pe);
 
       expect(ex, isA<SpotifyRateLimitException>());
+      expect(ex, isA<SpotifyRetryableException>());
       expect(
         (ex as SpotifyRateLimitException).retryAfter,
         equals(const Duration(seconds: 5)),
       );
       expect(ex.toString(), contains('[retryAfter: 5s]'));
+
+      final peNoDetails = PlatformException(
+        code: 'rate_limit_exceeded',
+        message: 'Too many requests',
+      );
+      final exNoDetails = SpotifyException.fromPlatformException(
+        peNoDetails,
+      ) as SpotifyRateLimitException;
+      expect(exNoDetails.retryAfter, isNull);
+
+      final peOtherDetails = PlatformException(
+        code: 'QUOTA_EXCEEDED',
+        message: 'Quota exceeded',
+        details: {'info': 'no retry hint'},
+      );
+      final exOtherDetails = SpotifyException.fromPlatformException(
+        peOtherDetails,
+      ) as SpotifyQuotaExceededException;
+      expect(exOtherDetails, isA<SpotifyRetryableException>());
+      expect(exOtherDetails.retryAfter, isNull);
 
       const noRetry = SpotifyRateLimitException('Slow down');
       expect(
@@ -357,6 +378,17 @@ void main() {
       },
     );
 
+    test('maps 429 with non-empty headers lacking Retry-After to null', () {
+      final ex = SpotifyException.fromHttpResponse(
+        statusCode: 429,
+        body: '',
+        headers: const {'Content-Type': 'application/json'},
+      );
+
+      expect(ex, isA<SpotifyRateLimitException>());
+      expect((ex as SpotifyRateLimitException).retryAfter, isNull);
+    });
+
     test('maps 403 PREMIUM_REQUIRED to SpotifyPremiumRequiredException', () {
       final ex = SpotifyException.fromHttpResponse(
         statusCode: 403,
@@ -367,7 +399,7 @@ void main() {
             'reason': 'PREMIUM_REQUIRED',
           },
         }),
-        operation: 'playback',
+        domain: SpotifyErrorDomain.playback,
       );
 
       expect(ex, isA<SpotifyPremiumRequiredException>());
@@ -380,7 +412,7 @@ void main() {
         final ex = SpotifyException.fromHttpResponse(
           statusCode: 403,
           body: 'User not registered in the Developer Dashboard',
-          operation: 'library',
+          domain: SpotifyErrorDomain.library,
         );
 
         expect(ex, isA<SpotifyAuthenticationException>());
@@ -412,7 +444,7 @@ void main() {
           'error': 'invalid_grant',
           'error_description': 'Refresh token revoked',
         }),
-        operation: 'auth',
+        domain: SpotifyErrorDomain.auth,
       );
 
       expect(ex, isA<SpotifyAuthenticationException>());
@@ -433,34 +465,40 @@ void main() {
       expect(ex.message, equals('Quota exhausted'));
     });
 
-    test('maps other HTTP errors according to operation hint', () {
+    test('maps other HTTP errors according to domain hint', () {
       expect(
-        SpotifyException.fromHttpResponse(statusCode: 400, operation: 'auth'),
+        SpotifyException.fromHttpResponse(
+          statusCode: 400,
+          domain: SpotifyErrorDomain.auth,
+        ),
         isA<SpotifyAuthenticationException>(),
       );
       expect(
         SpotifyException.fromHttpResponse(
           statusCode: 404,
-          operation: 'playback',
+          domain: SpotifyErrorDomain.playback,
         ),
         isA<SpotifyPlaybackException>(),
       );
       expect(
         SpotifyException.fromHttpResponse(
           statusCode: 400,
-          operation: 'library',
+          domain: SpotifyErrorDomain.library,
         ),
         isA<SpotifyLibraryException>(),
       );
       expect(
         SpotifyException.fromHttpResponse(
           statusCode: 503,
-          operation: 'connection',
+          domain: SpotifyErrorDomain.connection,
         ),
         isA<SpotifyConnectionException>(),
       );
       expect(
-        SpotifyException.fromHttpResponse(statusCode: 404, operation: 'image'),
+        SpotifyException.fromHttpResponse(
+          statusCode: 404,
+          domain: SpotifyErrorDomain.image,
+        ),
         isA<SpotifyImageException>(),
       );
       expect(

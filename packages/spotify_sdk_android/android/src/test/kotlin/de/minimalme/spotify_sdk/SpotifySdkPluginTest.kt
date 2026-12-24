@@ -224,4 +224,18 @@ class SpotifySdkPluginTest {
         assertEquals(SpotifySdkConstants.ERROR_AUTHENTICATION, errResult.errorCode)
         assertEquals("invalid_client", errResult.errorMessage)
     }
+
+    @Test
+    fun authHandlerRejectsBlankClientIdOrRedirectUrlWithAuthenticationError() {
+        val remoteManager = RemoteManager()
+        val authHandler = AuthHandler(remoteManager)
+
+        val connectResult = RecordingMethodResult()
+        authHandler.connectToSpotify("", "spotify-sdk://auth", connectResult)
+        assertEquals(SpotifySdkConstants.ERROR_AUTHENTICATION, connectResult.errorCode)
+
+        val blankRedirectResult = RecordingMethodResult()
+        authHandler.connectToSpotify("client_123", "   ", blankRedirectResult)
+        assertEquals(SpotifySdkConstants.ERROR_AUTHENTICATION, blankRedirectResult.errorCode)
+    }
 }

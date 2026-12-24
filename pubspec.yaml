@@ -23,7 +23,7 @@ melos:
     bootstrap:
       usePubspecOverrides: true
       hooks:
-        post: melos run sync:license && git config core.hooksPath .githooks
+        post: melos run sync:license && melos run sync:readme && git config core.hooksPath .githooks
     version:
       mode: fixed
       workspaceTag: true
@@ -66,6 +66,10 @@ melos:
     sync:license:
       run: melos exec -- cp "\$MELOS_ROOT_PATH/LICENSE" .
       description: Sync the root LICENSE file to all sub-packages.
+
+    sync:readme:
+      run: cp README.md packages/spotify_sdk/README.md
+      description: Sync the root README.md into packages/spotify_sdk for pub.dev and pana compatibility.
 
     publish:dry-run:
       run: melos publish --dry-run --yes
