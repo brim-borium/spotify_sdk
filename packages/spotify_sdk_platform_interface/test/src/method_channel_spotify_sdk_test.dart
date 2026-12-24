@@ -333,20 +333,27 @@ void main() {
       expect(args['repeatMode'], SpotifyRepeatMode.track.index);
     });
 
-    test('rethrows PlatformException when method channel fails', () async {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, (methodCall) async {
-            throw PlatformException(
-              code: 'TEST_ERROR',
-              message: 'Failed operation',
-            );
-          });
+    test(
+      'translates PlatformException into SpotifyException on failure',
+      () async {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (methodCall) async {
+              throw PlatformException(
+                code: 'playError',
+                message: 'Failed operation',
+              );
+            });
 
-      expect(
-        () => platform.play(spotifyUri: 'spotify:track:123'),
-        throwsA(isA<PlatformException>()),
-      );
-    });
+        await expectLater(
+          () => platform.play(spotifyUri: 'spotify:track:123'),
+          throwsA(
+            isA<SpotifyPlaybackException>()
+                .having((e) => e.code, 'code', 'playError')
+                .having((e) => e.cause, 'cause', isA<PlatformException>()),
+          ),
+        );
+      },
+    );
 
     test('event stream subscriptions return streams without error', () {
       expect(platform.subscribePlayerContext(), isA<Stream<PlayerContext>>());

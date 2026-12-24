@@ -4,15 +4,19 @@ import com.spotify.protocol.client.ErrorCallback
 import com.spotify.protocol.client.PendingResult
 import com.spotify.protocol.client.Result
 import com.spotify.protocol.client.Subscription
+import com.spotify.sdk.android.auth.AuthorizationResponse
+import de.minimalme.spotify_sdk.handlers.AuthHandler
 import de.minimalme.spotify_sdk.subscriptions.BaseSubscriptionChannel
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMethodCodec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteBuffer
@@ -142,5 +146,82 @@ class SpotifySdkPluginTest {
         // Detach API -> cancels active subscription
         handler.attachApi(null)
         assertTrue(sub.cancelled)
+    }
+
+    private class RecordingMethodResult : MethodChannel.Result {
+        var successValue: Any? = null
+        var errorCode: String? = null
+        var errorMessage: String? = null
+        var errorDetails: Any? = null
+
+        override fun success(result: Any?) {
+            successValue = result
+        }
+
+        override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {
+            this.errorCode = errorCode
+            this.errorMessage = errorMessage
+            this.errorDetails = errorDetails
+        }
+
+        override fun notImplemented() {}
+    }
+
+    @Test
+    fun authHandlerMapsCancelledAuthorizationResponseToCancelledErrorCode() {
+        val remoteManager = RemoteManager()
+        val authHandler = AuthHandler(remoteManager)
+        val result = RecordingMethodResult()
+        remoteManager.pendingOperation = PendingOperation(
+            SpotifySdkConstants.METHOD_GET_ACCESS_TOKEN,
+            result
+        )
+
+        val cancelledResponse = AuthorizationResponse.Builder()
+            .setType(AuthorizationResponse.Type.CANCELLED)
+            .build()
+
+        authHandler.handleAuthorizationResponse(cancelledResponse)
+
+        assertEquals(SpotifySdkConstants.ERROR_AUTHENTICATION_CANCELLED, result.errorCode)
+        assertEquals("User cancelled Spotify authentication", result.errorMessage)
+        assertNull(remoteManager.pendingOperation)
+    }
+
+    @Test
+    fun authHandlerMapsTokenCodeAndErrorResponses() {
+        val remoteManager = RemoteManager()
+        val authHandler = AuthHandler(remoteManager)
+
+        val tokenResult = RecordingMethodResult()
+        remoteManager.pendingOperation = PendingOperation(SpotifySdkConstants.METHOD_GET_ACCESS_TOKEN, tokenResult)
+        authHandler.handleAuthorizationResponse(
+            AuthorizationResponse.Builder()
+                .setType(AuthorizationResponse.Type.TOKEN)
+                .setAccessToken("tok_123")
+                .build()
+        )
+        assertEquals("tok_123", tokenResult.successValue)
+
+        val codeResult = RecordingMethodResult()
+        remoteManager.pendingOperation = PendingOperation(SpotifySdkConstants.METHOD_GET_SWAP_TOKEN, codeResult)
+        authHandler.handleAuthorizationResponse(
+            AuthorizationResponse.Builder()
+                .setType(AuthorizationResponse.Type.CODE)
+                .setCode("code_456")
+                .build()
+        )
+        assertEquals("code_456", codeResult.successValue)
+
+        val errResult = RecordingMethodResult()
+        remoteManager.pendingOperation = PendingOperation(SpotifySdkConstants.METHOD_GET_ACCESS_TOKEN, errResult)
+        authHandler.handleAuthorizationResponse(
+            AuthorizationResponse.Builder()
+                .setType(AuthorizationResponse.Type.ERROR)
+                .setError("invalid_client")
+                .build()
+        )
+        assertEquals(SpotifySdkConstants.ERROR_AUTHENTICATION, errResult.errorCode)
+        assertEquals("invalid_client", errResult.errorMessage)
     }
 }

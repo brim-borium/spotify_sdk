@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:developer';
+import 'dart:typed_data';
 
-import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.dart';
 import 'package:spotify_sdk_web/src/auth/spotify_auth_session.dart';
@@ -30,14 +30,33 @@ class SpotifyWebApiClient {
     };
   }
 
-  /// Plays a given [uri] (track or context) on player device [deviceId].
-  Future<void> play({required String? uri, required String? deviceId}) async {
-    if (deviceId == null || deviceId.isEmpty) {
-      throw PlatformException(
-        message: 'Spotify player not connected!',
-        code: 'Playback Error',
+  void _throwIfErrorResponse(
+    http.Response response, {
+    required String operation,
+  }) {
+    if (response.statusCode >= 400) {
+      throw SpotifyException.fromHttpResponse(
+        statusCode: response.statusCode,
+        body: response.body,
+        headers: response.headers,
+        operation: operation,
       );
     }
+  }
+
+  String _requireDeviceId(String? deviceId) {
+    if (deviceId == null || deviceId.isEmpty) {
+      throw const SpotifyConnectionException(
+        'Spotify player not connected!',
+        code: 'errorConnection',
+      );
+    }
+    return deviceId;
+  }
+
+  /// Plays a given [uri] (track or context) on player device [deviceId].
+  Future<void> play({required String? uri, required String? deviceId}) async {
+    final activeDeviceId = _requireDeviceId(deviceId);
     try {
       final headers = await _getAuthHeaders();
       final body = <String, dynamic>{};
@@ -49,24 +68,21 @@ class SpotifyWebApiClient {
         }
       }
 
-      final url = Uri.parse('$_playerBaseUrl/play?device_id=$deviceId');
+      final url = Uri.parse('$_playerBaseUrl/play?device_id=$activeDeviceId');
       final response = await _httpClient.put(
         url,
         headers: headers,
         body: jsonEncode(body),
       );
 
-      if (response.statusCode >= 400) {
-        throw PlatformException(
-          message: 'Play failed: ${response.body}',
-          code: 'Playback Error',
-        );
-      }
+      _throwIfErrorResponse(response, operation: 'playback');
+    } on SpotifyException {
+      rethrow;
     } on Exception catch (e) {
-      if (e is PlatformException) rethrow;
-      throw PlatformException(
-        message: 'Play failed: $e',
-        code: 'Playback Error',
+      throw SpotifyPlaybackException(
+        'Play failed: $e',
+        code: 'playError',
+        cause: e,
       );
     }
   }
@@ -74,30 +90,22 @@ class SpotifyWebApiClient {
   /// Adds a given track [uri] to the playback queue on player
   /// device [deviceId].
   Future<void> queue({required String? uri, required String? deviceId}) async {
-    if (deviceId == null || deviceId.isEmpty) {
-      throw PlatformException(
-        message: 'Spotify player not connected!',
-        code: 'Playback Error',
-      );
-    }
+    final activeDeviceId = _requireDeviceId(deviceId);
     try {
       final headers = await _getAuthHeaders();
       final url = Uri.parse(
-        '$_playerBaseUrl/queue?uri=${Uri.encodeComponent(uri ?? '')}&device_id=$deviceId',
+        '$_playerBaseUrl/queue?uri=${Uri.encodeComponent(uri ?? '')}&device_id=$activeDeviceId',
       );
       final response = await _httpClient.post(url, headers: headers);
 
-      if (response.statusCode >= 400) {
-        throw PlatformException(
-          message: 'Queue failed: ${response.body}',
-          code: 'Playback Error',
-        );
-      }
+      _throwIfErrorResponse(response, operation: 'playback');
+    } on SpotifyException {
+      rethrow;
     } on Exception catch (e) {
-      if (e is PlatformException) rethrow;
-      throw PlatformException(
-        message: 'Queue failed: $e',
-        code: 'Playback Error',
+      throw SpotifyPlaybackException(
+        'Queue failed: $e',
+        code: 'queueError',
+        cause: e,
       );
     }
   }
@@ -152,31 +160,23 @@ class SpotifyWebApiClient {
     required bool? shuffleEnabled,
     required String? deviceId,
   }) async {
-    if (deviceId == null || deviceId.isEmpty) {
-      throw PlatformException(
-        message: 'Spotify player not connected!',
-        code: 'Set Shuffle Error',
-      );
-    }
+    final activeDeviceId = _requireDeviceId(deviceId);
     try {
       final headers = await _getAuthHeaders();
       final state = (shuffleEnabled ?? true).toString();
       final url = Uri.parse(
-        '$_playerBaseUrl/shuffle?state=$state&device_id=$deviceId',
+        '$_playerBaseUrl/shuffle?state=$state&device_id=$activeDeviceId',
       );
       final response = await _httpClient.put(url, headers: headers);
 
-      if (response.statusCode >= 400) {
-        throw PlatformException(
-          message: 'Set shuffle failed: ${response.body}',
-          code: 'Set Shuffle Error',
-        );
-      }
+      _throwIfErrorResponse(response, operation: 'playback');
+    } on SpotifyException {
+      rethrow;
     } on Exception catch (e) {
-      if (e is PlatformException) rethrow;
-      throw PlatformException(
-        message: 'Set shuffle failed: $e',
-        code: 'Set Shuffle Error',
+      throw SpotifyPlaybackException(
+        'Set shuffle failed: $e',
+        code: 'setShuffleError',
+        cause: e,
       );
     }
   }
@@ -186,12 +186,7 @@ class SpotifyWebApiClient {
     required SpotifyRepeatMode? repeatMode,
     required String? deviceId,
   }) async {
-    if (deviceId == null || deviceId.isEmpty) {
-      throw PlatformException(
-        message: 'Spotify player not connected!',
-        code: 'Set Repeat Mode Error',
-      );
-    }
+    final activeDeviceId = _requireDeviceId(deviceId);
 
     late String state;
     switch (repeatMode) {
@@ -207,21 +202,18 @@ class SpotifyWebApiClient {
     try {
       final headers = await _getAuthHeaders();
       final url = Uri.parse(
-        '$_playerBaseUrl/repeat?state=$state&device_id=$deviceId',
+        '$_playerBaseUrl/repeat?state=$state&device_id=$activeDeviceId',
       );
       final response = await _httpClient.put(url, headers: headers);
 
-      if (response.statusCode >= 400) {
-        throw PlatformException(
-          message: 'Set repeat mode failed: ${response.body}',
-          code: 'Set Repeat Mode Error',
-        );
-      }
+      _throwIfErrorResponse(response, operation: 'playback');
+    } on SpotifyException {
+      rethrow;
     } on Exception catch (e) {
-      if (e is PlatformException) rethrow;
-      throw PlatformException(
-        message: 'Set repeat mode failed: $e',
-        code: 'Set Repeat Mode Error',
+      throw SpotifyPlaybackException(
+        'Set repeat mode failed: $e',
+        code: 'setRepeatModeError',
+        cause: e,
       );
     }
   }
@@ -232,12 +224,7 @@ class SpotifyWebApiClient {
     required int trackIndex,
     required String? deviceId,
   }) async {
-    if (deviceId == null || deviceId.isEmpty) {
-      throw PlatformException(
-        message: 'Spotify player not connected!',
-        code: 'Playback Error',
-      );
-    }
+    final activeDeviceId = _requireDeviceId(deviceId);
     try {
       final headers = await _getAuthHeaders();
       final body = <String, dynamic>{
@@ -248,36 +235,28 @@ class SpotifyWebApiClient {
         'offset': {'position': trackIndex},
       };
 
-      final url = Uri.parse('$_playerBaseUrl/play?device_id=$deviceId');
+      final url = Uri.parse('$_playerBaseUrl/play?device_id=$activeDeviceId');
       final response = await _httpClient.put(
         url,
         headers: headers,
         body: jsonEncode(body),
       );
 
-      if (response.statusCode >= 400) {
-        throw PlatformException(
-          message: 'Skip to index failed: ${response.body}',
-          code: 'Playback Error',
-        );
-      }
+      _throwIfErrorResponse(response, operation: 'playback');
+    } on SpotifyException {
+      rethrow;
     } on Exception catch (e) {
-      if (e is PlatformException) rethrow;
-      throw PlatformException(
-        message: 'Skip to index failed: $e',
-        code: 'Playback Error',
+      throw SpotifyPlaybackException(
+        'Skip to index failed: $e',
+        code: 'skipToIndexError',
+        cause: e,
       );
     }
   }
 
   /// Switches playback to local web player device [deviceId].
   Future<void> switchToLocalDevice({required String? deviceId}) async {
-    if (deviceId == null || deviceId.isEmpty) {
-      throw PlatformException(
-        message: 'Spotify player not connected!',
-        code: 'Connect Error',
-      );
-    }
+    final activeDeviceId = _requireDeviceId(deviceId);
     try {
       final headers = await _getAuthHeaders();
       final url = Uri.parse(_playerBaseUrl);
@@ -285,21 +264,18 @@ class SpotifyWebApiClient {
         url,
         headers: headers,
         body: jsonEncode({
-          'device_ids': [deviceId],
+          'device_ids': [activeDeviceId],
         }),
       );
 
-      if (response.statusCode >= 400) {
-        throw PlatformException(
-          message: 'Switch to local device failed: ${response.body}',
-          code: 'Connect Error',
-        );
-      }
+      _throwIfErrorResponse(response, operation: 'connection');
+    } on SpotifyException {
+      rethrow;
     } on Exception catch (e) {
-      if (e is PlatformException) rethrow;
-      throw PlatformException(
-        message: 'Switch to local device failed: $e',
-        code: 'Connect Error',
+      throw SpotifyConnectionException(
+        'Switch to local device failed: $e',
+        code: 'errorConnection',
+        cause: e,
       );
     }
   }

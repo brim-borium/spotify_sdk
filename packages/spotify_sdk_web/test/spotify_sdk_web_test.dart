@@ -58,15 +58,19 @@ void main() {
       );
     });
 
-    test('handleMethodCall throws PlatformException for unknown method', () {
-      expect(
-        () => plugin.handleMethodCall(const MethodCall('unimplementedMethod')),
-        throwsA(isA<PlatformException>()),
-      );
-    });
+    test(
+      'handleMethodCall throws unimplemented exception for unknown method',
+      () {
+        expect(
+          () =>
+              plugin.handleMethodCall(const MethodCall('unimplementedMethod')),
+          throwsA(isA<SpotifyUnimplementedException>()),
+        );
+      },
+    );
 
     test(
-      'handleMethodCall throws PlatformException when client ID missing',
+      'handleMethodCall throws auth exception when client ID is missing',
       () {
         expect(
           () => plugin.handleMethodCall(
@@ -75,7 +79,7 @@ void main() {
               ParamNames.redirectUrl: '',
             }),
           ),
-          throwsA(isA<PlatformException>()),
+          throwsA(isA<SpotifyAuthenticationException>()),
         );
       },
     );

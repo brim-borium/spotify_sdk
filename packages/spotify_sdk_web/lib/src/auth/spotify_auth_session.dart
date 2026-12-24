@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:spotify_sdk_platform_interface/exceptions/spotify_exceptions.dart';
 import 'package:spotify_sdk_web/src/auth/auth_session_storage.dart';
 import 'package:spotify_sdk_web/src/auth/oauth_window_adapter.dart';
 import 'package:synchronized/synchronized.dart' as synchronized;
@@ -47,9 +47,9 @@ class SpotifyAuthSession {
     return await _tokenLock.synchronized<String>(() async {
       final token = currentToken;
       if (token == null || token.accessToken.isEmpty) {
-        throw PlatformException(
-          message: 'Spotify user not logged in!',
-          code: 'Authentication Error',
+        throw const SpotifyAuthenticationException(
+          'Spotify user not logged in!',
+          code: 'authenticationError',
         );
       }
 
@@ -169,9 +169,11 @@ class SpotifyAuthSession {
       );
 
       if (response.statusCode >= 400) {
-        throw PlatformException(
-          message: 'Token exchange failed: ${response.body}',
-          code: 'Authentication Error',
+        throw SpotifyException.fromHttpResponse(
+          statusCode: response.statusCode,
+          body: response.body,
+          headers: response.headers,
+          operation: 'auth',
         );
       }
 
@@ -179,15 +181,17 @@ class SpotifyAuthSession {
       if (parsed is Map<String, dynamic>) {
         return parsed;
       }
-      throw PlatformException(
-        message: 'Failed to exchange authorization code for token',
-        code: 'Authentication Error',
+      throw const SpotifyAuthenticationException(
+        'Failed to exchange authorization code for token',
+        code: 'authenticationError',
       );
+    } on SpotifyException {
+      rethrow;
     } on Exception catch (e) {
-      if (e is PlatformException) rethrow;
-      throw PlatformException(
-        message: 'Token exchange failed: $e',
-        code: 'Authentication Error',
+      throw SpotifyAuthenticationException(
+        'Token exchange failed: $e',
+        code: 'authenticationError',
+        cause: e,
       );
     }
   }
@@ -220,9 +224,11 @@ class SpotifyAuthSession {
       );
 
       if (response.statusCode >= 400) {
-        throw PlatformException(
-          message: 'Token refresh failed: ${response.body}',
-          code: 'Authentication Error',
+        throw SpotifyException.fromHttpResponse(
+          statusCode: response.statusCode,
+          body: response.body,
+          headers: response.headers,
+          operation: 'auth',
         );
       }
 
@@ -230,15 +236,17 @@ class SpotifyAuthSession {
       if (parsed is Map<String, dynamic>) {
         return parsed;
       }
-      throw PlatformException(
-        message: 'Failed to refresh token',
-        code: 'Authentication Error',
+      throw const SpotifyAuthenticationException(
+        'Failed to refresh token',
+        code: 'authenticationError',
       );
+    } on SpotifyException {
+      rethrow;
     } on Exception catch (e) {
-      if (e is PlatformException) rethrow;
-      throw PlatformException(
-        message: 'Token refresh failed: $e',
-        code: 'Authentication Error',
+      throw SpotifyAuthenticationException(
+        'Token refresh failed: $e',
+        code: 'authenticationError',
+        cause: e,
       );
     }
   }

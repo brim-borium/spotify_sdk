@@ -1,6 +1,6 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -79,23 +79,29 @@ void main() {
       );
     });
 
-    test('skipToIndex throws PlatformException when deviceId null', () async {
-      expect(
-        () => client.skipToIndex(
-          spotifyUri: 'spotify:album:123',
-          trackIndex: 2,
-          deviceId: null,
-        ),
-        throwsA(isA<PlatformException>()),
-      );
-    });
+    test(
+      'skipToIndex throws SpotifyConnectionException when deviceId null',
+      () async {
+        expect(
+          () => client.skipToIndex(
+            spotifyUri: 'spotify:album:123',
+            trackIndex: 2,
+            deviceId: null,
+          ),
+          throwsA(isA<SpotifyConnectionException>()),
+        );
+      },
+    );
 
-    test('switchToLocalDevice throws PlatformException when empty', () async {
-      expect(
-        () => client.switchToLocalDevice(deviceId: ''),
-        throwsA(isA<PlatformException>()),
-      );
-    });
+    test(
+      'switchToLocalDevice throws SpotifyConnectionException when empty',
+      () async {
+        expect(
+          () => client.switchToLocalDevice(deviceId: ''),
+          throwsA(isA<SpotifyConnectionException>()),
+        );
+      },
+    );
 
     test('getImage fetches byte data for spotify image URI', () async {
       final bytes = await client.getImage(

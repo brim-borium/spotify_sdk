@@ -444,7 +444,29 @@ void main() {
         isA<SpotifyException>(),
       );
       expect(
+        const SpotifyUserCancelledException('cancelled'),
+        isA<SpotifyException>(),
+      );
+      expect(
         const SpotifyNotInstalledException('not installed'),
+        isA<SpotifyException>(),
+      );
+      expect(
+        const SpotifyPremiumRequiredException('premium required'),
+        isA<SpotifyException>(),
+      );
+      expect(
+        const SpotifyRateLimitException(
+          'rate limited',
+          retryAfter: Duration(seconds: 5),
+        ),
+        isA<SpotifyException>(),
+      );
+      expect(
+        const SpotifyQuotaExceededException(
+          'quota exceeded',
+          retryAfter: Duration(seconds: 60),
+        ),
         isA<SpotifyException>(),
       );
       expect(

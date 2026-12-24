@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:js_interop';
 
-import 'package:flutter/services.dart';
+import 'package:spotify_sdk_platform_interface/exceptions/spotify_exceptions.dart';
 import 'package:web/web.dart' as web;
 
 /// Interface for launching the Spotify authorization popup window.
@@ -68,9 +68,9 @@ class BrowserWindowAdapter implements OAuthWindowAdapter {
 
     if (message == null) {
       await sub.cancel();
-      throw PlatformException(
-        message: 'User closed authentication window',
-        code: 'Authentication Error',
+      throw const SpotifyUserCancelledException(
+        'User closed authentication window',
+        code: 'userCancelled',
       );
     }
 
@@ -91,17 +91,23 @@ class BrowserWindowAdapter implements OAuthWindowAdapter {
     }
 
     if (expectedState != parsedMessage.queryParameters['state']) {
-      throw PlatformException(
-        message: 'Invalid state',
-        code: 'Authentication Error',
+      throw const SpotifyAuthenticationException(
+        'Invalid state',
+        code: 'authenticationError',
       );
     }
 
-    if (parsedMessage.queryParameters['error'] != null ||
-        parsedMessage.queryParameters['code'] == null) {
-      throw PlatformException(
-        message: '${parsedMessage.queryParameters['error']}',
-        code: 'Authentication Error',
+    final errorParam = parsedMessage.queryParameters['error'];
+    if (errorParam != null || parsedMessage.queryParameters['code'] == null) {
+      if (errorParam == 'access_denied') {
+        throw const SpotifyUserCancelledException(
+          'User cancelled Spotify authorization',
+          code: 'access_denied',
+        );
+      }
+      throw SpotifyAuthenticationException(
+        errorParam ?? 'Missing authorization code',
+        code: 'authenticationError',
       );
     }
 

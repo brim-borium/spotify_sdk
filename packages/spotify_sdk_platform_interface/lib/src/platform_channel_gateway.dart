@@ -67,8 +67,9 @@ class PlatformChannelGateway {
 
       return rawResult as T;
     } on Exception catch (e) {
-      logException(method, e);
-      rethrow;
+      final spotifyException = SpotifyException.fromException(e);
+      logException(method, spotifyException);
+      throw spotifyException;
     }
   }
 
@@ -91,15 +92,30 @@ class PlatformChannelGateway {
   ) {
     try {
       final stream = channel.receiveBroadcastStream();
-      return stream.asyncMap((dynamic event) {
-        final jsonMap = event is String
-            ? jsonDecode(event) as Map<String, dynamic>
-            : (event as Map<dynamic, dynamic>).cast<String, dynamic>();
-        return decode(jsonMap);
-      });
+      return stream
+          .asyncMap((dynamic event) {
+            final jsonMap = event is String
+                ? jsonDecode(event) as Map<String, dynamic>
+                : (event as Map<dynamic, dynamic>).cast<String, dynamic>();
+            return decode(jsonMap);
+          })
+          .transform(
+            StreamTransformer<T, T>.fromHandlers(
+              handleError: (error, stackTrace, sink) {
+                if (error is Exception) {
+                  final mapped = SpotifyException.fromException(error);
+                  logException(method, mapped);
+                  sink.addError(mapped, stackTrace);
+                } else {
+                  sink.addError(error, stackTrace);
+                }
+              },
+            ),
+          );
     } on Exception catch (e) {
-      logException(method, e);
-      rethrow;
+      final spotifyException = SpotifyException.fromException(e);
+      logException(method, spotifyException);
+      throw spotifyException;
     }
   }
 

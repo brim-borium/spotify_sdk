@@ -51,15 +51,19 @@ void main() {
       expect(result, {'key': 'value'});
     });
 
-    test('invoke rethrows PlatformException on error', () async {
+    test('invoke translates PlatformException into SpotifyException', () async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (methodCall) async {
             throw PlatformException(code: 'TEST_ERROR', message: 'Failed');
           });
 
-      expect(
+      await expectLater(
         () => gateway.invoke<bool>('failMethod'),
-        throwsA(isA<PlatformException>()),
+        throwsA(
+          isA<SpotifyGeneralException>()
+              .having((e) => e.code, 'code', 'TEST_ERROR')
+              .having((e) => e.cause, 'cause', isA<PlatformException>()),
+        ),
       );
     });
 

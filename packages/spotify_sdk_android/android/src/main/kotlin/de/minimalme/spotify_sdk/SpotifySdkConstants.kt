@@ -60,6 +60,8 @@ object SpotifySdkConstants {
     const val PARAM_REPEAT_MODE = "repeatMode"
 
     // Errors
+    const val ERROR_AUTHENTICATION = "authenticationError"
+    const val ERROR_AUTHENTICATION_CANCELLED = "authenticationCancelled"
     const val ERROR_CONNECTING = "errorConnecting"
     const val ERROR_PENDING_OPERATION = "errorPendingOperation"
     const val ERROR_SPOTIFY_APP_REMOTE_NULL = "spotifyAppRemoteNull"
