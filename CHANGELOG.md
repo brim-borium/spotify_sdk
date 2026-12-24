@@ -11,6 +11,81 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 Packages with breaking changes:
 
+ - [`spotify_sdk_android` - `v5.0.0-dev.0`](#spotify_sdk_android---v500-dev0)
+ - [`spotify_sdk_auth` - `v5.0.0-dev.0`](#spotify_sdk_auth---v500-dev0)
+ - [`spotify_sdk_ios` - `v5.0.0-dev.0`](#spotify_sdk_ios---v500-dev0)
+ - [`spotify_sdk_platform_interface` - `v5.0.0-dev.0`](#spotify_sdk_platform_interface---v500-dev0)
+ - [`spotify_sdk_web` - `v5.0.0-dev.0`](#spotify_sdk_web---v500-dev0)
+
+Packages with other changes:
+
+ - There are no other changes in this release.
+
+Packages versioned in lockstep only:
+
+> Packages listed below have no changes of their own. Their versions have been bumped to keep all packages in this workspace in lockstep.
+
+ - `spotify_sdk` - `v5.0.0-dev.0`
+
+---
+
+#### `spotify_sdk_android` - `v5.0.0-dev.0`
+
+ - **BREAKING** **REFACTOR**(bridge): migrate Android and iOS platform channels to Pigeon (#329).
+
+    Migration:
+    - Apps using the public `SpotifySdk` API, models, and streams require no code changes.
+    - Custom subclasses or tests importing `MethodChannelSpotifySdk`, `PlatformChannelGateway`, or `platform_channels.dart` should target `SpotifySdkPlatform` / `PigeonSpotifySdk` instead.
+
+
+#### `spotify_sdk_auth` - `v5.0.0-dev.0`
+
+ - **FEAT**(auth): extract pure-Dart spotify_sdk_auth package with serverless PKCE, token store, and loopback adapter (#327).
+ - **BREAKING** **REFACTOR**(bridge): migrate Android and iOS platform channels to Pigeon (#329).
+
+    Migration:
+    - Apps using the public `SpotifySdk` API, models, and streams require no code changes.
+    - Custom subclasses or tests importing `MethodChannelSpotifySdk`, `PlatformChannelGateway`, or `platform_channels.dart` should target `SpotifySdkPlatform` / `PigeonSpotifySdk` instead.
+
+
+#### `spotify_sdk_ios` - `v5.0.0-dev.0`
+
+ - **BREAKING** **REFACTOR**(bridge): migrate Android and iOS platform channels to Pigeon (#329).
+
+    Migration:
+    - Apps using the public `SpotifySdk` API, models, and streams require no code changes.
+    - Custom subclasses or tests importing `MethodChannelSpotifySdk`, `PlatformChannelGateway`, or `platform_channels.dart` should target `SpotifySdkPlatform` / `PigeonSpotifySdk` instead.
+
+
+#### `spotify_sdk_platform_interface` - `v5.0.0-dev.0`
+
+ - **FEAT**(auth): extract pure-Dart spotify_sdk_auth package with serverless PKCE, token store, and loopback adapter (#327).
+ - **BREAKING** **REFACTOR**(bridge): migrate Android and iOS platform channels to Pigeon (#329).
+
+    Migration:
+    - Apps using the public `SpotifySdk` API, models, and streams require no code changes.
+    - Custom subclasses or tests importing `MethodChannelSpotifySdk`, `PlatformChannelGateway`, or `platform_channels.dart` should target `SpotifySdkPlatform` / `PigeonSpotifySdk` instead.
+
+
+#### `spotify_sdk_web` - `v5.0.0-dev.0`
+
+ - **FEAT**(auth): extract pure-Dart spotify_sdk_auth package with serverless PKCE, token store, and loopback adapter (#327).
+ - **BREAKING** **REFACTOR**(bridge): migrate Android and iOS platform channels to Pigeon (#329).
+
+    Migration:
+    - Apps using the public `SpotifySdk` API, models, and streams require no code changes.
+    - Custom subclasses or tests importing `MethodChannelSpotifySdk`, `PlatformChannelGateway`, or `platform_channels.dart` should target `SpotifySdkPlatform` / `PigeonSpotifySdk` instead.
+
+
+
+## 2026-12-24
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
  - There are no breaking changes in this release.
 
 Packages with other changes:

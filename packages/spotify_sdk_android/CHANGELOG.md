@@ -1,3 +1,14 @@
+## 5.0.0-dev.0
+
+> Note: This release has breaking changes.
+
+ - **BREAKING** **REFACTOR**(bridge): migrate Android and iOS platform channels to Pigeon (#329).
+
+    Migration:
+    - Apps using the public `SpotifySdk` API, models, and streams require no code changes.
+    - Custom subclasses or tests importing `MethodChannelSpotifySdk`, `PlatformChannelGateway`, or `platform_channels.dart` should target `SpotifySdkPlatform` / `PigeonSpotifySdk` instead.
+
+
 ## 4.5.0
 
  - **FEAT**: v4.5.0 compliance & parity patch (typed exceptions, Web /v1/me/library, iOS SPTSessionManager & podcast speed, 160/160 pana gate, CI hardening) (#325).

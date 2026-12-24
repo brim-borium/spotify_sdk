@@ -1,3 +1,7 @@
+## 5.0.0-dev.0
+
+ - Bump version to keep all packages in the workspace in lockstep.
+
 ## 4.5.0
 
  - **FEAT**: v4.5.0 compliance & parity patch (typed exceptions, Web /v1/me/library, iOS SPTSessionManager & podcast speed, 160/160 pana gate, CI hardening) (#325).
