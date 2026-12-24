@@ -1,183 +1,361 @@
 package de.minimalme.spotify_sdk.handlers
 
-import com.google.gson.Gson
-import com.spotify.protocol.types.PlaybackSpeed
+import de.minimalme.spotify_sdk.CrossfadeStateDto
+import de.minimalme.spotify_sdk.FlutterError
+import de.minimalme.spotify_sdk.PlayerStateDto
+import de.minimalme.spotify_sdk.PodcastPlaybackSpeedDto
 import de.minimalme.spotify_sdk.RemoteManager
-import de.minimalme.spotify_sdk.SpotifySdkConstants
-import io.flutter.plugin.common.MethodChannel.Result
+import de.minimalme.spotify_sdk.RepeatModeDto
+import de.minimalme.spotify_sdk.SpotifyDtoMapper
+import de.minimalme.spotify_sdk.SpotifyErrorMapper
 
 class PlayerHandler(private val remoteManager: RemoteManager) {
 
-    fun switchToLocalDevice(result: Result) {
-        remoteManager.withAppRemote(result) { remote ->
+    fun switchToLocalDevice(callback: (Result<Unit>) -> Unit) {
+        remoteManager.withAppRemote(callback) { remote ->
             remote.connectApi.connectSwitchToLocalDevice()
-                .setResultCallback { result.success(true) }
-                .setErrorCallback { throwable -> result.error(SpotifySdkConstants.ERROR_CONNECT_SWITCH_TO_LOCAL_DEVICE, "error when switching to local device", throwable.toString()) }
+                .setResultCallback { callback(Result.success(Unit)) }
+                .setErrorCallback { throwable ->
+                    callback(
+                        Result.failure(
+                            FlutterError(
+                                SpotifyErrorMapper.ERROR_CONNECT_SWITCH_TO_LOCAL_DEVICE,
+                                "error when switching to local device",
+                                throwable.toString(),
+                            ),
+                        ),
+                    )
+                }
         }
     }
 
-    fun getCrossfadeState(result: Result) {
-        remoteManager.withAppRemote(result) { remote ->
+    fun getCrossfadeState(callback: (Result<CrossfadeStateDto?>) -> Unit) {
+        remoteManager.withAppRemote(callback) { remote ->
             remote.playerApi.crossfadeState
-                .setResultCallback { state -> result.success(Gson().toJson(state)) }
-                .setErrorCallback { throwable -> result.error(SpotifySdkConstants.ERROR_CROSSFADE_STATE, "error when getting current crossfade setting", throwable.toString()) }
+                .setResultCallback { state ->
+                    callback(Result.success(state?.let { SpotifyDtoMapper.toCrossfadeStateDto(it) }))
+                }
+                .setErrorCallback { throwable ->
+                    callback(
+                        Result.failure(
+                            FlutterError(
+                                SpotifyErrorMapper.ERROR_CROSSFADE_STATE,
+                                "error when getting current crossfade setting",
+                                throwable.toString(),
+                            ),
+                        ),
+                    )
+                }
         }
     }
 
-    fun getPlayerState(result: Result) {
-        remoteManager.withAppRemote(result) { remote ->
+    fun getPlayerState(callback: (Result<PlayerStateDto?>) -> Unit) {
+        remoteManager.withAppRemote(callback) { remote ->
             remote.playerApi.playerState
-                .setResultCallback { state -> result.success(Gson().toJson(state)) }
-                .setErrorCallback { throwable -> result.error(SpotifySdkConstants.ERROR_PLAYER_STATE, "error when getting current player state", throwable.toString()) }
+                .setResultCallback { state ->
+                    callback(Result.success(state?.let { SpotifyDtoMapper.toPlayerStateDto(it) }))
+                }
+                .setErrorCallback { throwable ->
+                    callback(
+                        Result.failure(
+                            FlutterError(
+                                SpotifyErrorMapper.ERROR_PLAYER_STATE,
+                                "error when getting current player state",
+                                throwable.toString(),
+                            ),
+                        ),
+                    )
+                }
         }
     }
 
-    fun play(spotifyUri: String?, result: Result) {
-        if (spotifyUri.isNullOrBlank()) {
-            result.error(SpotifySdkConstants.ERROR_PLAY, "spotifyUri has invalid format or is not set", "")
+    fun play(spotifyUri: String, callback: (Result<Unit>) -> Unit) {
+        if (spotifyUri.isBlank()) {
+            callback(
+                Result.failure(
+                    FlutterError(
+                        SpotifyErrorMapper.ERROR_PLAY,
+                        "spotifyUri has invalid format or is not set",
+                        "",
+                    ),
+                ),
+            )
             return
         }
-        remoteManager.withAppRemote(result) { remote ->
+        remoteManager.withAppRemote(callback) { remote ->
             remote.playerApi.play(spotifyUri)
-                .setResultCallback { result.success(true) }
-                .setErrorCallback { throwable -> result.error(SpotifySdkConstants.ERROR_PLAY, "error when playing uri: $spotifyUri", throwable.toString()) }
+                .setResultCallback { callback(Result.success(Unit)) }
+                .setErrorCallback { throwable ->
+                    callback(
+                        Result.failure(
+                            FlutterError(
+                                SpotifyErrorMapper.ERROR_PLAY,
+                                "error when playing uri: $spotifyUri",
+                                throwable.toString(),
+                            ),
+                        ),
+                    )
+                }
         }
     }
 
-    fun pause(result: Result) {
-        remoteManager.withAppRemote(result) { remote ->
+    fun pause(callback: (Result<Unit>) -> Unit) {
+        remoteManager.withAppRemote(callback) { remote ->
             remote.playerApi.pause()
-                .setResultCallback { result.success(true) }
-                .setErrorCallback { throwable -> result.error(SpotifySdkConstants.ERROR_PAUSE, "error when pausing", throwable.toString()) }
+                .setResultCallback { callback(Result.success(Unit)) }
+                .setErrorCallback { throwable ->
+                    callback(
+                        Result.failure(
+                            FlutterError(
+                                SpotifyErrorMapper.ERROR_PAUSE,
+                                "error when pausing",
+                                throwable.toString(),
+                            ),
+                        ),
+                    )
+                }
         }
     }
 
-    fun queue(spotifyUri: String?, result: Result) {
-        if (spotifyUri.isNullOrBlank()) {
-            result.error(SpotifySdkConstants.ERROR_QUEUE, "spotifyUri has invalid format or is not set", "")
+    fun queue(spotifyUri: String, callback: (Result<Unit>) -> Unit) {
+        if (spotifyUri.isBlank()) {
+            callback(
+                Result.failure(
+                    FlutterError(
+                        SpotifyErrorMapper.ERROR_QUEUE,
+                        "spotifyUri has invalid format or is not set",
+                        "",
+                    ),
+                ),
+            )
             return
         }
-        remoteManager.withAppRemote(result) { remote ->
+        remoteManager.withAppRemote(callback) { remote ->
             remote.playerApi.queue(spotifyUri)
-                .setResultCallback { result.success(true) }
-                .setErrorCallback { throwable -> result.error(SpotifySdkConstants.ERROR_QUEUE, "error when queueing uri: $spotifyUri", throwable.toString()) }
+                .setResultCallback { callback(Result.success(Unit)) }
+                .setErrorCallback { throwable ->
+                    callback(
+                        Result.failure(
+                            FlutterError(
+                                SpotifyErrorMapper.ERROR_QUEUE,
+                                "error when queueing uri: $spotifyUri",
+                                throwable.toString(),
+                            ),
+                        ),
+                    )
+                }
         }
     }
 
-    fun resume(result: Result) {
-        remoteManager.withAppRemote(result) { remote ->
+    fun resume(callback: (Result<Unit>) -> Unit) {
+        remoteManager.withAppRemote(callback) { remote ->
             remote.playerApi.resume()
-                .setResultCallback { result.success(true) }
-                .setErrorCallback { throwable -> result.error(SpotifySdkConstants.ERROR_RESUME, "error when resuming", throwable.toString()) }
+                .setResultCallback { callback(Result.success(Unit)) }
+                .setErrorCallback { throwable ->
+                    callback(
+                        Result.failure(
+                            FlutterError(
+                                SpotifyErrorMapper.ERROR_RESUME,
+                                "error when resuming",
+                                throwable.toString(),
+                            ),
+                        ),
+                    )
+                }
         }
     }
 
-    fun seekTo(positionedMilliseconds: Long?, result: Result) {
-        if (positionedMilliseconds == null) {
-            result.error(SpotifySdkConstants.ERROR_SEEK_TO, "positionedMilliseconds is not set", "")
-            return
-        }
-        remoteManager.withAppRemote(result) { remote ->
+    fun seekTo(positionedMilliseconds: Long, callback: (Result<Unit>) -> Unit) {
+        remoteManager.withAppRemote(callback) { remote ->
             remote.playerApi.seekTo(positionedMilliseconds)
-                .setResultCallback { result.success(true) }
-                .setErrorCallback { throwable -> result.error(SpotifySdkConstants.ERROR_SEEK_TO, "error when seeking to position", throwable.toString()) }
+                .setResultCallback { callback(Result.success(Unit)) }
+                .setErrorCallback { throwable ->
+                    callback(
+                        Result.failure(
+                            FlutterError(
+                                SpotifyErrorMapper.ERROR_SEEK_TO,
+                                "error when seeking to position",
+                                throwable.toString(),
+                            ),
+                        ),
+                    )
+                }
         }
     }
 
-    fun seekToRelativePosition(relativeMilliseconds: Long?, result: Result) {
-        if (relativeMilliseconds == null) {
-            result.error(SpotifySdkConstants.ERROR_SEEK_TO_RELATIVE_POSITION, "relativeMilliseconds is not set", "")
-            return
-        }
-        remoteManager.withAppRemote(result) { remote ->
+    fun seekToRelativePosition(relativeMilliseconds: Long, callback: (Result<Unit>) -> Unit) {
+        remoteManager.withAppRemote(callback) { remote ->
             remote.playerApi.seekToRelativePosition(relativeMilliseconds)
-                .setResultCallback { result.success(true) }
-                .setErrorCallback { throwable -> result.error(SpotifySdkConstants.ERROR_SEEK_TO_RELATIVE_POSITION, "error when seeking to relative position", throwable.toString()) }
+                .setResultCallback { callback(Result.success(Unit)) }
+                .setErrorCallback { throwable ->
+                    callback(
+                        Result.failure(
+                            FlutterError(
+                                SpotifyErrorMapper.ERROR_SEEK_TO_RELATIVE_POSITION,
+                                "error when seeking to relative position",
+                                throwable.toString(),
+                            ),
+                        ),
+                    )
+                }
         }
     }
 
-    fun setPodcastPlaybackSpeed(podcastPlaybackSpeed: Double?, result: Result) {
-        if (podcastPlaybackSpeed == null) {
-            result.error(SpotifySdkConstants.ERROR_SET_PODCAST_PLAYBACK_SPEED, "podcastPlaybackSpeed is not set", "")
-            return
-        }
-        val speedValue = PlaybackSpeed.PodcastPlaybackSpeed.values().firstOrNull { it.value.toDouble() == podcastPlaybackSpeed }
-        if (speedValue == null) {
-            result.error(SpotifySdkConstants.ERROR_SET_PODCAST_PLAYBACK_SPEED, "podcastPlaybackSpeed value is invalid", "")
-            return
-        }
-        remoteManager.withAppRemote(result) { remote ->
+    fun setPodcastPlaybackSpeed(speed: PodcastPlaybackSpeedDto, callback: (Result<Unit>) -> Unit) {
+        val speedValue = SpotifyDtoMapper.toSdkPodcastSpeed(speed)
+        remoteManager.withAppRemote(callback) { remote ->
             remote.playerApi.setPodcastPlaybackSpeed(speedValue)
-                .setResultCallback { result.success(true) }
-                .setErrorCallback { throwable -> result.error(SpotifySdkConstants.ERROR_SET_PODCAST_PLAYBACK_SPEED, "error when setting podcast playback speed", throwable?.toString() ?: "") }
+                .setResultCallback { callback(Result.success(Unit)) }
+                .setErrorCallback { throwable ->
+                    callback(
+                        Result.failure(
+                            FlutterError(
+                                SpotifyErrorMapper.ERROR_SET_PODCAST_PLAYBACK_SPEED,
+                                "error when setting podcast playback speed",
+                                throwable?.toString() ?: "",
+                            ),
+                        ),
+                    )
+                }
         }
     }
 
-    fun skipNext(result: Result) {
-        remoteManager.withAppRemote(result) { remote ->
+    fun skipNext(callback: (Result<Unit>) -> Unit) {
+        remoteManager.withAppRemote(callback) { remote ->
             remote.playerApi.skipNext()
-                .setResultCallback { result.success(true) }
-                .setErrorCallback { throwable -> result.error(SpotifySdkConstants.ERROR_SKIP_NEXT, "error when skipping to next", throwable.toString()) }
+                .setResultCallback { callback(Result.success(Unit)) }
+                .setErrorCallback { throwable ->
+                    callback(
+                        Result.failure(
+                            FlutterError(
+                                SpotifyErrorMapper.ERROR_SKIP_NEXT,
+                                "error when skipping to next",
+                                throwable.toString(),
+                            ),
+                        ),
+                    )
+                }
         }
     }
 
-    fun skipPrevious(result: Result) {
-        remoteManager.withAppRemote(result) { remote ->
+    fun skipPrevious(callback: (Result<Unit>) -> Unit) {
+        remoteManager.withAppRemote(callback) { remote ->
             remote.playerApi.skipPrevious()
-                .setResultCallback { result.success(true) }
-                .setErrorCallback { throwable -> result.error(SpotifySdkConstants.ERROR_SKIP_PREVIOUS, "error when skipping to previous", throwable.toString()) }
+                .setResultCallback { callback(Result.success(Unit)) }
+                .setErrorCallback { throwable ->
+                    callback(
+                        Result.failure(
+                            FlutterError(
+                                SpotifyErrorMapper.ERROR_SKIP_PREVIOUS,
+                                "error when skipping to previous",
+                                throwable.toString(),
+                            ),
+                        ),
+                    )
+                }
         }
     }
 
-    fun skipToIndex(spotifyUri: String?, trackIndex: Int?, result: Result) {
-        if (spotifyUri.isNullOrBlank() || trackIndex == null) {
-            result.error(SpotifySdkConstants.ERROR_SKIP_TO_INDEX, "spotifyUri or trackIndex are not set", "")
+    fun skipToIndex(spotifyUri: String, trackIndex: Long, callback: (Result<Unit>) -> Unit) {
+        if (spotifyUri.isBlank()) {
+            callback(
+                Result.failure(
+                    FlutterError(
+                        SpotifyErrorMapper.ERROR_SKIP_TO_INDEX,
+                        "spotifyUri or trackIndex are not set",
+                        "",
+                    ),
+                ),
+            )
             return
         }
-        remoteManager.withAppRemote(result) { remote ->
-            remote.playerApi.skipToIndex(spotifyUri, trackIndex)
-                .setResultCallback { result.success(true) }
-                .setErrorCallback { throwable -> result.error(SpotifySdkConstants.ERROR_SKIP_TO_INDEX, "error when skipping to index", throwable.toString()) }
+        remoteManager.withAppRemote(callback) { remote ->
+            remote.playerApi.skipToIndex(spotifyUri, trackIndex.toInt())
+                .setResultCallback { callback(Result.success(Unit)) }
+                .setErrorCallback { throwable ->
+                    callback(
+                        Result.failure(
+                            FlutterError(
+                                SpotifyErrorMapper.ERROR_SKIP_TO_INDEX,
+                                "error when skipping to index",
+                                throwable.toString(),
+                            ),
+                        ),
+                    )
+                }
         }
     }
 
-    fun toggleShuffle(result: Result) {
-        remoteManager.withAppRemote(result) { remote ->
+    fun toggleShuffle(callback: (Result<Unit>) -> Unit) {
+        remoteManager.withAppRemote(callback) { remote ->
             remote.playerApi.toggleShuffle()
-                .setResultCallback { result.success(true) }
-                .setErrorCallback { throwable -> result.error(SpotifySdkConstants.ERROR_TOGGLE_SHUFFLE, "error when toggling shuffle", throwable.toString()) }
+                .setResultCallback { callback(Result.success(Unit)) }
+                .setErrorCallback { throwable ->
+                    callback(
+                        Result.failure(
+                            FlutterError(
+                                SpotifyErrorMapper.ERROR_TOGGLE_SHUFFLE,
+                                "error when toggling shuffle",
+                                throwable.toString(),
+                            ),
+                        ),
+                    )
+                }
         }
     }
 
-    fun setShuffle(shuffle: Boolean?, result: Result) {
-        if (shuffle == null) {
-            result.error(SpotifySdkConstants.ERROR_SET_SHUFFLE, "shuffle is not set", "")
-            return
-        }
-        remoteManager.withAppRemote(result) { remote ->
+    fun setShuffle(shuffle: Boolean, callback: (Result<Unit>) -> Unit) {
+        remoteManager.withAppRemote(callback) { remote ->
             remote.playerApi.setShuffle(shuffle)
-                .setResultCallback { result.success(true) }
-                .setErrorCallback { throwable -> result.error(SpotifySdkConstants.ERROR_SET_SHUFFLE, "error when setting shuffle", throwable.toString()) }
+                .setResultCallback { callback(Result.success(Unit)) }
+                .setErrorCallback { throwable ->
+                    callback(
+                        Result.failure(
+                            FlutterError(
+                                SpotifyErrorMapper.ERROR_SET_SHUFFLE,
+                                "error when setting shuffle",
+                                throwable.toString(),
+                            ),
+                        ),
+                    )
+                }
         }
     }
 
-    fun toggleRepeat(result: Result) {
-        remoteManager.withAppRemote(result) { remote ->
+    fun toggleRepeat(callback: (Result<Unit>) -> Unit) {
+        remoteManager.withAppRemote(callback) { remote ->
             remote.playerApi.toggleRepeat()
-                .setResultCallback { result.success(true) }
-                .setErrorCallback { throwable -> result.error(SpotifySdkConstants.ERROR_TOGGLE_REPEAT, "error when toggling repeat", throwable.toString()) }
+                .setResultCallback { callback(Result.success(Unit)) }
+                .setErrorCallback { throwable ->
+                    callback(
+                        Result.failure(
+                            FlutterError(
+                                SpotifyErrorMapper.ERROR_TOGGLE_REPEAT,
+                                "error when toggling repeat",
+                                throwable.toString(),
+                            ),
+                        ),
+                    )
+                }
         }
     }
 
-    fun setRepeatMode(repeatMode: Int?, result: Result) {
-        if (repeatMode == null) {
-            result.error(SpotifySdkConstants.ERROR_SET_REPEAT_MODE, "repeatMode is not set", "")
-            return
-        }
-        remoteManager.withAppRemote(result) { remote ->
-            remote.playerApi.setRepeat(repeatMode)
-                .setResultCallback { result.success(true) }
-                .setErrorCallback { throwable -> result.error(SpotifySdkConstants.ERROR_SET_REPEAT_MODE, "error when setting repeat mode", throwable?.toString() ?: "") }
+    fun setRepeatMode(repeatMode: RepeatModeDto, callback: (Result<Unit>) -> Unit) {
+        val sdkRepeatMode = SpotifyDtoMapper.toSdkRepeatMode(repeatMode)
+        remoteManager.withAppRemote(callback) { remote ->
+            remote.playerApi.setRepeat(sdkRepeatMode)
+                .setResultCallback { callback(Result.success(Unit)) }
+                .setErrorCallback { throwable ->
+                    callback(
+                        Result.failure(
+                            FlutterError(
+                                SpotifyErrorMapper.ERROR_SET_REPEAT_MODE,
+                                "error when setting repeat mode",
+                                throwable?.toString() ?: "",
+                            ),
+                        ),
+                    )
+                }
         }
     }
 }

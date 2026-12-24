@@ -4,9 +4,9 @@ library;
 import 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.dart';
 
 /// The Android implementation of [SpotifySdkPlatform].
-class SpotifySdkAndroid extends MethodChannelSpotifySdk {
+class SpotifySdkAndroid extends PigeonSpotifySdk {
   /// Creates a [SpotifySdkAndroid] platform implementation instance.
-  new({super.gateway});
+  new({super.api, super.logger});
 
   /// Registers this class as the default instance of [SpotifySdkPlatform].
   static void registerWith() {

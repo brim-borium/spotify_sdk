@@ -1,35 +1,36 @@
-import Flutter
 import SpotifyiOS
 
-class PlayerSubscriptionHandler: StatusHandler {
+class PlayerSubscriptionHandler<Dto>: NSObject {
     private weak var appRemote: SPTAppRemote?
     private let playerDelegate: PlayerDelegate
-    private let sinkKeyPath: ReferenceWritableKeyPath<PlayerDelegate, FlutterEventSink?>
+    private let sinkKeyPath: ReferenceWritableKeyPath<PlayerDelegate, SpotifySdkApiPigeonEventSink<Dto>?>
+    private var eventSink: SpotifySdkApiPigeonEventSink<Dto>?
 
     init(
         playerDelegate: PlayerDelegate,
-        sinkKeyPath: ReferenceWritableKeyPath<PlayerDelegate, FlutterEventSink?>
+        sinkKeyPath: ReferenceWritableKeyPath<PlayerDelegate, SpotifySdkApiPigeonEventSink<Dto>?>
     ) {
         self.playerDelegate = playerDelegate
         self.sinkKeyPath = sinkKeyPath
         super.init()
     }
 
-    func setAppRemote(_ appRemote: SPTAppRemote) {
+    func setAppRemote(_ appRemote: SPTAppRemote?) {
         self.appRemote = appRemote
         subscribeIfListening()
     }
 
-    override func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
-        _ = super.onListen(withArguments: arguments, eventSink: events)
-        playerDelegate[keyPath: sinkKeyPath] = events
+    func listen(sink: SpotifySdkApiPigeonEventSink<Dto>) -> () -> Void {
+        eventSink = sink
+        playerDelegate[keyPath: sinkKeyPath] = sink
         subscribeIfListening()
-        return nil
-    }
-
-    override func onCancel(withArguments arguments: Any?) -> FlutterError? {
-        playerDelegate[keyPath: sinkKeyPath] = nil
-        return super.onCancel(withArguments: arguments)
+        return { [weak self, weak sink] in
+            guard let self = self, let sink = sink else { return }
+            if self.eventSink === sink {
+                self.eventSink = nil
+                self.playerDelegate[keyPath: self.sinkKeyPath] = nil
+            }
+        }
     }
 
     private func subscribeIfListening() {

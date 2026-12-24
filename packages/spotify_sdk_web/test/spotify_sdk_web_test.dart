@@ -1,9 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spotify_sdk_platform_interface/logging/logger.dart';
-import 'package:spotify_sdk_platform_interface/platform_channels.dart';
 import 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.dart';
 import 'package:spotify_sdk_web/spotify_sdk_web.dart';
 
@@ -70,7 +68,7 @@ void main() {
       await connectionStatusController.close();
     });
 
-    test('registerWith sets SpotifySdkPlatform instance', () {
+    test('default token swap/refresh URLs are null', () {
       expect(SpotifySdkPlugin.tokenSwapURL, isNull);
       expect(SpotifySdkPlugin.tokenRefreshURL, isNull);
     });
@@ -87,29 +85,14 @@ void main() {
     });
 
     test(
-      'handleMethodCall throws unimplemented exception for unknown method',
-      () {
-        expect(
-          () =>
-              plugin.handleMethodCall(const MethodCall('unimplementedMethod')),
-          throwsA(isA<SpotifyUnimplementedException>()),
-        );
-      },
-    );
-
-    test(
-      'handleMethodCall throws auth exception when client ID is missing',
+      'connectToSpotifyRemote throws auth exception when client ID is missing',
       () async {
         await expectLater(
-          () => plugin.handleMethodCall(
-            const MethodCall(MethodNames.connectToSpotify, {
-              ParamNames.clientId: '',
-              ParamNames.redirectUrl: '',
-            }),
-          ),
+          () => plugin.connectToSpotifyRemote(clientId: '', redirectUrl: ''),
           throwsA(isA<SpotifyAuthenticationException>()),
         );
         expect(logger.errors, hasLength(1));
+        expect(logger.errors.single, contains('connectToSpotifyRemote'));
       },
     );
 
@@ -119,7 +102,7 @@ void main() {
         throwsA(isA<SpotifyAuthenticationException>()),
       );
       expect(logger.errors, hasLength(1));
-      expect(logger.errors.single, contains(MethodNames.getSwapToken));
+      expect(logger.errors.single, contains('getSwapToken'));
     });
   });
 }

@@ -2,13 +2,11 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:core';
+import 'dart:typed_data';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_web_plugins/flutter_web_plugins.dart';
 import 'package:spotify_sdk_platform_interface/logging/logger.dart';
-import 'package:spotify_sdk_platform_interface/platform_channels.dart';
 import 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.dart'
     hide PlayerOptions;
 import 'package:spotify_sdk_web/src/api/spotify_web_api_client.dart';
@@ -112,16 +110,10 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
   static set tokenRefreshURL(String? value) =>
       SpotifyAuthSession.tokenRefreshURL = value;
 
-  /// registers plugin method channels
+  /// Registers the web implementation of [SpotifySdkPlatform].
   static void registerWith(Registrar registrar) {
     BrowserWindowAdapter.handlePopupCallback();
 
-    // method channel
-    final channel = MethodChannel(
-      MethodChannels.spotifySdk,
-      const StandardMethodCodec(),
-      registrar,
-    );
     // typed event stream controllers
     final playerContextEventController =
         StreamController<PlayerContext>.broadcast();
@@ -142,114 +134,6 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     );
 
     SpotifySdkPlatform.instance = instance;
-    channel.setMethodCallHandler(instance.handleMethodCall);
-  }
-
-  /// Handles legacy method channel invocations by delegating directly to typed
-  /// platform interface methods.
-  Future<dynamic> handleMethodCall(MethodCall call) async {
-    final arguments = call.arguments as Map<dynamic, dynamic>?;
-
-    switch (call.method) {
-      case MethodNames.connectToSpotify:
-        return await connectToSpotifyRemote(
-          clientId: arguments?[ParamNames.clientId] as String? ?? '',
-          redirectUrl: arguments?[ParamNames.redirectUrl] as String? ?? '',
-          spotifyUri: arguments?[ParamNames.spotifyUri] as String? ?? '',
-          asRadio: arguments?[ParamNames.asRadio] as bool? ?? false,
-          scope: arguments?[ParamNames.scope] as String?,
-          playerName:
-              arguments?[ParamNames.playerName] as String? ?? 'Spotify SDK',
-          accessToken: arguments?[ParamNames.accessToken] as String?,
-        );
-      case MethodNames.getAccessToken:
-        return await getAccessToken(
-          clientId: arguments?[ParamNames.clientId] as String? ?? '',
-          redirectUrl: arguments?[ParamNames.redirectUrl] as String? ?? '',
-          spotifyUri: arguments?[ParamNames.spotifyUri] as String? ?? '',
-          asRadio: arguments?[ParamNames.asRadio] as bool? ?? false,
-          scope: arguments?[ParamNames.scope] as String?,
-        );
-      case MethodNames.disconnectFromSpotify:
-        return await disconnect();
-      case MethodNames.getCrossfadeState:
-        final crossfade = await getCrossFadeState();
-        return crossfade != null ? jsonEncode(crossfade.toJson()) : null;
-      case MethodNames.play:
-        await play(
-          spotifyUri: arguments?[ParamNames.spotifyUri] as String? ?? '',
-          asRadio: arguments?[ParamNames.asRadio] as bool? ?? false,
-        );
-      case MethodNames.queueTrack:
-        await queue(
-          spotifyUri: arguments?[ParamNames.spotifyUri] as String? ?? '',
-        );
-      case MethodNames.setShuffle:
-        await setShuffle(
-          shuffle: arguments?[ParamNames.shuffle] as bool? ?? false,
-        );
-      case MethodNames.setRepeatMode:
-        final rawMode = arguments?[ParamNames.repeatMode];
-        final repeatMode = rawMode is SpotifyRepeatMode
-            ? rawMode
-            : (rawMode is int
-                  ? SpotifyRepeatMode.values[rawMode]
-                  : SpotifyRepeatMode.off);
-        await setRepeatMode(repeatMode: repeatMode);
-      case MethodNames.toggleShuffle:
-        await toggleShuffle();
-      case MethodNames.toggleRepeat:
-        await toggleRepeat();
-      case MethodNames.skipToIndex:
-        final spotifyUri = arguments?[ParamNames.spotifyUri] as String? ?? '';
-        final trackIndex = arguments?[ParamNames.trackIndex] as int? ?? 0;
-        await skipToIndex(spotifyUri: spotifyUri, trackIndex: trackIndex);
-      case MethodNames.resume:
-        await resume();
-      case MethodNames.pause:
-        await pause();
-      case MethodNames.skipNext:
-        await skipNext();
-      case MethodNames.skipPrevious:
-        await skipPrevious();
-      case MethodNames.getPlayerState:
-        final state = await getPlayerState();
-        return state != null ? jsonEncode(state.toJson()) : null;
-      case MethodNames.switchToLocalDevice:
-        await switchToLocalDevice();
-      case MethodNames.addToLibrary:
-        await addToLibrary(
-          spotifyUri: arguments?[ParamNames.spotifyUri] as String? ?? '',
-        );
-      case MethodNames.removeFromLibrary:
-        await removeFromLibrary(
-          spotifyUri: arguments?[ParamNames.spotifyUri] as String? ?? '',
-        );
-      case MethodNames.getLibraryState:
-        final libraryState = await getLibraryState(
-          spotifyUri: arguments?[ParamNames.spotifyUri] as String? ?? '',
-        );
-        return libraryState != null ? jsonEncode(libraryState.toJson()) : null;
-      case MethodNames.getImage:
-        final rawDimension = arguments?[ParamNames.imageDimension];
-        final dimension = rawDimension is ImageDimension
-            ? rawDimension
-            : (rawDimension is int
-                  ? ImageDimension.values.firstWhere(
-                      (d) => d.value == rawDimension,
-                      orElse: () => ImageDimension.medium,
-                    )
-                  : ImageDimension.medium);
-        return await getImage(
-          imageUri: ImageUri(arguments?[ParamNames.imageUri] as String? ?? ''),
-          dimension: dimension,
-        );
-      default:
-        throw SpotifyUnimplementedException(
-          "Method '${call.method}' not implemented in web spotify_sdk",
-          code: 'Unimplemented',
-        );
-    }
   }
 
   Future<T> _guard<T>(String method, Future<T> Function() action) async {
@@ -276,7 +160,7 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     String? scope,
     String playerName = 'Spotify SDK',
     String? accessToken,
-  }) => _guard(MethodNames.connectToSpotify, () async {
+  }) => _guard('connectToSpotifyRemote', () async {
     await _sdkLoader.ensureSdkLoaded();
     if (_playerManager.currentPlayer != null) {
       return true;
@@ -337,7 +221,7 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     bool asRadio = false,
     String? scope,
   }) => _guard(
-    MethodNames.getAccessToken,
+    'getAccessToken',
     () => _getAccessTokenInternal(
       clientId: clientId,
       redirectUrl: redirectUrl,
@@ -352,7 +236,7 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     String? scope,
     String? tokenSwapUrl,
   }) => _guard(
-    MethodNames.getSwapToken,
+    'getSwapToken',
     () => _getAccessTokenInternal(
       clientId: clientId,
       redirectUrl: redirectUrl,
@@ -362,26 +246,25 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
 
   @override
   Future<bool> isSpotifyInstalled() =>
-      _guard(MethodNames.isSpotifyInstalled, () async => _sdkLoader.isLoaded);
+      _guard('isSpotifyInstalled', () async => _sdkLoader.isLoaded);
 
   @override
-  Future<bool> disconnect() =>
-      _guard(MethodNames.disconnectFromSpotify, () async {
-        await _sdkLoader.ensureSdkLoaded();
-        _logger.i('Disconnecting from Spotify...');
-        _authSession.clearToken();
-        if (_playerManager.currentPlayer == null) {
-          return true;
-        } else {
-          _playerManager.disconnect();
-          _onSpotifyDisconnected();
-          return true;
-        }
-      });
+  Future<bool> disconnect() => _guard('disconnect', () async {
+    await _sdkLoader.ensureSdkLoaded();
+    _logger.i('Disconnecting from Spotify...');
+    _authSession.clearToken();
+    if (_playerManager.currentPlayer == null) {
+      return true;
+    } else {
+      _playerManager.disconnect();
+      _onSpotifyDisconnected();
+      return true;
+    }
+  });
 
   @override
   Future<CrossfadeState?> getCrossFadeState() =>
-      _guard(MethodNames.getCrossfadeState, () async {
+      _guard('getCrossFadeState', () async {
         await _sdkLoader.ensureSdkLoaded();
         return null;
       });
@@ -393,11 +276,11 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
 
   @override
   Future<PlayerState?> getPlayerState() =>
-      _guard(MethodNames.getPlayerState, _getPlayerStateInternal);
+      _guard('getPlayerState', _getPlayerStateInternal);
 
   @override
   Future<void> play({required String spotifyUri, bool asRadio = false}) =>
-      _guard(MethodNames.play, () async {
+      _guard('play', () async {
         await _sdkLoader.ensureSdkLoaded();
         await _webApiClient.play(
           uri: spotifyUri,
@@ -406,23 +289,22 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
       });
 
   @override
-  Future<void> queue({required String spotifyUri}) =>
-      _guard(MethodNames.queueTrack, () async {
-        await _sdkLoader.ensureSdkLoaded();
-        await _webApiClient.queue(
-          uri: spotifyUri,
-          deviceId: _playerManager.deviceId,
-        );
-      });
+  Future<void> queue({required String spotifyUri}) => _guard('queue', () async {
+    await _sdkLoader.ensureSdkLoaded();
+    await _webApiClient.queue(
+      uri: spotifyUri,
+      deviceId: _playerManager.deviceId,
+    );
+  });
 
   @override
-  Future<void> pause() => _guard(MethodNames.pause, () async {
+  Future<void> pause() => _guard('pause', () async {
     await _sdkLoader.ensureSdkLoaded();
     await _webApiClient.pause(deviceId: _playerManager.deviceId);
   });
 
   @override
-  Future<void> resume() => _guard(MethodNames.resume, () async {
+  Future<void> resume() => _guard('resume', () async {
     await _sdkLoader.ensureSdkLoaded();
     await _webApiClient.resume(deviceId: _playerManager.deviceId);
   });
@@ -437,13 +319,13 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
 
   @override
   Future<void> seekTo({required int positionedMilliseconds}) => _guard(
-    MethodNames.seekTo,
+    'seekTo',
     () => _seekToInternal(positionedMilliseconds: positionedMilliseconds),
   );
 
   @override
   Future<void> seekToRelativePosition({required int relativeMilliseconds}) =>
-      _guard(MethodNames.seekToRelativePosition, () async {
+      _guard('seekToRelativePosition', () async {
         final currentState = await _getPlayerStateInternal();
         final currentPosition = currentState?.playbackPosition ?? 0;
         final targetPosition = (currentPosition + relativeMilliseconds)
@@ -455,18 +337,18 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
   @override
   Future<void> setPodcastPlaybackSpeed({
     required PodcastPlaybackSpeed podcastPlaybackSpeed,
-  }) => _guard(MethodNames.setPodcastPlaybackSpeed, () async {
+  }) => _guard('setPodcastPlaybackSpeed', () async {
     await _sdkLoader.ensureSdkLoaded();
   });
 
   @override
-  Future<void> skipNext() => _guard(MethodNames.skipNext, () async {
+  Future<void> skipNext() => _guard('skipNext', () async {
     await _sdkLoader.ensureSdkLoaded();
     await _webApiClient.skipNext(deviceId: _playerManager.deviceId);
   });
 
   @override
-  Future<void> skipPrevious() => _guard(MethodNames.skipPrevious, () async {
+  Future<void> skipPrevious() => _guard('skipPrevious', () async {
     await _sdkLoader.ensureSdkLoaded();
     await _webApiClient.skipPrevious(deviceId: _playerManager.deviceId);
   });
@@ -475,7 +357,7 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
   Future<void> skipToIndex({
     required String spotifyUri,
     required int trackIndex,
-  }) => _guard(MethodNames.skipToIndex, () async {
+  }) => _guard('skipToIndex', () async {
     await _sdkLoader.ensureSdkLoaded();
     await _webApiClient.skipToIndex(
       spotifyUri: spotifyUri,
@@ -485,14 +367,14 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
   });
 
   @override
-  Future<void> toggleShuffle() => _guard(MethodNames.toggleShuffle, () async {
+  Future<void> toggleShuffle() => _guard('toggleShuffle', () async {
     final currentState = await _getPlayerStateInternal();
     final currentShuffle = currentState?.playbackOptions.isShuffling ?? false;
     await _setShuffleInternal(shuffle: !currentShuffle);
   });
 
   @override
-  Future<void> toggleRepeat() => _guard(MethodNames.toggleRepeat, () async {
+  Future<void> toggleRepeat() => _guard('toggleRepeat', () async {
     final currentState = await _getPlayerStateInternal();
     final currentMode =
         currentState?.playbackOptions.repeatMode ?? SpotifyRepeatMode.off;
@@ -506,46 +388,43 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
 
   @override
   Future<void> addToLibrary({required String spotifyUri}) =>
-      _guard(MethodNames.addToLibrary, () async {
+      _guard('addToLibrary', () async {
         await _sdkLoader.ensureSdkLoaded();
         await _webApiClient.addToLibrary(spotifyUri: spotifyUri);
       });
 
   @override
   Future<void> removeFromLibrary({required String spotifyUri}) =>
-      _guard(MethodNames.removeFromLibrary, () async {
+      _guard('removeFromLibrary', () async {
         await _sdkLoader.ensureSdkLoaded();
         await _webApiClient.removeFromLibrary(spotifyUri: spotifyUri);
       });
 
   @override
   Future<Capabilities?> getCapabilities({required String spotifyUri}) =>
-      _guard(MethodNames.getCapabilities, () async {
+      _guard('getCapabilities', () async {
         await _sdkLoader.ensureSdkLoaded();
         return Capabilities(canPlayOnDemand: true);
       });
 
   @override
   Future<LibraryState?> getLibraryState({required String spotifyUri}) =>
-      _guard(MethodNames.getLibraryState, () async {
+      _guard('getLibraryState', () async {
         await _sdkLoader.ensureSdkLoaded();
         return await _webApiClient.getLibraryState(spotifyUri: spotifyUri);
       });
 
   @override
-  Future<void> switchToLocalDevice() =>
-      _guard(MethodNames.switchToLocalDevice, () async {
-        await _sdkLoader.ensureSdkLoaded();
-        await _webApiClient.switchToLocalDevice(
-          deviceId: _playerManager.deviceId,
-        );
-      });
+  Future<void> switchToLocalDevice() => _guard('switchToLocalDevice', () async {
+    await _sdkLoader.ensureSdkLoaded();
+    await _webApiClient.switchToLocalDevice(deviceId: _playerManager.deviceId);
+  });
 
   @override
   Future<Uint8List?> getImage({
     required ImageUri imageUri,
     ImageDimension dimension = ImageDimension.medium,
-  }) => _guard(MethodNames.getImage, () async {
+  }) => _guard('getImage', () async {
     await _sdkLoader.ensureSdkLoaded();
     return await _webApiClient.getImage(
       imageUri: imageUri,
@@ -562,10 +441,8 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
   }
 
   @override
-  Future<void> setShuffle({required bool shuffle}) => _guard(
-    MethodNames.setShuffle,
-    () => _setShuffleInternal(shuffle: shuffle),
-  );
+  Future<void> setShuffle({required bool shuffle}) =>
+      _guard('setShuffle', () => _setShuffleInternal(shuffle: shuffle));
 
   Future<void> _setRepeatModeInternal({
     required SpotifyRepeatMode repeatMode,
@@ -579,7 +456,7 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
 
   @override
   Future<void> setRepeatMode({required SpotifyRepeatMode repeatMode}) => _guard(
-    MethodNames.setRepeatMode,
+    'setRepeatMode',
     () => _setRepeatModeInternal(repeatMode: repeatMode),
   );
 

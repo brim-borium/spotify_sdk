@@ -28,3 +28,4 @@ flutter:
     platforms:
       ios:
         pluginClass: SpotifySdkPlugin
+        dartPluginClass: SpotifySdkIOS

@@ -1,0 +1,433 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:spotify_sdk_platform_interface/logging/logger.dart';
+import 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.dart';
+import 'package:spotify_sdk_platform_interface/src/generated/spotify_sdk_api.g.dart';
+
+/// A Pigeon-backed implementation of [SpotifySdkPlatform] shared by Android
+/// and iOS.
+class PigeonSpotifySdk extends SpotifySdkPlatform {
+  /// Creates a [PigeonSpotifySdk], optionally taking a custom [api] and
+  /// [logger] for testing.
+  new({SpotifyHostApi? api, Logger? logger})
+    : _api = api ?? SpotifyHostApi(),
+      _logger = logger ?? Logger();
+
+  final SpotifyHostApi _api;
+  final Logger _logger;
+
+  Stream<PlayerContext>? _playerContextStream;
+  Stream<PlayerState>? _playerStateStream;
+  Stream<ConnectionStatus>? _connectionStatusStream;
+  Stream<Capabilities>? _capabilitiesStream;
+  Stream<UserStatus>? _userStatusStream;
+
+  Future<T> _guard<T>(String method, Future<T> Function() action) async {
+    try {
+      return await action();
+    } on Exception catch (e) {
+      final mapped = SpotifyPlatformExceptionMapper.fromException(e);
+      _logger.e(
+        '$method failed with: ${mapped.message} (code: ${mapped.code})',
+      );
+      throw mapped;
+    }
+  }
+
+  Stream<TDomain> _createBroadcastStream<TDto, TDomain>({
+    required String method,
+    required Stream<TDto> Function() createSource,
+    required TDomain Function(TDto dto) decode,
+  }) {
+    // Cancelled in controller.onCancel when the last broadcast listener leaves.
+    // ignore: cancel_subscriptions
+    StreamSubscription<TDto>? sourceSubscription;
+    late final StreamController<TDomain> controller;
+
+    controller = StreamController<TDomain>.broadcast(
+      onListen: () {
+        if (sourceSubscription != null) {
+          return;
+        }
+        try {
+          sourceSubscription = createSource().listen(
+            (dto) => controller.add(decode(dto)),
+            onError: (Object error, StackTrace stackTrace) {
+              if (error is Exception) {
+                final mapped = SpotifyPlatformExceptionMapper.fromException(
+                  error,
+                );
+                _logger.e(
+                  '$method failed with: ${mapped.message} '
+                  '(code: ${mapped.code})',
+                );
+                controller.addError(mapped, stackTrace);
+              } else {
+                controller.addError(error, stackTrace);
+              }
+            },
+            onDone: () {
+              sourceSubscription = null;
+            },
+          );
+        } on Exception catch (e, stackTrace) {
+          final mapped = SpotifyPlatformExceptionMapper.fromException(e);
+          _logger.e(
+            '$method failed with: ${mapped.message} (code: ${mapped.code})',
+          );
+          controller.addError(mapped, stackTrace);
+        }
+      },
+      onCancel: () async {
+        final sub = sourceSubscription;
+        sourceSubscription = null;
+        await sub?.cancel();
+      },
+    );
+
+    return controller.stream;
+  }
+
+  @override
+  Future<bool> connectToSpotifyRemote({
+    required String clientId,
+    required String redirectUrl,
+    String spotifyUri = '',
+    bool asRadio = false,
+    String? scope,
+    String playerName = 'Spotify SDK',
+    String? accessToken,
+  }) => _guard(
+    'connectToSpotifyRemote',
+    () => _api.connectToSpotifyRemote(
+      ConnectRequestDto(
+        clientId: clientId,
+        redirectUrl: redirectUrl,
+        spotifyUri: spotifyUri,
+        asRadio: asRadio,
+        scope: scope,
+        playerName: playerName,
+        accessToken: accessToken,
+      ),
+    ),
+  );
+
+  @override
+  Future<String> getAccessToken({
+    required String clientId,
+    required String redirectUrl,
+    String spotifyUri = '',
+    bool asRadio = false,
+    String? scope,
+  }) => _guard(
+    'getAccessToken',
+    () => _api.getAccessToken(
+      AccessTokenRequestDto(
+        clientId: clientId,
+        redirectUrl: redirectUrl,
+        spotifyUri: spotifyUri,
+        asRadio: asRadio,
+        scope: scope,
+      ),
+    ),
+  );
+
+  @override
+  Future<String> getSwapToken({
+    required String clientId,
+    required String redirectUrl,
+    String? scope,
+    String? tokenSwapUrl,
+  }) => _guard(
+    'getSwapToken',
+    () => _api.getSwapToken(
+      SwapTokenRequestDto(
+        clientId: clientId,
+        redirectUrl: redirectUrl,
+        scope: scope,
+        tokenSwapUrl: tokenSwapUrl,
+      ),
+    ),
+  );
+
+  @override
+  Future<bool> isSpotifyInstalled() =>
+      _guard('isSpotifyInstalled', _api.isSpotifyInstalled);
+
+  @override
+  Future<bool> disconnect() => _guard('disconnect', _api.disconnect);
+
+  @override
+  Future<CrossfadeState?> getCrossFadeState() =>
+      _guard('getCrossFadeState', () async {
+        final dto = await _api.getCrossFadeState();
+        return dto != null ? _toCrossfadeState(dto) : null;
+      });
+
+  @override
+  Future<PlayerState?> getPlayerState() => _guard('getPlayerState', () async {
+    final dto = await _api.getPlayerState();
+    return dto != null ? _toPlayerState(dto) : null;
+  });
+
+  @override
+  Future<void> queue({required String spotifyUri}) =>
+      _guard('queue', () => _api.queue(spotifyUri));
+
+  @override
+  Future<void> play({required String spotifyUri, bool asRadio = false}) =>
+      _guard('play', () => _api.play(spotifyUri, asRadio));
+
+  @override
+  Future<void> pause() => _guard('pause', _api.pause);
+
+  @override
+  Future<void> resume() => _guard('resume', _api.resume);
+
+  @override
+  Future<void> setPodcastPlaybackSpeed({
+    required PodcastPlaybackSpeed podcastPlaybackSpeed,
+  }) => _guard(
+    'setPodcastPlaybackSpeed',
+    () => _api.setPodcastPlaybackSpeed(
+      _toPodcastPlaybackSpeedDto(podcastPlaybackSpeed),
+    ),
+  );
+
+  @override
+  Future<void> skipNext() => _guard('skipNext', _api.skipNext);
+
+  @override
+  Future<void> skipPrevious() => _guard('skipPrevious', _api.skipPrevious);
+
+  @override
+  Future<void> skipToIndex({
+    required String spotifyUri,
+    required int trackIndex,
+  }) => _guard('skipToIndex', () => _api.skipToIndex(spotifyUri, trackIndex));
+
+  @override
+  Future<void> seekTo({required int positionedMilliseconds}) =>
+      _guard('seekTo', () => _api.seekTo(positionedMilliseconds));
+
+  @override
+  Future<void> seekToRelativePosition({required int relativeMilliseconds}) =>
+      _guard(
+        'seekToRelativePosition',
+        () => _api.seekToRelativePosition(relativeMilliseconds),
+      );
+
+  @override
+  Future<void> switchToLocalDevice() =>
+      _guard('switchToLocalDevice', _api.switchToLocalDevice);
+
+  @override
+  Future<void> toggleShuffle() => _guard('toggleShuffle', _api.toggleShuffle);
+
+  @override
+  Future<void> toggleRepeat() => _guard('toggleRepeat', _api.toggleRepeat);
+
+  @override
+  Future<void> addToLibrary({required String spotifyUri}) =>
+      _guard('addToLibrary', () => _api.addToLibrary(spotifyUri));
+
+  @override
+  Future<void> removeFromLibrary({required String spotifyUri}) =>
+      _guard('removeFromLibrary', () => _api.removeFromLibrary(spotifyUri));
+
+  @override
+  Future<Capabilities?> getCapabilities({required String spotifyUri}) =>
+      _guard('getCapabilities', () async {
+        final dto = await _api.getCapabilities();
+        return dto != null ? _toCapabilities(dto) : null;
+      });
+
+  @override
+  Future<LibraryState?> getLibraryState({required String spotifyUri}) =>
+      _guard('getLibraryState', () async {
+        final dto = await _api.getLibraryState(spotifyUri);
+        return dto != null ? _toLibraryState(dto) : null;
+      });
+
+  @override
+  Future<Uint8List?> getImage({
+    required ImageUri imageUri,
+    ImageDimension dimension = ImageDimension.medium,
+  }) => _guard(
+    'getImage',
+    () => _api.getImage(imageUri.raw, _toImageDimensionDto(dimension)),
+  );
+
+  @override
+  Future<void> setShuffle({required bool shuffle}) =>
+      _guard('setShuffle', () => _api.setShuffle(shuffle));
+
+  @override
+  Future<void> setRepeatMode({required SpotifyRepeatMode repeatMode}) => _guard(
+    'setRepeatMode',
+    () => _api.setRepeatMode(_toRepeatModeDto(repeatMode)),
+  );
+
+  @override
+  Stream<PlayerContext> subscribePlayerContext() =>
+      _playerContextStream ??= _createBroadcastStream(
+        method: 'subscribePlayerContext',
+        createSource: _api.subscribePlayerContext,
+        decode: _toPlayerContext,
+      );
+
+  @override
+  Stream<PlayerState> subscribePlayerState() =>
+      _playerStateStream ??= _createBroadcastStream(
+        method: 'subscribePlayerState',
+        createSource: _api.subscribePlayerState,
+        decode: _toPlayerState,
+      );
+
+  @override
+  Stream<ConnectionStatus> subscribeConnectionStatus() =>
+      _connectionStatusStream ??= _createBroadcastStream(
+        method: 'subscribeConnectionStatus',
+        createSource: _api.subscribeConnectionStatus,
+        decode: _toConnectionStatus,
+      );
+
+  @override
+  Stream<Capabilities> subscribeCapabilities() =>
+      _capabilitiesStream ??= _createBroadcastStream(
+        method: 'subscribeCapabilities',
+        createSource: _api.subscribeCapabilities,
+        decode: _toCapabilities,
+      );
+
+  @override
+  Stream<UserStatus> subscribeUserStatus() =>
+      _userStatusStream ??= _createBroadcastStream(
+        method: 'subscribeUserStatus',
+        createSource: _api.subscribeUserStatus,
+        decode: _toUserStatus,
+      );
+
+  static RepeatModeDto _toRepeatModeDto(SpotifyRepeatMode mode) {
+    switch (mode) {
+      case SpotifyRepeatMode.off:
+        return RepeatModeDto.off;
+      case SpotifyRepeatMode.track:
+        return RepeatModeDto.track;
+      case SpotifyRepeatMode.context:
+        return RepeatModeDto.context;
+    }
+  }
+
+  static SpotifyRepeatMode _toRepeatMode(RepeatModeDto dto) {
+    switch (dto) {
+      case RepeatModeDto.off:
+        return SpotifyRepeatMode.off;
+      case RepeatModeDto.track:
+        return SpotifyRepeatMode.track;
+      case RepeatModeDto.context:
+        return SpotifyRepeatMode.context;
+    }
+  }
+
+  static ImageDimensionDto _toImageDimensionDto(ImageDimension dimension) {
+    switch (dimension) {
+      case ImageDimension.large:
+        return ImageDimensionDto.large;
+      case ImageDimension.medium:
+        return ImageDimensionDto.medium;
+      case ImageDimension.small:
+        return ImageDimensionDto.small;
+      case ImageDimension.xSmall:
+        return ImageDimensionDto.xSmall;
+      case ImageDimension.thumbnail:
+        return ImageDimensionDto.thumbnail;
+    }
+  }
+
+  static PodcastPlaybackSpeedDto _toPodcastPlaybackSpeedDto(
+    PodcastPlaybackSpeed speed,
+  ) {
+    switch (speed) {
+      case PodcastPlaybackSpeed.playbackSpeed_50:
+        return PodcastPlaybackSpeedDto.speed50;
+      case PodcastPlaybackSpeed.playbackSpeed_80:
+        return PodcastPlaybackSpeedDto.speed80;
+      case PodcastPlaybackSpeed.playbackSpeed_100:
+        return PodcastPlaybackSpeedDto.speed100;
+      case PodcastPlaybackSpeed.playbackSpeed_120:
+        return PodcastPlaybackSpeedDto.speed120;
+      case PodcastPlaybackSpeed.playbackSpeed_150:
+        return PodcastPlaybackSpeedDto.speed150;
+      case PodcastPlaybackSpeed.playbackSpeed_200:
+        return PodcastPlaybackSpeedDto.speed200;
+      case PodcastPlaybackSpeed.playbackSpeed_300:
+        return PodcastPlaybackSpeedDto.speed300;
+    }
+  }
+
+  static Album _toAlbum(AlbumDto dto) => Album(dto.name, dto.uri);
+
+  static Artist _toArtist(ArtistDto dto) => Artist(dto.name, dto.uri);
+
+  static Capabilities _toCapabilities(CapabilitiesDto dto) =>
+      Capabilities(canPlayOnDemand: dto.canPlayOnDemand);
+
+  static ConnectionStatus _toConnectionStatus(ConnectionStatusDto dto) =>
+      ConnectionStatus(
+        dto.message,
+        dto.errorCode,
+        dto.errorDetails,
+        connected: dto.connected,
+      );
+
+  static CrossfadeState _toCrossfadeState(CrossfadeStateDto dto) =>
+      CrossfadeState(dto.duration, isEnabled: dto.isEnabled);
+
+  static LibraryState _toLibraryState(LibraryStateDto dto) =>
+      LibraryState(dto.uri, isSaved: dto.isSaved, canSave: dto.canSave);
+
+  static PlayerContext _toPlayerContext(PlayerContextDto dto) =>
+      PlayerContext(dto.title, dto.subtitle, dto.type, dto.uri);
+
+  static PlayerOptions _toPlayerOptions(PlayerOptionsDto dto) => PlayerOptions(
+    _toRepeatMode(dto.repeatMode),
+    isShuffling: dto.isShuffling,
+  );
+
+  static PlayerRestrictions _toPlayerRestrictions(PlayerRestrictionsDto dto) =>
+      PlayerRestrictions(
+        canSkipNext: dto.canSkipNext,
+        canSkipPrevious: dto.canSkipPrevious,
+        canRepeatTrack: dto.canRepeatTrack,
+        canRepeatContext: dto.canRepeatContext,
+        canToggleShuffle: dto.canToggleShuffle,
+        canSeek: dto.canSeek,
+      );
+
+  static Track _toTrack(TrackDto dto) => Track(
+    _toAlbum(dto.album),
+    _toArtist(dto.artist),
+    dto.artists.map(_toArtist).toList(),
+    dto.duration,
+    ImageUri(dto.imageUri),
+    dto.name,
+    dto.uri,
+    dto.linkedFromUri,
+    isEpisode: dto.isEpisode,
+    isPodcast: dto.isPodcast,
+  );
+
+  static PlayerState _toPlayerState(PlayerStateDto dto) => PlayerState(
+    dto.track != null ? _toTrack(dto.track!) : null,
+    dto.playbackSpeed,
+    dto.playbackPosition,
+    _toPlayerOptions(dto.playbackOptions),
+    _toPlayerRestrictions(dto.playbackRestrictions),
+    isPaused: dto.isPaused,
+  );
+
+  static UserStatus _toUserStatus(UserStatusDto dto) =>
+      UserStatus(dto.code, dto.shortMessage, dto.longMessage);
+}

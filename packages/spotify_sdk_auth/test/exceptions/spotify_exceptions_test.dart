@@ -110,6 +110,10 @@ void main() {
         isA<SpotifyUnimplementedException>(),
       );
       expect(
+        SpotifyException.fromErrorCode(code: 'channel-error'),
+        isA<SpotifyUnimplementedException>(),
+      );
+      expect(
         SpotifyException.fromErrorCode(code: 'unknown'),
         isA<SpotifyGeneralException>(),
       );

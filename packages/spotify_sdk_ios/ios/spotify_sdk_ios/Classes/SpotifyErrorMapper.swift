@@ -11,29 +11,43 @@ enum SpotifyErrorCode {
     static let errorConnection = "errorConnection"
     static let spotifyAppRemoteNull = "spotifyAppRemoteNull"
     static let setPodcastPlaybackSpeedError = "setPodcastPlaybackSpeedError"
+    static let libraryError = "libraryError"
+    static let unimplemented = "Unimplemented"
     static let argumentError = "Argument Error"
 }
 
-public struct SpotifyErrorMapper {
-    public static func makeError(code: String, message: String, details: Any? = nil) -> FlutterError {
-        return FlutterError(code: code, message: message, details: details)
+struct SpotifyErrorMapper {
+    static func makeError(
+        code: String,
+        message: String,
+        details: Sendable? = nil
+    ) -> PigeonError {
+        return PigeonError(code: code, message: message, details: details)
     }
 
-    public static func notConnectedError() -> FlutterError {
-        return FlutterError(code: SpotifyErrorCode.spotifyAppRemoteNull, message: "spotifyAppRemote is null or disconnected", details: nil)
+    static func notConnectedError() -> PigeonError {
+        return PigeonError(
+            code: SpotifyErrorCode.spotifyAppRemoteNull,
+            message: "spotifyAppRemote is null or disconnected",
+            details: nil
+        )
     }
 
-    public static func argumentError(_ message: String = "Argument Error") -> FlutterError {
-        return FlutterError(code: SpotifyErrorCode.argumentError, message: message, details: nil)
+    static func argumentError(_ message: String = "Argument Error") -> PigeonError {
+        return PigeonError(code: SpotifyErrorCode.argumentError, message: message, details: nil)
     }
 
-    public static func authenticationError(_ message: String, details: Any? = nil) -> FlutterError {
-        return FlutterError(code: SpotifyErrorCode.authenticationError, message: message, details: details)
+    static func authenticationError(_ message: String, details: Sendable? = nil) -> PigeonError {
+        return PigeonError(
+            code: SpotifyErrorCode.authenticationError,
+            message: message,
+            details: details
+        )
     }
 
-    /// Maps an `SPTSessionManager` failure into a typed `FlutterError`,
+    /// Maps an `SPTSessionManager` failure into a typed `PigeonError`,
     /// distinguishing user cancellation from authentication failures.
-    static func sessionManagerError(_ error: Error) -> FlutterError {
+    static func sessionManagerError(_ error: Error) -> PigeonError {
         let nsError = error as NSError
         let descriptionLower = nsError.localizedDescription.lowercased()
         let isASWebAuthCancelled =
@@ -61,8 +75,8 @@ public struct SpotifyErrorMapper {
         )
     }
 
-    /// Maps an `authorizeAndPlayURI` launch failure (`success == false`) to an accurate `FlutterError`.
-    static func authorizationLaunchError(for installState: SpotifyInstallState) -> FlutterError {
+    /// Maps an `authorizeAndPlayURI` launch failure (`success == false`) to an accurate `PigeonError`.
+    static func authorizationLaunchError(for installState: SpotifyInstallState) -> PigeonError {
         switch installState {
         case .notInstalled:
             return makeError(

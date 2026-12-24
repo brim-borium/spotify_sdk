@@ -12,42 +12,26 @@ final class SpotifyPodcastPlaybackSpeed: NSObject, SPTAppRemotePodcastPlaybackSp
     }
 }
 
-/// Maps Dart `PodcastPlaybackSpeed` percentage values (`50`..`300`) into
-/// `SpotifyPodcastPlaybackSpeed` multipliers (`0.5`..`3.0`).
+/// Maps typed `PodcastPlaybackSpeedDto` cases into `SpotifyPodcastPlaybackSpeed`
+/// multipliers (`0.5`..`3.0`).
 enum PodcastPlaybackSpeedMapper {
-    static let supportedMultipliers: [Int: Double] = [
-        50: 0.5,
-        80: 0.8,
-        100: 1.0,
-        120: 1.2,
-        150: 1.5,
-        200: 2.0,
-        300: 3.0,
-    ]
-
-    static func resolve(from rawValue: Any?) -> SpotifyPodcastPlaybackSpeed? {
-        guard let rawValue = rawValue else { return nil }
-        let intValue: Int?
-        if let value = rawValue as? Int {
-            intValue = value
-        } else if let number = rawValue as? NSNumber {
-            // Reject booleans bridged as NSNumber
-            if CFGetTypeID(number) == CFBooleanGetTypeID() {
-                return nil
-            }
-            let doubleValue = number.doubleValue
-            if doubleValue.rounded() == doubleValue {
-                intValue = Int(doubleValue)
-            } else {
-                intValue = nil
-            }
-        } else {
-            intValue = nil
-        }
-
-        guard let percentage = intValue,
-              let multiplier = supportedMultipliers[percentage] else {
-            return nil
+    static func resolve(_ speed: PodcastPlaybackSpeedDto) -> SpotifyPodcastPlaybackSpeed {
+        let multiplier: Double
+        switch speed {
+        case .speed50:
+            multiplier = 0.5
+        case .speed80:
+            multiplier = 0.8
+        case .speed100:
+            multiplier = 1.0
+        case .speed120:
+            multiplier = 1.2
+        case .speed150:
+            multiplier = 1.5
+        case .speed200:
+            multiplier = 2.0
+        case .speed300:
+            multiplier = 3.0
         }
         return SpotifyPodcastPlaybackSpeed(multiplier: multiplier)
     }
@@ -61,239 +45,220 @@ class PlayerHandler: NSObject {
         super.init()
     }
 
-    private var defaultPlayCallback: (_ result: @escaping FlutterResult) -> SPTAppRemoteCallback {
-        return { result in
-            return { _, error in
-                if let error = error {
-                    result(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: error.localizedDescription))
-                } else {
-                    result(true)
-                }
+    private func voidCallback(_ completion: @escaping (Result<Void, Error>) -> Void) -> SPTAppRemoteCallback {
+        return { _, error in
+            if let error = error {
+                completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: error.localizedDescription)))
+            } else {
+                completion(.success(()))
             }
         }
     }
 
-    public func getPlayerState(result: @escaping FlutterResult) {
+    func getPlayerState(completion: @escaping (Result<PlayerStateDto?, Error>) -> Void) {
         guard let appRemote = remoteManager.appRemote else {
-            result(SpotifyErrorMapper.notConnectedError())
+            completion(.failure(SpotifyErrorMapper.notConnectedError()))
             return
         }
         appRemote.playerAPI?.getPlayerState({ (playerState, error) in
             guard error == nil else {
-                result(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: error?.localizedDescription ?? ""))
+                completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: error?.localizedDescription ?? "")))
                 return
             }
             guard let playerState = playerState as? SPTAppRemotePlayerState else {
-                result(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: "PlayerState is empty"))
+                completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: "PlayerState is empty")))
                 return
             }
-            result(State.playerStateDictionary(playerState).json)
+            completion(.success(State.playerStateDto(playerState)))
         })
     }
 
-    public func play(call: FlutterMethodCall, result: @escaping FlutterResult) {
+    func play(
+        spotifyUri: String,
+        asRadio: Bool,
+        completion: @escaping (Result<Void, Error>) -> Void
+    ) {
         guard let appRemote = remoteManager.appRemote else {
-            result(SpotifyErrorMapper.notConnectedError())
+            completion(.failure(SpotifyErrorMapper.notConnectedError()))
             return
         }
-        guard let swiftArguments = call.arguments as? [String: Any],
-              let uri = swiftArguments[SpotifySdkConstants.paramSpotifyUri] as? String else {
-            result(SpotifyErrorMapper.argumentError("No URI was specified"))
-            return
-        }
-        let asRadio: Bool = (swiftArguments[SpotifySdkConstants.paramAsRadio] as? Bool) ?? false
-        appRemote.playerAPI?.play(uri, asRadio: asRadio, callback: defaultPlayCallback(result))
+        appRemote.playerAPI?.play(spotifyUri, asRadio: asRadio, callback: voidCallback(completion))
     }
 
-    public func pause(result: @escaping FlutterResult) {
+    func pause(completion: @escaping (Result<Void, Error>) -> Void) {
         guard let appRemote = remoteManager.appRemote else {
-            result(SpotifyErrorMapper.notConnectedError())
+            completion(.failure(SpotifyErrorMapper.notConnectedError()))
             return
         }
-        appRemote.playerAPI?.pause(defaultPlayCallback(result))
+        appRemote.playerAPI?.pause(voidCallback(completion))
     }
 
-    public func resume(result: @escaping FlutterResult) {
+    func resume(completion: @escaping (Result<Void, Error>) -> Void) {
         guard let appRemote = remoteManager.appRemote else {
-            result(SpotifyErrorMapper.notConnectedError())
+            completion(.failure(SpotifyErrorMapper.notConnectedError()))
             return
         }
-        appRemote.playerAPI?.resume(defaultPlayCallback(result))
+        appRemote.playerAPI?.resume(voidCallback(completion))
     }
 
-    public func queueTrack(call: FlutterMethodCall, result: @escaping FlutterResult) {
+    func queueTrack(
+        spotifyUri: String,
+        completion: @escaping (Result<Void, Error>) -> Void
+    ) {
         guard let appRemote = remoteManager.appRemote else {
-            result(SpotifyErrorMapper.notConnectedError())
+            completion(.failure(SpotifyErrorMapper.notConnectedError()))
             return
         }
-        guard let swiftArguments = call.arguments as? [String: Any],
-              let uri = swiftArguments[SpotifySdkConstants.paramSpotifyUri] as? String else {
-            result(SpotifyErrorMapper.argumentError("No URI was specified"))
-            return
-        }
-        appRemote.playerAPI?.enqueueTrackUri(uri, callback: defaultPlayCallback(result))
+        appRemote.playerAPI?.enqueueTrackUri(spotifyUri, callback: voidCallback(completion))
     }
 
-    public func skipNext(result: @escaping FlutterResult) {
+    func skipNext(completion: @escaping (Result<Void, Error>) -> Void) {
         guard let appRemote = remoteManager.appRemote else {
-            result(SpotifyErrorMapper.notConnectedError())
+            completion(.failure(SpotifyErrorMapper.notConnectedError()))
             return
         }
-        appRemote.playerAPI?.skip(toNext: defaultPlayCallback(result))
+        appRemote.playerAPI?.skip(toNext: voidCallback(completion))
     }
 
-    public func skipPrevious(result: @escaping FlutterResult) {
+    func skipPrevious(completion: @escaping (Result<Void, Error>) -> Void) {
         guard let appRemote = remoteManager.appRemote else {
-            result(SpotifyErrorMapper.notConnectedError())
+            completion(.failure(SpotifyErrorMapper.notConnectedError()))
             return
         }
-        appRemote.playerAPI?.skip(toPrevious: { (_, error) in
-            if let error = error {
-                result(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: error.localizedDescription))
-                return
-            }
-            result(true)
-        })
+        appRemote.playerAPI?.skip(toPrevious: voidCallback(completion))
     }
 
-    public func skipToIndex(call: FlutterMethodCall, result: @escaping FlutterResult) {
+    func skipToIndex(
+        spotifyUri: String,
+        trackIndex: Int64,
+        completion: @escaping (Result<Void, Error>) -> Void
+    ) {
         guard let appRemote = remoteManager.appRemote else {
-            result(SpotifyErrorMapper.notConnectedError())
+            completion(.failure(SpotifyErrorMapper.notConnectedError()))
             return
         }
-        guard let swiftArguments = call.arguments as? [String: Any],
-              let uri = swiftArguments[SpotifySdkConstants.paramSpotifyUri] as? String else {
-            result(SpotifyErrorMapper.argumentError("No URI was specified"))
-            return
-        }
-        let index = (swiftArguments[SpotifySdkConstants.paramTrackIndex] as? Int) ?? 0
-
-        appRemote.contentAPI?.fetchContentItem(forURI: uri, callback: { (contentItemResult, error) in
+        let index = Int(trackIndex)
+        appRemote.contentAPI?.fetchContentItem(forURI: spotifyUri, callback: { [weak self] (contentItemResult, error) in
+            guard let self = self else { return }
             guard error == nil else {
-                result(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: error?.localizedDescription ?? ""))
+                completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: error?.localizedDescription ?? "")))
                 return
             }
             guard let contentItem = contentItemResult as? SPTAppRemoteContentItem else {
-                result(SpotifyErrorMapper.argumentError("No URI was specified"))
+                completion(.failure(SpotifyErrorMapper.argumentError("No URI was specified")))
                 return
             }
-            appRemote.playerAPI?.play(contentItem, skipToTrackIndex: index, callback: self.defaultPlayCallback(result))
+            appRemote.playerAPI?.play(contentItem, skipToTrackIndex: index, callback: self.voidCallback(completion))
         })
     }
 
-    public func seekTo(call: FlutterMethodCall, result: @escaping FlutterResult) {
+    func seekTo(
+        positionedMilliseconds: Int64,
+        completion: @escaping (Result<Void, Error>) -> Void
+    ) {
         guard let appRemote = remoteManager.appRemote else {
-            result(SpotifyErrorMapper.notConnectedError())
+            completion(.failure(SpotifyErrorMapper.notConnectedError()))
             return
         }
-        guard let swiftArguments = call.arguments as? [String: Any],
-              let position = swiftArguments[SpotifySdkConstants.paramPositionedMilliseconds] as? Int else {
-            result(SpotifyErrorMapper.argumentError("No position was specified"))
-            return
-        }
-        appRemote.playerAPI?.seek(toPosition: position, callback: defaultPlayCallback(result))
+        appRemote.playerAPI?.seek(toPosition: Int(positionedMilliseconds), callback: voidCallback(completion))
     }
 
-    public func seekToRelativePosition(call: FlutterMethodCall, result: @escaping FlutterResult) {
+    func seekToRelativePosition(
+        relativeMilliseconds: Int64,
+        completion: @escaping (Result<Void, Error>) -> Void
+    ) {
         guard let appRemote = remoteManager.appRemote else {
-            result(SpotifyErrorMapper.notConnectedError())
+            completion(.failure(SpotifyErrorMapper.notConnectedError()))
             return
         }
-        guard let swiftArguments = call.arguments as? [String: Any],
-              let relativeMilliseconds = swiftArguments[SpotifySdkConstants.paramRelativeMilliseconds] as? Int else {
-            result(SpotifyErrorMapper.argumentError("No relative position was specified"))
-            return
-        }
-        appRemote.playerAPI?.getPlayerState({ (playerState, error) in
+        appRemote.playerAPI?.getPlayerState({ [weak self] (playerState, error) in
+            guard let self = self else { return }
             guard error == nil else {
-                result(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: error?.localizedDescription ?? ""))
+                completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: error?.localizedDescription ?? "")))
                 return
             }
             guard let playerState = playerState as? SPTAppRemotePlayerState else {
-                result(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: "PlayerState is empty"))
+                completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: "PlayerState is empty")))
                 return
             }
-            let targetPos = max(0, playerState.playbackPosition + relativeMilliseconds)
-            appRemote.playerAPI?.seek(toPosition: targetPos, callback: self.defaultPlayCallback(result))
+            let targetPos = max(0, playerState.playbackPosition + Int(relativeMilliseconds))
+            appRemote.playerAPI?.seek(toPosition: targetPos, callback: self.voidCallback(completion))
         })
     }
 
-    public func getCrossfadeState(result: @escaping FlutterResult) {
+    func getCrossfadeState(completion: @escaping (Result<CrossfadeStateDto?, Error>) -> Void) {
         guard let appRemote = remoteManager.appRemote else {
-            result(SpotifyErrorMapper.notConnectedError())
+            completion(.failure(SpotifyErrorMapper.notConnectedError()))
             return
         }
         appRemote.playerAPI?.getCrossfadeState({ (crossfadeState, error) in
             guard error == nil else {
-                result(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: error?.localizedDescription ?? ""))
+                completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: error?.localizedDescription ?? "")))
                 return
             }
             guard let crossfadeState = crossfadeState as? SPTAppRemoteCrossfadeState else {
-                result(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: "PlayerState is empty"))
+                completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: "CrossfadeState is empty")))
                 return
             }
-            result(State.crossfadeStateDictionary(crossfadeState).json)
+            completion(.success(State.crossfadeStateDto(crossfadeState)))
         })
     }
 
-    public func setShuffle(call: FlutterMethodCall, result: @escaping FlutterResult) {
+    func setShuffle(
+        shuffle: Bool,
+        completion: @escaping (Result<Void, Error>) -> Void
+    ) {
         guard let appRemote = remoteManager.appRemote else {
-            result(SpotifyErrorMapper.notConnectedError())
+            completion(.failure(SpotifyErrorMapper.notConnectedError()))
             return
         }
-        guard let swiftArguments = call.arguments as? [String: Any],
-              let shuffle = swiftArguments[SpotifySdkConstants.paramShuffle] as? Bool else {
-            result(SpotifyErrorMapper.argumentError("No ShuffleMode was specified"))
-            return
-        }
-        appRemote.playerAPI?.setShuffle(shuffle, callback: defaultPlayCallback(result))
+        appRemote.playerAPI?.setShuffle(shuffle, callback: voidCallback(completion))
     }
 
-    public func toggleShuffle(result: @escaping FlutterResult) {
+    func toggleShuffle(completion: @escaping (Result<Void, Error>) -> Void) {
         guard let appRemote = remoteManager.appRemote else {
-            result(SpotifyErrorMapper.notConnectedError())
+            completion(.failure(SpotifyErrorMapper.notConnectedError()))
             return
         }
-        appRemote.playerAPI?.getPlayerState({ (playerState, error) in
+        appRemote.playerAPI?.getPlayerState({ [weak self] (playerState, error) in
+            guard let self = self else { return }
             guard error == nil else {
-                result(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: error?.localizedDescription ?? ""))
+                completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: error?.localizedDescription ?? "")))
                 return
             }
             guard let playerState = playerState as? SPTAppRemotePlayerState else {
-                result(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: "PlayerState is empty"))
+                completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: "PlayerState is empty")))
                 return
             }
             let currentShuffle = playerState.playbackOptions.isShuffling
-            appRemote.playerAPI?.setShuffle(!currentShuffle, callback: self.defaultPlayCallback(result))
+            appRemote.playerAPI?.setShuffle(!currentShuffle, callback: self.voidCallback(completion))
         })
     }
 
-    public func setRepeatMode(call: FlutterMethodCall, result: @escaping FlutterResult) {
+    func setRepeatMode(
+        repeatMode: RepeatModeDto,
+        completion: @escaping (Result<Void, Error>) -> Void
+    ) {
         guard let appRemote = remoteManager.appRemote else {
-            result(SpotifyErrorMapper.notConnectedError())
+            completion(.failure(SpotifyErrorMapper.notConnectedError()))
             return
         }
-        guard let swiftArguments = call.arguments as? [String: Any],
-              let repeatModeIndex = swiftArguments[SpotifySdkConstants.paramRepeatMode] as? UInt,
-              let repeatMode = SPTAppRemotePlaybackOptionsRepeatMode(rawValue: repeatModeIndex) else {
-            result(SpotifyErrorMapper.argumentError("No RepeatMode was specified"))
-            return
-        }
-        appRemote.playerAPI?.setRepeatMode(repeatMode, callback: defaultPlayCallback(result))
+        appRemote.playerAPI?.setRepeatMode(State.sdkRepeatMode(repeatMode), callback: voidCallback(completion))
     }
 
-    public func toggleRepeat(result: @escaping FlutterResult) {
+    func toggleRepeat(completion: @escaping (Result<Void, Error>) -> Void) {
         guard let appRemote = remoteManager.appRemote else {
-            result(SpotifyErrorMapper.notConnectedError())
+            completion(.failure(SpotifyErrorMapper.notConnectedError()))
             return
         }
-        appRemote.playerAPI?.getPlayerState({ (playerState, error) in
+        appRemote.playerAPI?.getPlayerState({ [weak self] (playerState, error) in
+            guard let self = self else { return }
             guard error == nil else {
-                result(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: error?.localizedDescription ?? ""))
+                completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: error?.localizedDescription ?? "")))
                 return
             }
             guard let playerState = playerState as? SPTAppRemotePlayerState else {
-                result(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: "PlayerState is empty"))
+                completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: "PlayerState is empty")))
                 return
             }
             let nextMode: SPTAppRemotePlaybackOptionsRepeatMode
@@ -303,49 +268,43 @@ class PlayerHandler: NSObject {
             case .track: nextMode = .off
             @unknown default: nextMode = .off
             }
-            appRemote.playerAPI?.setRepeatMode(nextMode, callback: self.defaultPlayCallback(result))
+            appRemote.playerAPI?.setRepeatMode(nextMode, callback: self.voidCallback(completion))
         })
     }
 
-    public func setPodcastPlaybackSpeed(call: FlutterMethodCall, result: @escaping FlutterResult) {
-        guard let swiftArguments = call.arguments as? [String: Any],
-              let rawSpeed = swiftArguments[SpotifySdkConstants.paramPodcastPlaybackSpeed] else {
-            result(
-                SpotifyErrorMapper.makeError(
-                    code: SpotifyErrorCode.setPodcastPlaybackSpeedError,
-                    message: "podcastPlaybackSpeed is not set"
-                )
-            )
-            return
-        }
-        guard let speed = PodcastPlaybackSpeedMapper.resolve(from: rawSpeed) else {
-            result(
-                SpotifyErrorMapper.makeError(
-                    code: SpotifyErrorCode.setPodcastPlaybackSpeedError,
-                    message: "podcastPlaybackSpeed value is invalid"
-                )
-            )
-            return
-        }
+    func setPodcastPlaybackSpeed(
+        speed: PodcastPlaybackSpeedDto,
+        completion: @escaping (Result<Void, Error>) -> Void
+    ) {
         guard let appRemote = remoteManager.appRemote else {
-            result(SpotifyErrorMapper.notConnectedError())
+            completion(.failure(SpotifyErrorMapper.notConnectedError()))
             return
         }
-        appRemote.playerAPI?.setPodcastPlaybackSpeed(speed) { _, error in
+        let sdkSpeed = PodcastPlaybackSpeedMapper.resolve(speed)
+        appRemote.playerAPI?.setPodcastPlaybackSpeed(sdkSpeed) { _, error in
             if let error = error {
-                result(
-                    SpotifyErrorMapper.makeError(
-                        code: SpotifyErrorCode.setPodcastPlaybackSpeedError,
-                        message: error.localizedDescription
+                completion(
+                    .failure(
+                        SpotifyErrorMapper.makeError(
+                            code: SpotifyErrorCode.setPodcastPlaybackSpeedError,
+                            message: error.localizedDescription
+                        )
                     )
                 )
             } else {
-                result(true)
+                completion(.success(()))
             }
         }
     }
 
-    public func switchToLocalDevice(result: @escaping FlutterResult) {
-        result(FlutterMethodNotImplemented)
+    func switchToLocalDevice(completion: @escaping (Result<Void, Error>) -> Void) {
+        completion(
+            .failure(
+                SpotifyErrorMapper.makeError(
+                    code: SpotifyErrorCode.unimplemented,
+                    message: "switchToLocalDevice is not implemented on iOS"
+                )
+            )
+        )
     }
 }

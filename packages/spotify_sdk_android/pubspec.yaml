@@ -29,3 +29,4 @@ flutter:
       android:
         package: de.minimalme.spotify_sdk
         pluginClass: SpotifySdkPlugin
+        dartPluginClass: SpotifySdkAndroid
