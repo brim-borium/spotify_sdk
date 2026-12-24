@@ -146,10 +146,19 @@ class SpotifyAuthClient implements SpotifyAccessTokenProvider {
         );
       }
 
-      final refreshed = await refreshAccessToken(
-        clientId: token.clientId,
-        refreshToken: token.refreshToken,
-      );
+      final SpotifyToken refreshed;
+      try {
+        refreshed = await refreshAccessToken(
+          clientId: token.clientId,
+          refreshToken: token.refreshToken,
+        );
+      } on SpotifyAuthenticationException catch (e) {
+        if (e.code?.toLowerCase() == 'invalid_grant') {
+          _cachedToken = null;
+          await _tokenStore.clear();
+        }
+        rethrow;
+      }
 
       _cachedToken = refreshed;
       _refreshGeneration++;
@@ -159,6 +168,11 @@ class SpotifyAuthClient implements SpotifyAccessTokenProvider {
   }
 
   /// Builds the Spotify `/authorize` URI for the given parameters.
+  ///
+  /// When [scopes] is `null`, falls back to [defaultScopes]. When [scopes] is
+  /// explicitly empty (e.g. `''`), the `scope` query parameter is omitted so
+  /// Spotify grants basic public-profile access without requesting extra
+  /// scopes.
   Uri buildAuthorizationUri({
     required String clientId,
     required Uri redirectUri,
@@ -167,12 +181,16 @@ class SpotifyAuthClient implements SpotifyAccessTokenProvider {
     String? codeChallenge,
     bool showDialog = false,
   }) {
+    final effectiveScopes = scopes == null
+        ? defaultScopes
+        : SpotifyPkce.normalizeScopes(scopes);
     final params = <String, String>{
       'client_id': clientId,
       'redirect_uri': redirectUri.toString(),
       'response_type': 'code',
       'state': state,
-      'scope': scopes ?? defaultScopes,
+      if (effectiveScopes != null && effectiveScopes.isNotEmpty)
+        'scope': effectiveScopes,
       if (showDialog) 'show_dialog': 'true',
     };
 

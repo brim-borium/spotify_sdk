@@ -54,6 +54,25 @@ void main() {
       expect(state, matches(RegExp(r'^[A-Za-z0-9\-_]+$')));
     });
 
+    test(
+      'normalizeScopes trims and normalizes comma/whitespace delimiters',
+      () {
+        expect(SpotifyPkce.normalizeScopes(null), isNull);
+        expect(SpotifyPkce.normalizeScopes(''), isNull);
+        expect(SpotifyPkce.normalizeScopes(' ,  , \t\n '), isNull);
+        expect(
+          SpotifyPkce.normalizeScopes(
+            'app-remote-control, user-read-email ,playlist-read-private',
+          ),
+          equals('app-remote-control user-read-email playlist-read-private'),
+        );
+        expect(
+          SpotifyPkce.normalizeScopes('streaming   user-read-private'),
+          equals('streaming user-read-private'),
+        );
+      },
+    );
+
     group('parseCallbackUri', () {
       test('returns authorization code when state matches', () {
         final code = SpotifyPkce.parseCallbackUri(

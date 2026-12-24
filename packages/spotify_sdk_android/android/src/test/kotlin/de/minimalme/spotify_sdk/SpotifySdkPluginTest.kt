@@ -1,5 +1,6 @@
 package de.minimalme.spotify_sdk
 
+import android.app.Activity
 import com.spotify.protocol.client.ErrorCallback
 import com.spotify.protocol.client.PendingResult
 import com.spotify.protocol.client.Subscription
@@ -7,10 +8,12 @@ import com.spotify.protocol.types.Image
 import com.spotify.protocol.types.PlaybackSpeed
 import com.spotify.protocol.types.Repeat
 import com.spotify.sdk.android.auth.AuthorizationResponse
+import com.spotify.sdk.android.auth.PKCEInformation
 import de.minimalme.spotify_sdk.handlers.AuthHandler
 import de.minimalme.spotify_sdk.subscriptions.BaseSubscriptionChannel
 import io.flutter.plugin.common.BasicMessageChannel
 import io.flutter.plugin.common.BinaryMessenger
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -71,6 +74,8 @@ class SpotifySdkPluginTest {
 
         val expectedChannels = listOf(
             "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.connectToSpotifyRemote",
+            "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.authorizePkce",
+            "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.getSwapToken",
             "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.isSpotifyInstalled",
             "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.subscribePlayerContext",
             "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.subscribePlayerState",
@@ -207,42 +212,135 @@ class SpotifySdkPluginTest {
     }
 
     @Test
-    fun authHandlerMapsCancelledAuthorizationResponseToCancelledErrorCode() {
+    fun authHandlerBuildsCodeAuthorizationRequestWithPkceInformation() {
         val remoteManager = RemoteManager()
         val authHandler = AuthHandler(remoteManager)
-        var captured: Result<String>? = null
-        remoteManager.pendingOperation = PendingOperation("getAccessToken") { captured = it }
 
-        val cancelledResponse = AuthorizationResponse.Builder()
-            .setType(AuthorizationResponse.Type.CANCELLED)
-            .build()
+        val request = PkceAuthRequestDto(
+            clientId = "client_pkce",
+            redirectUrl = "spotify-sdk://auth",
+            codeVerifier = "verifier_0123456789abcdefghijklmnopqrstuvwxyz",
+            codeChallenge = "challenge_sha256_base64url",
+            state = "csrf_state_123",
+            authorizationUrl = "https://accounts.spotify.com/authorize?client_id=client_pkce",
+            scope = "app-remote-control, user-read-email , playlist-read-private",
+            showDialog = true,
+            prefersEphemeralSession = false,
+        )
 
-        authHandler.handleAuthorizationResponse(cancelledResponse)
+        val authRequest = authHandler.buildPkceAuthorizationRequest(request)
 
+        assertEquals("client_pkce", authRequest.clientId)
+        assertEquals("code", authRequest.responseType)
+        assertEquals("spotify-sdk://auth", authRequest.redirectUri)
+        assertEquals("csrf_state_123", authRequest.state)
+        assertTrue(authRequest.showDialog)
+        assertArrayEquals(
+            arrayOf("app-remote-control", "user-read-email", "playlist-read-private"),
+            authRequest.scopes,
+        )
+        assertEquals(
+            PKCEInformation.sha256(request.codeVerifier, request.codeChallenge),
+            authRequest.pkceInformation,
+        )
+        assertEquals("S256", authRequest.pkceInformation?.codeChallengeMethod)
+    }
+
+    @Test
+    fun authHandlerValidatesAuthorizePkceArgumentsAndActivity() {
+        val remoteManager = RemoteManager()
+        val authHandler = AuthHandler(remoteManager)
+
+        var missingActivityResult: Result<PkceAuthResultDto>? = null
+        authHandler.authorizePkce(
+            PkceAuthRequestDto(
+                clientId = "client_123",
+                redirectUrl = "spotify-sdk://auth",
+                codeVerifier = "verifier",
+                codeChallenge = "challenge",
+                state = "state",
+                authorizationUrl = "https://accounts.spotify.com/authorize",
+                showDialog = false,
+                prefersEphemeralSession = false,
+            ),
+        ) { missingActivityResult = it }
+        assertEquals(
+            SpotifyErrorMapper.ERROR_CONNECTING,
+            (missingActivityResult?.exceptionOrNull() as? FlutterError)?.code,
+        )
+
+        assertNull(authHandler.normalizeScopeArray(null))
+        assertNull(authHandler.normalizeScopeArray(" ,  "))
+    }
+
+    @Test
+    fun authHandlerMapsCancelledAndResultCanceledEmptyToCancelledErrorCode() {
+        val remoteManager = RemoteManager()
+        val authHandler = AuthHandler(remoteManager)
+
+        // Direct Type.CANCELLED
+        var captured: Result<PkceAuthResultDto>? = null
+        remoteManager.pendingOperation = PendingOperation.PkceAuth { captured = it }
+        authHandler.handleAuthorizationResponse(
+            AuthorizationResponse.Builder()
+                .setType(AuthorizationResponse.Type.CANCELLED)
+                .build(),
+        )
         val err = captured?.exceptionOrNull() as? FlutterError
         assertNotNull(err)
         assertEquals(SpotifyErrorMapper.ERROR_AUTHENTICATION_CANCELLED, err?.code)
         assertEquals("User cancelled Spotify authentication", err?.message)
         assertNull(remoteManager.pendingOperation)
+
+        // android-auth 5.0.0 getResponse(RESULT_CANCELED, data) quirk -> Type.EMPTY
+        var emptyCanceled: Result<PkceAuthResultDto>? = null
+        remoteManager.pendingOperation = PendingOperation.PkceAuth { emptyCanceled = it }
+        authHandler.handleAuthorizationResponse(
+            AuthorizationResponse.Builder()
+                .setType(AuthorizationResponse.Type.EMPTY)
+                .build(),
+            resultCode = Activity.RESULT_CANCELED,
+        )
+        val emptyCanceledErr = emptyCanceled?.exceptionOrNull() as? FlutterError
+        assertNotNull(emptyCanceledErr)
+        assertEquals(SpotifyErrorMapper.ERROR_AUTHENTICATION_CANCELLED, emptyCanceledErr?.code)
+        assertNull(remoteManager.pendingOperation)
     }
 
     @Test
-    fun authHandlerMapsTokenCodeAndErrorResponses() {
+    fun authHandlerMapsPkceCodeSwapCodeAndErrorResponses() {
         val remoteManager = RemoteManager()
         val authHandler = AuthHandler(remoteManager)
 
-        var tokenResult: Result<String>? = null
-        remoteManager.pendingOperation = PendingOperation("getAccessToken") { tokenResult = it }
+        var pkceResult: Result<PkceAuthResultDto>? = null
+        remoteManager.pendingOperation = PendingOperation.PkceAuth { pkceResult = it }
         authHandler.handleAuthorizationResponse(
             AuthorizationResponse.Builder()
-                .setType(AuthorizationResponse.Type.TOKEN)
-                .setAccessToken("tok_123")
+                .setType(AuthorizationResponse.Type.CODE)
+                .setCode("pkce_code_123")
+                .setState("csrf_state_123")
                 .build(),
         )
-        assertEquals("tok_123", tokenResult?.getOrNull())
+        assertEquals(
+            PkceAuthResultDto(code = "pkce_code_123", state = "csrf_state_123", callbackUrl = null),
+            pkceResult?.getOrNull(),
+        )
+
+        var emptyCodeResult: Result<PkceAuthResultDto>? = null
+        remoteManager.pendingOperation = PendingOperation.PkceAuth { emptyCodeResult = it }
+        authHandler.handleAuthorizationResponse(
+            AuthorizationResponse.Builder()
+                .setType(AuthorizationResponse.Type.CODE)
+                .setCode("")
+                .build(),
+        )
+        assertEquals(
+            SpotifyErrorMapper.ERROR_AUTHENTICATION,
+            (emptyCodeResult?.exceptionOrNull() as? FlutterError)?.code,
+        )
 
         var codeResult: Result<String>? = null
-        remoteManager.pendingOperation = PendingOperation("getSwapToken") { codeResult = it }
+        remoteManager.pendingOperation = PendingOperation.SwapToken { codeResult = it }
         authHandler.handleAuthorizationResponse(
             AuthorizationResponse.Builder()
                 .setType(AuthorizationResponse.Type.CODE)
@@ -251,8 +349,8 @@ class SpotifySdkPluginTest {
         )
         assertEquals("code_456", codeResult?.getOrNull())
 
-        var errResult: Result<String>? = null
-        remoteManager.pendingOperation = PendingOperation("getAccessToken") { errResult = it }
+        var errResult: Result<PkceAuthResultDto>? = null
+        remoteManager.pendingOperation = PendingOperation.PkceAuth { errResult = it }
         authHandler.handleAuthorizationResponse(
             AuthorizationResponse.Builder()
                 .setType(AuthorizationResponse.Type.ERROR)
@@ -327,5 +425,22 @@ class SpotifySdkPluginTest {
         assertEquals(RepeatModeDto.OFF, SpotifyDtoMapper.toRepeatModeDto(Repeat.OFF))
         assertEquals(RepeatModeDto.TRACK, SpotifyDtoMapper.toRepeatModeDto(Repeat.ONE))
         assertEquals(RepeatModeDto.CONTEXT, SpotifyDtoMapper.toRepeatModeDto(Repeat.ALL))
+    }
+
+    @Test
+    fun remoteManagerCheckAndSetPendingOperationFailsConcurrentOperationViaPendingOperationFail() {
+        val remoteManager = RemoteManager()
+        var firstResult: Result<PkceAuthResultDto>? = null
+        var secondResult: Result<String>? = null
+
+        assertTrue(remoteManager.checkAndSetPendingOperation(PendingOperation.PkceAuth { firstResult = it }))
+        assertFalse(remoteManager.checkAndSetPendingOperation(PendingOperation.SwapToken { secondResult = it }))
+
+        assertNull(firstResult)
+        val err = secondResult?.exceptionOrNull() as? FlutterError
+        assertNotNull(err)
+        assertEquals(SpotifyErrorMapper.ERROR_PENDING_OPERATION, err?.code)
+        assertTrue(err?.message?.contains("getSwapToken") == true)
+        assertTrue(err?.message?.contains("authorizePkce") == true)
     }
 }

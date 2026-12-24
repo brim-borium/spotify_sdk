@@ -296,7 +296,7 @@ class SpotifyController extends ChangeNotifier {
     );
   }
 
-  /// Retrieves Spotify OAuth access token.
+  /// Retrieves Spotify OAuth access token via serverless PKCE.
   Future<String?> getAccessToken() async {
     _setLoading(true);
     try {
@@ -309,19 +309,22 @@ class SpotifyController extends ChangeNotifier {
           'playlist-read-private, '
           'playlist-modify-public,user-read-currently-playing';
 
-      final token = await SpotifySdk.getAccessToken(
+      final token = await SpotifySdk.authorize(
         clientId: clientId,
         redirectUrl: redirectUrl,
         scope: scope,
       );
 
-      _accessToken = token;
+      _accessToken = token.accessToken;
       log(
-        'Successfully acquired Spotify Access Token',
+        'Successfully acquired Spotify PKCE Token',
+        detail: token.hasRefreshToken
+            ? 'Refreshable token (expires ${token.expiresAt.toIso8601String()})'
+            : null,
         severity: LogSeverity.success,
       );
       notifyListeners();
-      return token;
+      return token.accessToken;
     } on SpotifyException catch (e) {
       _logSpotifyException('getting access token', e);
       return null;

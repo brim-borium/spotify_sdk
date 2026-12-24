@@ -66,6 +66,24 @@ abstract final class SpotifyPkce {
     return _base64UrlNoPadding(bytes);
   }
 
+  /// Normalizes a comma- or whitespace-delimited [scope] string into Spotify's
+  /// canonical space-delimited format.
+  ///
+  /// Returns `null` when [scope] is `null`, empty, or contains only delimiters.
+  static String? normalizeScopes(String? scope) {
+    if (scope == null) {
+      return null;
+    }
+    final tokens = scope
+        .split(RegExp(r'[\s,]+'))
+        .where((token) => token.isNotEmpty)
+        .toList(growable: false);
+    if (tokens.isEmpty) {
+      return null;
+    }
+    return tokens.join(' ');
+  }
+
   /// Validates the OAuth callback [callbackUri] against [expectedState] and
   /// returns the authorization `code`.
   ///

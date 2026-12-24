@@ -6,7 +6,7 @@ import 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.da
 /// The iOS implementation of [SpotifySdkPlatform].
 class SpotifySdkIOS extends PigeonSpotifySdk {
   /// Creates a [SpotifySdkIOS] platform implementation instance.
-  new({super.api, super.logger});
+  new({super.api, super.authClient, super.logger, super.random});
 
   /// Registers this class as the default instance of [SpotifySdkPlatform].
   static void registerWith() {

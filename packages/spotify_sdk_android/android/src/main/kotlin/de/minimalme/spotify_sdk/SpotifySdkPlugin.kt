@@ -74,10 +74,10 @@ class SpotifySdkPlugin :
         callback: (Result<Boolean>) -> Unit,
     ) = authHandler.connectToSpotify(request, callback)
 
-    override fun getAccessToken(
-        request: AccessTokenRequestDto,
-        callback: (Result<String>) -> Unit,
-    ) = authHandler.getAccessToken(request, callback)
+    override fun authorizePkce(
+        request: PkceAuthRequestDto,
+        callback: (Result<PkceAuthResultDto>) -> Unit,
+    ) = authHandler.authorizePkce(request, callback)
 
     override fun getSwapToken(
         request: SwapTokenRequestDto,

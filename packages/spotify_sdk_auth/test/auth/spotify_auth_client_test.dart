@@ -521,5 +521,87 @@ void main() {
         expect(tokenStore.load(), equals(token));
       },
     );
+
+    test(
+      'buildAuthorizationUri normalizes comma scopes and omits empty scope',
+      () {
+        final client = SpotifyAuthClient(tokenStore: tokenStore);
+        addTearDown(client.close);
+
+        final withCommaScopes = client.buildAuthorizationUri(
+          clientId: 'cid',
+          redirectUri: Uri.parse('spotify-sdk://auth'),
+          state: 'st_1',
+          scopes: 'app-remote-control, user-read-email , playlist-read-private',
+          codeChallenge: 'challenge_1',
+        );
+        expect(
+          withCommaScopes.queryParameters['scope'],
+          equals('app-remote-control user-read-email playlist-read-private'),
+        );
+
+        final withEmptyScopes = client.buildAuthorizationUri(
+          clientId: 'cid',
+          redirectUri: Uri.parse('spotify-sdk://auth'),
+          state: 'st_1',
+          scopes: '',
+          codeChallenge: 'challenge_1',
+        );
+        expect(withEmptyScopes.queryParameters.containsKey('scope'), isFalse);
+
+        final withDefaultScopes = client.buildAuthorizationUri(
+          clientId: 'cid',
+          redirectUri: Uri.parse('spotify-sdk://auth'),
+          state: 'st_1',
+          codeChallenge: 'challenge_1',
+        );
+        expect(
+          withDefaultScopes.queryParameters['scope'],
+          equals(SpotifyAuthClient.defaultScopes),
+        );
+      },
+    );
+
+    test(
+      'getValidAccessToken clears stale token on invalid_grant refresh error',
+      () async {
+        final expiredToken = SpotifyToken(
+          clientId: 'cid',
+          accessToken: 'expired_acc',
+          refreshToken: 'expired_ref_180d',
+          expiry: now.millisecondsSinceEpoch ~/ 1000 - 10,
+        );
+        tokenStore.save(expiredToken);
+
+        final client = SpotifyAuthClient(
+          tokenStore: tokenStore,
+          clock: () => now,
+          httpClient: MockClient(
+            (_) async => http.Response(
+              jsonEncode({
+                'error': 'invalid_grant',
+                'error_description': 'Refresh token revoked or expired',
+              }),
+              400,
+            ),
+          ),
+        );
+        addTearDown(client.close);
+
+        await expectLater(
+          client.getValidAccessToken,
+          throwsA(
+            isA<SpotifyAuthenticationException>().having(
+              (e) => e.code,
+              'code',
+              'invalid_grant',
+            ),
+          ),
+        );
+
+        expect(client.cachedToken, isNull);
+        expect(tokenStore.load(), isNull);
+      },
+    );
   });
 }

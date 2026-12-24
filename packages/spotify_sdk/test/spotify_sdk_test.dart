@@ -9,6 +9,37 @@ class MockSpotifySdkPlatform extends SpotifySdkPlatform
   final List<String> calls = <String>[];
 
   @override
+  void configureAuth({
+    SpotifyTokenStore? tokenStore,
+    SpotifyAuthClient? authClient,
+  }) {
+    calls.add('configureAuth');
+  }
+
+  @override
+  Future<SpotifyToken> authorize({
+    required String clientId,
+    required String redirectUrl,
+    String? scope,
+    bool showDialog = false,
+    bool prefersEphemeralSession = false,
+  }) async {
+    calls.add('authorize');
+    return const SpotifyToken(
+      clientId: 'client_123',
+      accessToken: 'mock_pkce_token',
+      refreshToken: 'mock_refresh_token',
+      expiry: 2000000000,
+    );
+  }
+
+  @override
+  Future<String> getValidAccessToken({bool forceRefresh = false}) async {
+    calls.add('getValidAccessToken');
+    return 'mock_valid_token';
+  }
+
+  @override
   Future<bool> connectToSpotifyRemote({
     required String clientId,
     required String redirectUrl,
@@ -245,6 +276,28 @@ void main() {
       );
       expect(result, true);
       expect(mockPlatform.calls, contains('connectToSpotifyRemote'));
+    });
+
+    test('configureAuth delegates to platform', () {
+      SpotifySdk.configureAuth(tokenStore: InMemorySpotifyTokenStore());
+      expect(mockPlatform.calls, contains('configureAuth'));
+    });
+
+    test('authorize delegates to platform', () async {
+      final token = await SpotifySdk.authorize(
+        clientId: 'client_123',
+        redirectUrl: 'spotify-sdk://auth',
+        scope: 'user-read-email',
+      );
+      expect(token.accessToken, 'mock_pkce_token');
+      expect(token.refreshToken, 'mock_refresh_token');
+      expect(mockPlatform.calls, contains('authorize'));
+    });
+
+    test('getValidAccessToken delegates to platform', () async {
+      final token = await SpotifySdk.getValidAccessToken(forceRefresh: true);
+      expect(token, 'mock_valid_token');
+      expect(mockPlatform.calls, contains('getValidAccessToken'));
     });
 
     test('getAccessToken delegates to platform', () async {

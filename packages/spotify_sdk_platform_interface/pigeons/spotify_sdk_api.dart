@@ -46,20 +46,36 @@ class ConnectRequestDto {
   final String? accessToken;
 }
 
-class AccessTokenRequestDto {
-  AccessTokenRequestDto({
+class PkceAuthRequestDto {
+  PkceAuthRequestDto({
     required this.clientId,
     required this.redirectUrl,
-    required this.spotifyUri,
-    required this.asRadio,
+    required this.codeVerifier,
+    required this.codeChallenge,
+    required this.state,
+    required this.authorizationUrl,
     this.scope,
+    this.showDialog = false,
+    this.prefersEphemeralSession = false,
   });
 
   final String clientId;
   final String redirectUrl;
-  final String spotifyUri;
-  final bool asRadio;
+  final String codeVerifier;
+  final String codeChallenge;
+  final String state;
+  final String authorizationUrl;
   final String? scope;
+  final bool showDialog;
+  final bool prefersEphemeralSession;
+}
+
+class PkceAuthResultDto {
+  PkceAuthResultDto({this.code, this.state, this.callbackUrl});
+
+  final String? code;
+  final String? state;
+  final String? callbackUrl;
 }
 
 class SwapTokenRequestDto {
@@ -230,7 +246,7 @@ abstract class SpotifyHostApi {
   bool connectToSpotifyRemote(ConnectRequestDto request);
 
   @asyncCallback
-  String getAccessToken(AccessTokenRequestDto request);
+  PkceAuthResultDto authorizePkce(PkceAuthRequestDto request);
 
   @asyncCallback
   String getSwapToken(SwapTokenRequestDto request);

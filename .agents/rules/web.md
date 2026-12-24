@@ -18,7 +18,7 @@ Adhere to these rules when working in [packages/spotify_sdk_web/lib/spotify_sdk_
 
 ### B. Session and Token Management
 - Manage browser OAuth PKCE via `SpotifyAuthSession`.
-- Restrict token refresh calls strictly to `getAccessToken()` and `connectToSpotifyRemote()`.
+- Expose PKCE authorization and token refresh through `authorize()`, `getAccessToken()`, `getValidAccessToken()`, and `connectToSpotifyRemote()` per ADR-0004.
 
 ---
 

@@ -404,48 +404,74 @@ class ConnectRequestDto {
   }
 }
 
-class AccessTokenRequestDto {
-  AccessTokenRequestDto({
+class PkceAuthRequestDto {
+  PkceAuthRequestDto({
     required this.clientId,
     required this.redirectUrl,
-    required this.spotifyUri,
-    required this.asRadio,
+    required this.codeVerifier,
+    required this.codeChallenge,
+    required this.state,
+    required this.authorizationUrl,
     this.scope,
+    this.showDialog = false,
+    this.prefersEphemeralSession = false,
   });
 
   String clientId;
 
   String redirectUrl;
 
-  String spotifyUri;
+  String codeVerifier;
 
-  bool asRadio;
+  String codeChallenge;
+
+  String state;
+
+  String authorizationUrl;
 
   String? scope;
 
+  bool showDialog;
+
+  bool prefersEphemeralSession;
+
   List<Object?> _toList() {
-    return <Object?>[clientId, redirectUrl, spotifyUri, asRadio, scope];
+    return <Object?>[
+      clientId,
+      redirectUrl,
+      codeVerifier,
+      codeChallenge,
+      state,
+      authorizationUrl,
+      scope,
+      showDialog,
+      prefersEphemeralSession,
+    ];
   }
 
   Object encode() {
     return _toList();
   }
 
-  static AccessTokenRequestDto decode(Object result) {
+  static PkceAuthRequestDto decode(Object result) {
     result as List<Object?>;
-    return AccessTokenRequestDto(
+    return PkceAuthRequestDto(
       clientId: result[0]! as String,
       redirectUrl: result[1]! as String,
-      spotifyUri: result[2]! as String,
-      asRadio: result[3]! as bool,
-      scope: result[4] as String?,
+      codeVerifier: result[2]! as String,
+      codeChallenge: result[3]! as String,
+      state: result[4]! as String,
+      authorizationUrl: result[5]! as String,
+      scope: result[6] as String?,
+      showDialog: result[7]! as bool,
+      prefersEphemeralSession: result[8]! as bool,
     );
   }
 
   @override
   // ignore: avoid_equals_and_hash_code_on_mutable_classes
   bool operator ==(Object other) {
-    if (other is! AccessTokenRequestDto || other.runtimeType != runtimeType) {
+    if (other is! PkceAuthRequestDto || other.runtimeType != runtimeType) {
       return false;
     }
     if (identical(this, other)) {
@@ -453,9 +479,13 @@ class AccessTokenRequestDto {
     }
     return _deepEquals(clientId, other.clientId) &&
         _deepEquals(redirectUrl, other.redirectUrl) &&
-        _deepEquals(spotifyUri, other.spotifyUri) &&
-        _deepEquals(asRadio, other.asRadio) &&
-        _deepEquals(scope, other.scope);
+        _deepEquals(codeVerifier, other.codeVerifier) &&
+        _deepEquals(codeChallenge, other.codeChallenge) &&
+        _deepEquals(state, other.state) &&
+        _deepEquals(authorizationUrl, other.authorizationUrl) &&
+        _deepEquals(scope, other.scope) &&
+        _deepEquals(showDialog, other.showDialog) &&
+        _deepEquals(prefersEphemeralSession, other.prefersEphemeralSession);
   }
 
   @override
@@ -464,7 +494,57 @@ class AccessTokenRequestDto {
 
   @override
   String toString() {
-    return 'AccessTokenRequestDto(clientId: $clientId, redirectUrl: $redirectUrl, spotifyUri: $spotifyUri, asRadio: $asRadio, scope: $scope)';
+    return 'PkceAuthRequestDto(clientId: $clientId, redirectUrl: $redirectUrl, codeVerifier: $codeVerifier, codeChallenge: $codeChallenge, state: $state, authorizationUrl: $authorizationUrl, scope: $scope, showDialog: $showDialog, prefersEphemeralSession: $prefersEphemeralSession)';
+  }
+}
+
+class PkceAuthResultDto {
+  PkceAuthResultDto({this.code, this.state, this.callbackUrl});
+
+  String? code;
+
+  String? state;
+
+  String? callbackUrl;
+
+  List<Object?> _toList() {
+    return <Object?>[code, state, callbackUrl];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static PkceAuthResultDto decode(Object result) {
+    result as List<Object?>;
+    return PkceAuthResultDto(
+      code: result[0] as String?,
+      state: result[1] as String?,
+      callbackUrl: result[2] as String?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! PkceAuthResultDto || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(code, other.code) &&
+        _deepEquals(state, other.state) &&
+        _deepEquals(callbackUrl, other.callbackUrl);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'PkceAuthResultDto(code: $code, state: $state, callbackUrl: $callbackUrl)';
   }
 }
 
@@ -1240,47 +1320,50 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is ConnectRequestDto) {
       buffer.putUint8(132);
       writeValue(buffer, value.encode());
-    } else if (value is AccessTokenRequestDto) {
+    } else if (value is PkceAuthRequestDto) {
       buffer.putUint8(133);
       writeValue(buffer, value.encode());
-    } else if (value is SwapTokenRequestDto) {
+    } else if (value is PkceAuthResultDto) {
       buffer.putUint8(134);
       writeValue(buffer, value.encode());
-    } else if (value is AlbumDto) {
+    } else if (value is SwapTokenRequestDto) {
       buffer.putUint8(135);
       writeValue(buffer, value.encode());
-    } else if (value is ArtistDto) {
+    } else if (value is AlbumDto) {
       buffer.putUint8(136);
       writeValue(buffer, value.encode());
-    } else if (value is CapabilitiesDto) {
+    } else if (value is ArtistDto) {
       buffer.putUint8(137);
       writeValue(buffer, value.encode());
-    } else if (value is ConnectionStatusDto) {
+    } else if (value is CapabilitiesDto) {
       buffer.putUint8(138);
       writeValue(buffer, value.encode());
-    } else if (value is CrossfadeStateDto) {
+    } else if (value is ConnectionStatusDto) {
       buffer.putUint8(139);
       writeValue(buffer, value.encode());
-    } else if (value is LibraryStateDto) {
+    } else if (value is CrossfadeStateDto) {
       buffer.putUint8(140);
       writeValue(buffer, value.encode());
-    } else if (value is PlayerContextDto) {
+    } else if (value is LibraryStateDto) {
       buffer.putUint8(141);
       writeValue(buffer, value.encode());
-    } else if (value is PlayerOptionsDto) {
+    } else if (value is PlayerContextDto) {
       buffer.putUint8(142);
       writeValue(buffer, value.encode());
-    } else if (value is PlayerRestrictionsDto) {
+    } else if (value is PlayerOptionsDto) {
       buffer.putUint8(143);
       writeValue(buffer, value.encode());
-    } else if (value is TrackDto) {
+    } else if (value is PlayerRestrictionsDto) {
       buffer.putUint8(144);
       writeValue(buffer, value.encode());
-    } else if (value is PlayerStateDto) {
+    } else if (value is TrackDto) {
       buffer.putUint8(145);
       writeValue(buffer, value.encode());
-    } else if (value is UserStatusDto) {
+    } else if (value is PlayerStateDto) {
       buffer.putUint8(146);
+      writeValue(buffer, value.encode());
+    } else if (value is UserStatusDto) {
+      buffer.putUint8(147);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -1302,32 +1385,34 @@ class _PigeonCodec extends StandardMessageCodec {
       case 132:
         return ConnectRequestDto.decode(readValue(buffer)!);
       case 133:
-        return AccessTokenRequestDto.decode(readValue(buffer)!);
+        return PkceAuthRequestDto.decode(readValue(buffer)!);
       case 134:
-        return SwapTokenRequestDto.decode(readValue(buffer)!);
+        return PkceAuthResultDto.decode(readValue(buffer)!);
       case 135:
-        return AlbumDto.decode(readValue(buffer)!);
+        return SwapTokenRequestDto.decode(readValue(buffer)!);
       case 136:
-        return ArtistDto.decode(readValue(buffer)!);
+        return AlbumDto.decode(readValue(buffer)!);
       case 137:
-        return CapabilitiesDto.decode(readValue(buffer)!);
+        return ArtistDto.decode(readValue(buffer)!);
       case 138:
-        return ConnectionStatusDto.decode(readValue(buffer)!);
+        return CapabilitiesDto.decode(readValue(buffer)!);
       case 139:
-        return CrossfadeStateDto.decode(readValue(buffer)!);
+        return ConnectionStatusDto.decode(readValue(buffer)!);
       case 140:
-        return LibraryStateDto.decode(readValue(buffer)!);
+        return CrossfadeStateDto.decode(readValue(buffer)!);
       case 141:
-        return PlayerContextDto.decode(readValue(buffer)!);
+        return LibraryStateDto.decode(readValue(buffer)!);
       case 142:
-        return PlayerOptionsDto.decode(readValue(buffer)!);
+        return PlayerContextDto.decode(readValue(buffer)!);
       case 143:
-        return PlayerRestrictionsDto.decode(readValue(buffer)!);
+        return PlayerOptionsDto.decode(readValue(buffer)!);
       case 144:
-        return TrackDto.decode(readValue(buffer)!);
+        return PlayerRestrictionsDto.decode(readValue(buffer)!);
       case 145:
-        return PlayerStateDto.decode(readValue(buffer)!);
+        return TrackDto.decode(readValue(buffer)!);
       case 146:
+        return PlayerStateDto.decode(readValue(buffer)!);
+      case 147:
         return UserStatusDto.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -1372,9 +1457,9 @@ class SpotifyHostApi {
     return pigeonVar_replyValue! as bool;
   }
 
-  Future<String> getAccessToken(AccessTokenRequestDto request) async {
+  Future<PkceAuthResultDto> authorizePkce(PkceAuthRequestDto request) async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.getAccessToken$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.authorizePkce$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1389,7 +1474,7 @@ class SpotifyHostApi {
       pigeonVar_channelName,
       isNullValid: false,
     );
-    return pigeonVar_replyValue! as String;
+    return pigeonVar_replyValue! as PkceAuthResultDto;
   }
 
   Future<String> getSwapToken(SwapTokenRequestDto request) async {

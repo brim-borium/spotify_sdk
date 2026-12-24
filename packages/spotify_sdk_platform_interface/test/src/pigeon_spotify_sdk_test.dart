@@ -1,10 +1,61 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spotify_sdk_platform_interface/logging/logger.dart';
 import 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.dart';
 import 'package:spotify_sdk_platform_interface/src/generated/spotify_sdk_api.g.dart';
+
+class _FakeSpotifyAuthClient extends SpotifyAuthClient {
+  new({super.tokenStore, super.random});
+
+  String? lastExchangeClientId;
+  String? lastExchangeRedirectUrl;
+  String? lastExchangeCode;
+  String? lastExchangeVerifier;
+  String? lastRefreshClientId;
+  String? lastRefreshToken;
+
+  SpotifyToken tokenToReturn = const SpotifyToken(
+    clientId: 'cid',
+    accessToken: 'mock_pkce_access_token',
+    refreshToken: 'mock_pkce_refresh_token',
+    expiry: 4102444800,
+    scope: 'user-read-email',
+  );
+  SpotifyToken? refreshedTokenToReturn;
+
+  @override
+  Future<SpotifyToken> exchangeAuthCode({
+    required String clientId,
+    required String redirectUrl,
+    required String authCode,
+    required String codeVerifier,
+  }) async {
+    lastExchangeClientId = clientId;
+    lastExchangeRedirectUrl = redirectUrl;
+    lastExchangeCode = authCode;
+    lastExchangeVerifier = codeVerifier;
+    return tokenToReturn.copyWith(clientId: clientId);
+  }
+
+  @override
+  Future<SpotifyToken> refreshAccessToken({
+    required String clientId,
+    required String refreshToken,
+  }) async {
+    lastRefreshClientId = clientId;
+    lastRefreshToken = refreshToken;
+    return refreshedTokenToReturn ??
+        SpotifyToken(
+          clientId: clientId,
+          accessToken: 'refreshed_access_token',
+          refreshToken: 'rotated_refresh_token',
+          expiry: 4102444800,
+        );
+  }
+}
 
 class _RecordingLogger extends Logger {
   final List<String> errors = [];
@@ -17,7 +68,7 @@ class _RecordingLogger extends Logger {
 
 class _FakeSpotifyHostApi extends SpotifyHostApi {
   ConnectRequestDto? lastConnectRequest;
-  AccessTokenRequestDto? lastAccessTokenRequest;
+  PkceAuthRequestDto? lastPkceAuthRequest;
   SwapTokenRequestDto? lastSwapTokenRequest;
   String? lastUri;
   bool? lastAsRadio;
@@ -31,7 +82,7 @@ class _FakeSpotifyHostApi extends SpotifyHostApi {
   final List<String> calledMethods = [];
 
   bool connectResult = true;
-  String accessTokenResult = 'mock_access_token';
+  PkceAuthResultDto Function(PkceAuthRequestDto request)? pkceResultBuilder;
   String swapTokenResult = 'mock_swap_code';
   bool installedResult = true;
   bool disconnectResult = true;
@@ -65,11 +116,14 @@ class _FakeSpotifyHostApi extends SpotifyHostApi {
   }
 
   @override
-  Future<String> getAccessToken(AccessTokenRequestDto request) async {
-    calledMethods.add('getAccessToken');
-    lastAccessTokenRequest = request;
+  Future<PkceAuthResultDto> authorizePkce(PkceAuthRequestDto request) async {
+    calledMethods.add('authorizePkce');
+    lastPkceAuthRequest = request;
     _checkError();
-    return accessTokenResult;
+    if (pkceResultBuilder != null) {
+      return pkceResultBuilder!(request);
+    }
+    return PkceAuthResultDto(code: 'mock_pkce_code', state: request.state);
   }
 
   @override
@@ -328,13 +382,25 @@ PlayerStateDto _samplePlayerStateDto({
 void main() {
   group('PigeonSpotifySdk', () {
     late _FakeSpotifyHostApi fakeApi;
+    late InMemorySpotifyTokenStore tokenStore;
+    late _FakeSpotifyAuthClient fakeAuthClient;
     late _RecordingLogger logger;
     late PigeonSpotifySdk sdk;
 
     setUp(() {
       fakeApi = _FakeSpotifyHostApi();
+      tokenStore = InMemorySpotifyTokenStore();
+      fakeAuthClient = _FakeSpotifyAuthClient(
+        tokenStore: tokenStore,
+        random: math.Random(42),
+      );
       logger = _RecordingLogger();
-      sdk = PigeonSpotifySdk(api: fakeApi, logger: logger);
+      sdk = PigeonSpotifySdk(
+        api: fakeApi,
+        authClient: fakeAuthClient,
+        logger: logger,
+        random: math.Random(42),
+      );
     });
 
     test('connectToSpotifyRemote forwards typed ConnectRequestDto', () async {
@@ -358,36 +424,187 @@ void main() {
       expect(fakeApi.lastConnectRequest?.accessToken, equals('tok'));
     });
 
-    test(
-      'getAccessToken, getSwapToken, isSpotifyInstalled, disconnect',
-      () async {
-        final token = await sdk.getAccessToken(
-          clientId: 'cid',
-          redirectUrl: 'app://cb',
-          spotifyUri: 'spotify:track:1',
-          asRadio: true,
-          scope: 'user-read-email',
-        );
-        expect(token, equals('mock_access_token'));
-        expect(fakeApi.lastAccessTokenRequest?.clientId, equals('cid'));
-        expect(fakeApi.lastAccessTokenRequest?.asRadio, isTrue);
+    test('authorize (Android code+state), getAccessToken, getValidAccessToken, '
+        'getSwapToken, isSpotifyInstalled, disconnect', () async {
+      final token = await sdk.authorize(
+        clientId: 'cid',
+        redirectUrl: 'spotify-sdk://auth',
+        scope: 'user-read-email, playlist-read-private',
+        showDialog: true,
+      );
+      expect(token.accessToken, equals('mock_pkce_access_token'));
+      expect(token.refreshToken, equals('mock_pkce_refresh_token'));
+      expect(tokenStore.load(), equals(token));
 
-        final swap = await sdk.getSwapToken(
-          clientId: 'cid',
-          redirectUrl: 'app://cb',
-          scope: 'streaming',
-          tokenSwapUrl: 'https://swap.example.com',
-        );
-        expect(swap, equals('mock_swap_code'));
-        expect(
-          fakeApi.lastSwapTokenRequest?.tokenSwapUrl,
-          equals('https://swap.example.com'),
-        );
+      final req = fakeApi.lastPkceAuthRequest!;
+      expect(req.clientId, equals('cid'));
+      expect(req.redirectUrl, equals('spotify-sdk://auth'));
+      expect(req.scope, equals('user-read-email playlist-read-private'));
+      expect(req.showDialog, isTrue);
+      expect(
+        req.codeChallenge,
+        equals(SpotifyPkce.createCodeChallenge(req.codeVerifier)),
+      );
+      final authUri = Uri.parse(req.authorizationUrl);
+      expect(authUri.queryParameters['code_challenge'], req.codeChallenge);
+      expect(authUri.queryParameters['code_challenge_method'], equals('S256'));
+      expect(authUri.queryParameters['state'], equals(req.state));
+      expect(authUri.queryParameters['show_dialog'], equals('true'));
+      expect(fakeAuthClient.lastExchangeCode, equals('mock_pkce_code'));
+      expect(fakeAuthClient.lastExchangeVerifier, equals(req.codeVerifier));
 
-        expect(await sdk.isSpotifyInstalled(), isTrue);
-        expect(await sdk.disconnect(), isTrue);
-      },
-    );
+      // getAccessToken delegates through serverless PKCE.
+      final accessToken = await sdk.getAccessToken(
+        clientId: 'cid',
+        redirectUrl: 'spotify-sdk://auth',
+        spotifyUri: 'spotify:track:1',
+        asRadio: true,
+        scope: 'user-read-email',
+      );
+      expect(accessToken, equals('mock_pkce_access_token'));
+
+      // getValidAccessToken returns cached token & supports forced refresh.
+      expect(await sdk.getValidAccessToken(), equals('mock_pkce_access_token'));
+      expect(
+        await sdk.getValidAccessToken(forceRefresh: true),
+        equals('refreshed_access_token'),
+      );
+      expect(
+        fakeAuthClient.lastRefreshToken,
+        equals('mock_pkce_refresh_token'),
+      );
+
+      final swap = await sdk.getSwapToken(
+        clientId: 'cid',
+        redirectUrl: 'app://cb',
+        scope: 'streaming',
+        tokenSwapUrl: 'https://swap.example.com',
+      );
+      expect(swap, equals('mock_swap_code'));
+      expect(
+        fakeApi.lastSwapTokenRequest?.tokenSwapUrl,
+        equals('https://swap.example.com'),
+      );
+
+      expect(await sdk.isSpotifyInstalled(), isTrue);
+      expect(await sdk.disconnect(), isTrue);
+    });
+
+    test('authorize handles iOS callbackUrl, access_denied, state mismatch, '
+        'missing code, and configureAuth', () async {
+      // iOS ASWebAuthenticationSession callbackUrl success
+      fakeApi.pkceResultBuilder = (req) => PkceAuthResultDto(
+        callbackUrl: 'spotify-sdk://auth?code=ios_pkce_code&state=${req.state}',
+      );
+      final iosToken = await sdk.authorize(
+        clientId: 'cid_ios',
+        redirectUrl: 'spotify-sdk://auth',
+        prefersEphemeralSession: true,
+      );
+      expect(iosToken.accessToken, equals('mock_pkce_access_token'));
+      expect(fakeApi.lastPkceAuthRequest?.prefersEphemeralSession, isTrue);
+      expect(fakeAuthClient.lastExchangeCode, equals('ios_pkce_code'));
+      // Empty scope omits the scope query param.
+      expect(
+        Uri.parse(fakeApi.lastPkceAuthRequest!.authorizationUrl).queryParameters
+            .containsKey('scope'),
+        isFalse,
+      );
+
+      // iOS callbackUrl user cancellation -> SpotifyUserCancelledException
+      fakeApi.pkceResultBuilder = (req) => PkceAuthResultDto(
+        callbackUrl:
+            'spotify-sdk://auth?error=access_denied&state=${req.state}',
+      );
+      await expectLater(
+        () => sdk.authorize(
+          clientId: 'cid_ios',
+          redirectUrl: 'spotify-sdk://auth',
+        ),
+        throwsA(isA<SpotifyUserCancelledException>()),
+      );
+
+      // iOS callbackUrl state mismatch -> SpotifyAuthenticationException
+      fakeApi.pkceResultBuilder = (_) => PkceAuthResultDto(
+        callbackUrl: 'spotify-sdk://auth?code=ios_code&state=tampered',
+      );
+      await expectLater(
+        () => sdk.authorize(
+          clientId: 'cid_ios',
+          redirectUrl: 'spotify-sdk://auth',
+        ),
+        throwsA(
+          isA<SpotifyAuthenticationException>().having(
+            (e) => e.code,
+            'code',
+            'invalid_state',
+          ),
+        ),
+      );
+
+      // Android state mismatch -> SpotifyAuthenticationException
+      fakeApi.pkceResultBuilder = (_) =>
+          PkceAuthResultDto(code: 'android_code', state: 'wrong_state');
+      await expectLater(
+        () => sdk.authorize(clientId: 'cid', redirectUrl: 'spotify-sdk://auth'),
+        throwsA(
+          isA<SpotifyAuthenticationException>().having(
+            (e) => e.code,
+            'code',
+            'invalid_state',
+          ),
+        ),
+      );
+
+      // Android null state (legacy Spotify APK) still succeeds
+      fakeApi.pkceResultBuilder = (_) =>
+          PkceAuthResultDto(code: 'legacy_android_code');
+      final legacyToken = await sdk.authorize(
+        clientId: 'cid',
+        redirectUrl: 'spotify-sdk://auth',
+      );
+      expect(legacyToken.accessToken, equals('mock_pkce_access_token'));
+      expect(fakeAuthClient.lastExchangeCode, equals('legacy_android_code'));
+
+      // Missing both code and callbackUrl -> missing_code
+      fakeApi.pkceResultBuilder = (_) => PkceAuthResultDto();
+      await expectLater(
+        () => sdk.authorize(clientId: 'cid', redirectUrl: 'spotify-sdk://auth'),
+        throwsA(
+          isA<SpotifyAuthenticationException>().having(
+            (e) => e.code,
+            'code',
+            'missing_code',
+          ),
+        ),
+      );
+
+      // Rejects localhost redirect URI and blank client ID
+      await expectLater(
+        () => sdk.authorize(
+          clientId: 'cid',
+          redirectUrl: 'http://localhost:8080/callback',
+        ),
+        throwsA(isA<SpotifyAuthenticationException>()),
+      );
+      await expectLater(
+        () => sdk.authorize(clientId: '   ', redirectUrl: 'spotify-sdk://auth'),
+        throwsA(isA<SpotifyAuthenticationException>()),
+      );
+
+      // configureAuth switches underlying token store cleanly
+      final customStore = InMemorySpotifyTokenStore()
+        ..save(
+          const SpotifyToken(
+            clientId: 'cid_custom',
+            accessToken: 'custom_stored_token',
+            refreshToken: 'custom_refresh',
+            expiry: 4102444800,
+          ),
+        );
+      sdk.configureAuth(tokenStore: customStore);
+      expect(await sdk.getValidAccessToken(), equals('custom_stored_token'));
+    });
 
     test('getCrossFadeState and getPlayerState map DTOs and nulls', () async {
       expect(await sdk.getCrossFadeState(), isNull);

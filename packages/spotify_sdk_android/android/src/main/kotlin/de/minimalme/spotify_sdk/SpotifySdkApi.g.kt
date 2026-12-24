@@ -634,31 +634,43 @@ data class ConnectRequestDto (
 }
 
 /** Generated class from Pigeon that represents data sent in messages. */
-data class AccessTokenRequestDto (
+data class PkceAuthRequestDto (
   val clientId: String,
   val redirectUrl: String,
-  val spotifyUri: String,
-  val asRadio: Boolean,
-  val scope: String? = null
+  val codeVerifier: String,
+  val codeChallenge: String,
+  val state: String,
+  val authorizationUrl: String,
+  val scope: String? = null,
+  val showDialog: Boolean,
+  val prefersEphemeralSession: Boolean
 )
  {
   companion object {
-    fun fromList(pigeonVar_list: List<Any?>): AccessTokenRequestDto {
+    fun fromList(pigeonVar_list: List<Any?>): PkceAuthRequestDto {
       val clientId = pigeonVar_list[0] as String
       val redirectUrl = pigeonVar_list[1] as String
-      val spotifyUri = pigeonVar_list[2] as String
-      val asRadio = pigeonVar_list[3] as Boolean
-      val scope = pigeonVar_list[4] as String?
-      return AccessTokenRequestDto(clientId, redirectUrl, spotifyUri, asRadio, scope)
+      val codeVerifier = pigeonVar_list[2] as String
+      val codeChallenge = pigeonVar_list[3] as String
+      val state = pigeonVar_list[4] as String
+      val authorizationUrl = pigeonVar_list[5] as String
+      val scope = pigeonVar_list[6] as String?
+      val showDialog = pigeonVar_list[7] as Boolean
+      val prefersEphemeralSession = pigeonVar_list[8] as Boolean
+      return PkceAuthRequestDto(clientId, redirectUrl, codeVerifier, codeChallenge, state, authorizationUrl, scope, showDialog, prefersEphemeralSession)
     }
   }
   fun toList(): List<Any?> {
     return listOf(
       clientId,
       redirectUrl,
-      spotifyUri,
-      asRadio,
+      codeVerifier,
+      codeChallenge,
+      state,
+      authorizationUrl,
       scope,
+      showDialog,
+      prefersEphemeralSession,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -668,21 +680,70 @@ data class AccessTokenRequestDto (
     if (this === other) {
       return true
     }
-    val other = other as AccessTokenRequestDto
-    return SpotifySdkApiPigeonUtils.deepEquals(this.clientId, other.clientId) && SpotifySdkApiPigeonUtils.deepEquals(this.redirectUrl, other.redirectUrl) && SpotifySdkApiPigeonUtils.deepEquals(this.spotifyUri, other.spotifyUri) && SpotifySdkApiPigeonUtils.deepEquals(this.asRadio, other.asRadio) && SpotifySdkApiPigeonUtils.deepEquals(this.scope, other.scope)
+    val other = other as PkceAuthRequestDto
+    return SpotifySdkApiPigeonUtils.deepEquals(this.clientId, other.clientId) && SpotifySdkApiPigeonUtils.deepEquals(this.redirectUrl, other.redirectUrl) && SpotifySdkApiPigeonUtils.deepEquals(this.codeVerifier, other.codeVerifier) && SpotifySdkApiPigeonUtils.deepEquals(this.codeChallenge, other.codeChallenge) && SpotifySdkApiPigeonUtils.deepEquals(this.state, other.state) && SpotifySdkApiPigeonUtils.deepEquals(this.authorizationUrl, other.authorizationUrl) && SpotifySdkApiPigeonUtils.deepEquals(this.scope, other.scope) && SpotifySdkApiPigeonUtils.deepEquals(this.showDialog, other.showDialog) && SpotifySdkApiPigeonUtils.deepEquals(this.prefersEphemeralSession, other.prefersEphemeralSession)
   }
 
   override fun hashCode(): Int {
     var result = javaClass.hashCode()
     result = 31 * result + SpotifySdkApiPigeonUtils.deepHash(this.clientId)
     result = 31 * result + SpotifySdkApiPigeonUtils.deepHash(this.redirectUrl)
-    result = 31 * result + SpotifySdkApiPigeonUtils.deepHash(this.spotifyUri)
-    result = 31 * result + SpotifySdkApiPigeonUtils.deepHash(this.asRadio)
+    result = 31 * result + SpotifySdkApiPigeonUtils.deepHash(this.codeVerifier)
+    result = 31 * result + SpotifySdkApiPigeonUtils.deepHash(this.codeChallenge)
+    result = 31 * result + SpotifySdkApiPigeonUtils.deepHash(this.state)
+    result = 31 * result + SpotifySdkApiPigeonUtils.deepHash(this.authorizationUrl)
     result = 31 * result + SpotifySdkApiPigeonUtils.deepHash(this.scope)
+    result = 31 * result + SpotifySdkApiPigeonUtils.deepHash(this.showDialog)
+    result = 31 * result + SpotifySdkApiPigeonUtils.deepHash(this.prefersEphemeralSession)
     return result
   }
   override fun toString(): String {
-    return "AccessTokenRequestDto(clientId=$clientId, redirectUrl=$redirectUrl, spotifyUri=$spotifyUri, asRadio=$asRadio, scope=$scope)"
+    return "PkceAuthRequestDto(clientId=$clientId, redirectUrl=$redirectUrl, codeVerifier=$codeVerifier, codeChallenge=$codeChallenge, state=$state, authorizationUrl=$authorizationUrl, scope=$scope, showDialog=$showDialog, prefersEphemeralSession=$prefersEphemeralSession)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class PkceAuthResultDto (
+  val code: String? = null,
+  val state: String? = null,
+  val callbackUrl: String? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): PkceAuthResultDto {
+      val code = pigeonVar_list[0] as String?
+      val state = pigeonVar_list[1] as String?
+      val callbackUrl = pigeonVar_list[2] as String?
+      return PkceAuthResultDto(code, state, callbackUrl)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      code,
+      state,
+      callbackUrl,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as PkceAuthResultDto
+    return SpotifySdkApiPigeonUtils.deepEquals(this.code, other.code) && SpotifySdkApiPigeonUtils.deepEquals(this.state, other.state) && SpotifySdkApiPigeonUtils.deepEquals(this.callbackUrl, other.callbackUrl)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + SpotifySdkApiPigeonUtils.deepHash(this.code)
+    result = 31 * result + SpotifySdkApiPigeonUtils.deepHash(this.state)
+    result = 31 * result + SpotifySdkApiPigeonUtils.deepHash(this.callbackUrl)
+    return result
+  }
+  override fun toString(): String {
+    return "PkceAuthResultDto(code=$code, state=$state, callbackUrl=$callbackUrl)"
   }
 }
 
@@ -1335,70 +1396,75 @@ private open class SpotifySdkApiPigeonCodec : StandardMessageCodec() {
       }
       133.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          AccessTokenRequestDto.fromList(it)
+          PkceAuthRequestDto.fromList(it)
         }
       }
       134.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          SwapTokenRequestDto.fromList(it)
+          PkceAuthResultDto.fromList(it)
         }
       }
       135.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          AlbumDto.fromList(it)
+          SwapTokenRequestDto.fromList(it)
         }
       }
       136.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ArtistDto.fromList(it)
+          AlbumDto.fromList(it)
         }
       }
       137.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          CapabilitiesDto.fromList(it)
+          ArtistDto.fromList(it)
         }
       }
       138.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ConnectionStatusDto.fromList(it)
+          CapabilitiesDto.fromList(it)
         }
       }
       139.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          CrossfadeStateDto.fromList(it)
+          ConnectionStatusDto.fromList(it)
         }
       }
       140.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          LibraryStateDto.fromList(it)
+          CrossfadeStateDto.fromList(it)
         }
       }
       141.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PlayerContextDto.fromList(it)
+          LibraryStateDto.fromList(it)
         }
       }
       142.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PlayerOptionsDto.fromList(it)
+          PlayerContextDto.fromList(it)
         }
       }
       143.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PlayerRestrictionsDto.fromList(it)
+          PlayerOptionsDto.fromList(it)
         }
       }
       144.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          TrackDto.fromList(it)
+          PlayerRestrictionsDto.fromList(it)
         }
       }
       145.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PlayerStateDto.fromList(it)
+          TrackDto.fromList(it)
         }
       }
       146.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          PlayerStateDto.fromList(it)
+        }
+      }
+      147.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           UserStatusDto.fromList(it)
         }
@@ -1424,60 +1490,64 @@ private open class SpotifySdkApiPigeonCodec : StandardMessageCodec() {
         stream.write(132)
         writeValue(stream, value.toList())
       }
-      is AccessTokenRequestDto -> {
+      is PkceAuthRequestDto -> {
         stream.write(133)
         writeValue(stream, value.toList())
       }
-      is SwapTokenRequestDto -> {
+      is PkceAuthResultDto -> {
         stream.write(134)
         writeValue(stream, value.toList())
       }
-      is AlbumDto -> {
+      is SwapTokenRequestDto -> {
         stream.write(135)
         writeValue(stream, value.toList())
       }
-      is ArtistDto -> {
+      is AlbumDto -> {
         stream.write(136)
         writeValue(stream, value.toList())
       }
-      is CapabilitiesDto -> {
+      is ArtistDto -> {
         stream.write(137)
         writeValue(stream, value.toList())
       }
-      is ConnectionStatusDto -> {
+      is CapabilitiesDto -> {
         stream.write(138)
         writeValue(stream, value.toList())
       }
-      is CrossfadeStateDto -> {
+      is ConnectionStatusDto -> {
         stream.write(139)
         writeValue(stream, value.toList())
       }
-      is LibraryStateDto -> {
+      is CrossfadeStateDto -> {
         stream.write(140)
         writeValue(stream, value.toList())
       }
-      is PlayerContextDto -> {
+      is LibraryStateDto -> {
         stream.write(141)
         writeValue(stream, value.toList())
       }
-      is PlayerOptionsDto -> {
+      is PlayerContextDto -> {
         stream.write(142)
         writeValue(stream, value.toList())
       }
-      is PlayerRestrictionsDto -> {
+      is PlayerOptionsDto -> {
         stream.write(143)
         writeValue(stream, value.toList())
       }
-      is TrackDto -> {
+      is PlayerRestrictionsDto -> {
         stream.write(144)
         writeValue(stream, value.toList())
       }
-      is PlayerStateDto -> {
+      is TrackDto -> {
         stream.write(145)
         writeValue(stream, value.toList())
       }
-      is UserStatusDto -> {
+      is PlayerStateDto -> {
         stream.write(146)
+        writeValue(stream, value.toList())
+      }
+      is UserStatusDto -> {
+        stream.write(147)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -1489,7 +1559,7 @@ private open class SpotifySdkApiPigeonCodec : StandardMessageCodec() {
 /** Generated interface from Pigeon that represents a handler of messages from Flutter. */
 interface SpotifyHostApi {
   fun connectToSpotifyRemote(request: ConnectRequestDto, callback: (Result<Boolean>) -> Unit)
-  fun getAccessToken(request: AccessTokenRequestDto, callback: (Result<String>) -> Unit)
+  fun authorizePkce(request: PkceAuthRequestDto, callback: (Result<PkceAuthResultDto>) -> Unit)
   fun getSwapToken(request: SwapTokenRequestDto, callback: (Result<String>) -> Unit)
   fun isSpotifyInstalled(): Boolean
   fun disconnect(callback: (Result<Boolean>) -> Unit)
@@ -1553,12 +1623,12 @@ interface SpotifyHostApi {
         }
       }
       run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.getAccessToken$separatedMessageChannelSuffix", codec)
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.authorizePkce$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
-            val requestArg = args[0] as AccessTokenRequestDto
-            api.getAccessToken(requestArg) { result: Result<String> ->
+            val requestArg = args[0] as PkceAuthRequestDto
+            api.authorizePkce(requestArg) { result: Result<PkceAuthResultDto> ->
               val error = result.exceptionOrNull()
               if (error != null) {
                 reply.reply(SpotifySdkApiPigeonUtils.wrapError(error))
