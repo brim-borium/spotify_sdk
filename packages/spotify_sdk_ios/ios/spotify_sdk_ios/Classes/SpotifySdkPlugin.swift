@@ -129,18 +129,17 @@ public class SpotifySdkPlugin: NSObject, FlutterPlugin {
 
     private func setAccessTokenFromURL(url: URL) {
         guard let appRemote = remoteManager.appRemote else {
-            remoteManager.connectionStatusHandler?.connectionResult?(FlutterError(code: "errorConnection", message: "AppRemote is null", details: nil))
-            remoteManager.connectionStatusHandler?.tokenResult?(FlutterError(code: "errorConnection", message: "AppRemote is null", details: nil))
-            remoteManager.connectionStatusHandler?.connectionResult = nil
-            remoteManager.connectionStatusHandler?.tokenResult = nil
+            remoteManager.connectionStatusHandler?.completePendingResults(
+                with: SpotifyErrorMapper.makeError(code: SpotifyErrorCode.errorConnection, message: "AppRemote is null")
+            )
             return
         }
 
         guard let token = appRemote.authorizationParameters(from: url)?[SPTAppRemoteAccessTokenKey] else {
-            remoteManager.connectionStatusHandler?.connectionResult?(FlutterError(code: "authenticationTokenError", message: appRemote.authorizationParameters(from: url)?[SPTAppRemoteErrorDescriptionKey], details: nil))
-            remoteManager.connectionStatusHandler?.tokenResult?(FlutterError(code: "authenticationTokenError", message: appRemote.authorizationParameters(from: url)?[SPTAppRemoteErrorDescriptionKey], details: nil))
-            remoteManager.connectionStatusHandler?.connectionResult = nil
-            remoteManager.connectionStatusHandler?.tokenResult = nil
+            let errorDescription = appRemote.authorizationParameters(from: url)?[SPTAppRemoteErrorDescriptionKey] ?? "Failed to retrieve access token"
+            remoteManager.connectionStatusHandler?.completePendingResults(
+                with: SpotifyErrorMapper.makeError(code: SpotifyErrorCode.authenticationTokenError, message: errorDescription)
+            )
             return
         }
 

@@ -17,6 +17,25 @@ void main() {
       expect(ex.cause, equals(pe));
     });
 
+    test(
+      'maps CouldNotFindSpotifyApp code to SpotifyNotInstalledException',
+      () {
+        final pe = PlatformException(
+          code: 'CouldNotFindSpotifyApp',
+          message: 'The Spotify app is not installed on the device',
+        );
+        final ex = SpotifyException.fromPlatformException(pe);
+
+        expect(ex, isA<SpotifyNotInstalledException>());
+        expect(
+          ex.message,
+          equals('The Spotify app is not installed on the device'),
+        );
+        expect(ex.code, equals('CouldNotFindSpotifyApp'));
+        expect(ex.cause, equals(pe));
+      },
+    );
+
     test('maps authentication codes to SpotifyAuthenticationException', () {
       final pe = PlatformException(
         code: 'authenticationTokenError',
@@ -28,6 +47,20 @@ void main() {
       expect(ex, isA<SpotifyAuthenticationException>());
       expect(ex.message, equals('Failed to retrieve access token'));
       expect(ex.details, equals('User cancelled'));
+      expect(ex.cause, equals(pe));
+    });
+
+    test('maps authorizationFailed code to SpotifyAuthenticationException', () {
+      final pe = PlatformException(
+        code: 'authorizationFailed',
+        message:
+            'Spotify authorization failed: unable to open the Spotify app '
+            'for authorization',
+      );
+      final ex = SpotifyException.fromPlatformException(pe);
+
+      expect(ex, isA<SpotifyAuthenticationException>());
+      expect(ex.code, equals('authorizationFailed'));
       expect(ex.cause, equals(pe));
     });
 
