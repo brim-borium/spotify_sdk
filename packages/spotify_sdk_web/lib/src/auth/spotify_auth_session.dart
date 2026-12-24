@@ -14,25 +14,30 @@ class SpotifyAuthSession implements SpotifyAccessTokenProvider {
     SpotifyTokenStore? tokenStore,
     OAuthWindowAdapter? windowAdapter,
     SpotifyOAuthAdapter? oauthAdapter,
-    this._httpClient,
-    this._expiryLeeway = Duration.zero,
-    this._clock,
-  }) : _storage = storage,
+    http.Client? httpClient,
+    Duration expiryLeeway = SpotifyAuthClient.defaultExpiryLeeway,
+    DateTime Function()? clock,
+  }) : _syncStorage =
+           storage ?? (tokenStore == null ? BrowserAuthStorage() : null),
        _tokenStore = tokenStore ?? storage ?? BrowserAuthStorage(),
-       _oauthAdapter =
-           oauthAdapter ??
-           OAuthWindowAdapterBridge(windowAdapter ?? BrowserWindowAdapter());
+       _clock = clock {
+    _client = SpotifyAuthClient(
+      tokenStore: _tokenStore,
+      oauthAdapter:
+          oauthAdapter ??
+          OAuthWindowAdapterBridge(windowAdapter ?? BrowserWindowAdapter()),
+      httpClient: httpClient,
+      tokenSwapUrl: tokenSwapURL,
+      tokenRefreshUrl: tokenRefreshURL,
+      expiryLeeway: expiryLeeway,
+      clock: clock,
+    );
+  }
 
-  final AuthSessionStorage? _storage;
+  final AuthSessionStorage? _syncStorage;
   final SpotifyTokenStore _tokenStore;
-  final SpotifyOAuthAdapter _oauthAdapter;
-  final http.Client? _httpClient;
-  final Duration _expiryLeeway;
   final DateTime Function()? _clock;
-
-  SpotifyAuthClient? _client;
-  String? _clientSwapUrl;
-  String? _clientRefreshUrl;
+  late final SpotifyAuthClient _client;
 
   /// Default scopes required for Web SDK to work.
   static const String defaultScopes =
@@ -48,22 +53,10 @@ class SpotifyAuthSession implements SpotifyAccessTokenProvider {
   SpotifyToken? _currentToken;
 
   SpotifyAuthClient get _authClient {
-    if (_client == null ||
-        _clientSwapUrl != tokenSwapURL ||
-        _clientRefreshUrl != tokenRefreshURL) {
-      _clientSwapUrl = tokenSwapURL;
-      _clientRefreshUrl = tokenRefreshURL;
-      _client = SpotifyAuthClient(
-        tokenStore: _tokenStore,
-        oauthAdapter: _oauthAdapter,
-        httpClient: _httpClient,
-        tokenSwapUrl: tokenSwapURL,
-        tokenRefreshUrl: tokenRefreshURL,
-        expiryLeeway: _expiryLeeway,
-        clock: _clock,
-      );
-    }
-    return _client!;
+    _client
+      ..tokenSwapUrl = tokenSwapURL
+      ..tokenRefreshUrl = tokenRefreshURL;
+    return _client;
   }
 
   /// Current token if available synchronously from memory or sync storage.
@@ -71,8 +64,8 @@ class SpotifyAuthSession implements SpotifyAccessTokenProvider {
     if (_currentToken != null) {
       return _currentToken;
     }
-    if (_storage != null) {
-      return _currentToken = _storage.loadToken();
+    if (_syncStorage != null) {
+      return _currentToken = _syncStorage.loadToken();
     }
     final loaded = _tokenStore.load();
     if (loaded is SpotifyToken) {
@@ -82,6 +75,9 @@ class SpotifyAuthSession implements SpotifyAccessTokenProvider {
   }
 
   /// Retrieves a valid access token, performing background refresh if expired.
+  ///
+  /// Deprecated: use [getValidAccessToken] instead.
+  @Deprecated('Use getValidAccessToken() instead. Will be removed in v6.0.0.')
   Future<String> getValidToken({bool forceRefresh = false}) =>
       getValidAccessToken(forceRefresh: forceRefresh);
 
@@ -109,15 +105,15 @@ class SpotifyAuthSession implements SpotifyAccessTokenProvider {
     return token.accessToken;
   }
 
-  /// Clears active token.
+  /// Clears the active token from memory and storage.
   void clearToken() {
     _currentToken = null;
-    if (_storage != null) {
-      _storage.clearToken();
+    if (_syncStorage != null) {
+      _syncStorage.clearToken();
+      _client.invalidateCache();
     } else {
-      unawaited(Future<void>.value(_tokenStore.clear()));
+      unawaited(_client.clearToken());
     }
-    unawaited(_authClient.clearToken());
   }
 
   /// Exchanges auth code for access token via REST call.
@@ -133,16 +129,7 @@ class SpotifyAuthSession implements SpotifyAccessTokenProvider {
       authCode: authCode,
       codeVerifier: codeVerifier,
     );
-    final nowSeconds =
-        (_clock?.call() ?? DateTime.now()).toUtc().millisecondsSinceEpoch ~/
-        1000;
-    return <String, dynamic>{
-      'access_token': token.accessToken,
-      'refresh_token': token.refreshToken,
-      'expires_in': token.expiry - nowSeconds,
-      'token_type': token.tokenType,
-      if (token.scope != null) 'scope': token.scope,
-    };
+    return _tokenToLegacyMap(token);
   }
 
   /// Refreshes access token via REST call.
@@ -154,6 +141,13 @@ class SpotifyAuthSession implements SpotifyAccessTokenProvider {
       clientId: clientId,
       refreshToken: refreshToken,
     );
+    return _tokenToLegacyMap(token);
+  }
+
+  /// Releases resources owned by the underlying [SpotifyAuthClient].
+  void close() => _client.close();
+
+  Map<String, dynamic> _tokenToLegacyMap(SpotifyToken token) {
     final nowSeconds =
         (_clock?.call() ?? DateTime.now()).toUtc().millisecondsSinceEpoch ~/
         1000;

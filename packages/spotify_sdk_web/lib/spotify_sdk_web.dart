@@ -18,20 +18,7 @@ import 'package:spotify_sdk_web/src/loader/web_sdk_loader.dart';
 import 'package:spotify_sdk_web/src/player/web_player_dispatcher.dart';
 import 'package:spotify_sdk_web/src/player/web_player_manager.dart';
 
-export 'package:spotify_sdk_auth/spotify_sdk_auth.dart'
-    show
-        BrowserSpotifyTokenStore,
-        CallbackSpotifyTokenStore,
-        InMemorySpotifyTokenStore,
-        RedirectUriValidator,
-        SpotifyAccessTokenProvider,
-        SpotifyAuthClient,
-        SpotifyAuthorizationResult,
-        SpotifyOAuthAdapter,
-        SpotifyPkce,
-        SpotifyPkcePair,
-        SpotifyToken,
-        SpotifyTokenStore;
+export 'package:spotify_sdk_auth/spotify_sdk_auth.dart';
 export 'package:spotify_sdk_platform_interface/enums/image_dimension_enum.dart';
 export 'package:spotify_sdk_platform_interface/enums/repeat_mode_enum.dart';
 export 'package:spotify_sdk_platform_interface/extensions/image_dimension_extension.dart';

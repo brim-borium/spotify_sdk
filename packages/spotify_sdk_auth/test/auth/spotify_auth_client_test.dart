@@ -283,6 +283,13 @@ void main() {
       final forced = await client.getValidAccessToken(forceRefresh: true);
       expect(forced, equals('fresh_acc_2'));
       expect(refreshRequests, equals(2));
+
+      // Concurrent forceRefresh calls coalesce into a single HTTP refresh
+      final concurrentForced = await Future.wait(
+        List.generate(5, (_) => client.getValidAccessToken(forceRefresh: true)),
+      );
+      expect(refreshRequests, equals(3));
+      expect(concurrentForced, everyElement(equals('fresh_acc_3')));
     });
 
     test(
@@ -506,6 +513,12 @@ void main() {
         await client.clearToken();
         expect(client.cachedToken, isNull);
         expect(tokenStore.load(), isNull);
+
+        await client.saveToken(token);
+        expect(client.cachedToken, equals(token));
+        client.invalidateCache();
+        expect(client.cachedToken, isNull);
+        expect(tokenStore.load(), equals(token));
       },
     );
   });

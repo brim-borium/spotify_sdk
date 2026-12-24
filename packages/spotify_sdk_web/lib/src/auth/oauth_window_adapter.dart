@@ -49,7 +49,37 @@ class OAuthWindowAdapterBridge implements SpotifyOAuthAdapter {
 /// Production implementation of [OAuthWindowAdapter] using `web.window.open`.
 class BrowserWindowAdapter implements OAuthWindowAdapter {
   /// Creates a [BrowserWindowAdapter].
-  new();
+  new({
+    this.pollInterval = const Duration(milliseconds: 250),
+    ({bool Function() isClosed, void Function() close})? Function(
+      String url,
+      String name,
+    )?
+    openWindow,
+  }) : _openWindow = openWindow ?? _defaultOpenWindow;
+
+  /// Interval between popup closure polls while waiting for `postMessage`.
+  final Duration pollInterval;
+
+  final ({bool Function() isClosed, void Function() close})? Function(
+    String url,
+    String name,
+  )
+  _openWindow;
+
+  static ({bool Function() isClosed, void Function() close})?
+  _defaultOpenWindow(String url, String name) {
+    final popup = web.window.open(url, name);
+    if (popup == null) {
+      return null;
+    }
+    return (
+      isClosed: () => popup.closed,
+      // External JS interop members cannot be torn off.
+      // ignore: unnecessary_lambdas
+      close: () => popup.close(),
+    );
+  }
 
   /// Checks if the current window is an OAuth popup child window (opened via
   /// `window.opener`) and posts the callback query parameter payload back to
@@ -98,10 +128,16 @@ class BrowserWindowAdapter implements OAuthWindowAdapter {
     required Uri authorizationUri,
     required String expectedState,
   }) async {
-    final authPopup = web.window.open(
+    final authPopup = _openWindow(
       authorizationUri.toString(),
       'Spotify Authorization',
     );
+    if (authPopup == null) {
+      throw const SpotifyAuthenticationException(
+        'Spotify authorization popup was blocked by the browser.',
+        code: 'popup_blocked',
+      );
+    }
 
     String? message;
     final sub = web.window.onMessage.listen((event) {
@@ -123,8 +159,8 @@ class BrowserWindowAdapter implements OAuthWindowAdapter {
       }
     });
 
-    while (authPopup?.closed != true && message == null) {
-      await Future<void>.delayed(const Duration(milliseconds: 250));
+    while (!authPopup.isClosed() && message == null) {
+      await Future<void>.delayed(pollInterval);
     }
 
     await sub.cancel();
@@ -136,8 +172,8 @@ class BrowserWindowAdapter implements OAuthWindowAdapter {
       );
     }
 
-    if (authPopup?.closed != true) {
-      authPopup?.close();
+    if (!authPopup.isClosed()) {
+      authPopup.close();
     }
 
     return parseCallbackMessage(

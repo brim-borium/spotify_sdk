@@ -22,6 +22,30 @@ void main() {
       },
     );
 
+    test('deprecated SpotifyException.fromPlatformException and fromException '
+        'remain compatible with Flutter PlatformException and '
+        'MissingPluginException', () {
+      final pe = PlatformException(
+        code: 'spotifyNotInstalled',
+        message: 'Spotify app is not installed',
+      );
+      // Verify deprecated backwards-compatibility shim still maps cleanly.
+      // ignore: deprecated_member_use
+      final fromShim = SpotifyException.fromPlatformException(pe);
+      expect(fromShim, isA<SpotifyNotInstalledException>());
+      expect(fromShim.cause, same(pe));
+
+      final fromGeneric = SpotifyException.fromException(pe);
+      expect(fromGeneric, isA<SpotifyNotInstalledException>());
+      expect(fromGeneric.cause, same(pe));
+
+      final mpe = MissingPluginException('Not implemented');
+      final fromMissing = SpotifyException.fromException(mpe);
+      expect(fromMissing, isA<SpotifyUnimplementedException>());
+      expect(fromMissing.message, equals('Not implemented'));
+      expect(fromMissing.cause, same(mpe));
+    });
+
     test('maps not installed codes to SpotifyNotInstalledException', () {
       final pe = PlatformException(
         code: 'spotifyNotInstalled',

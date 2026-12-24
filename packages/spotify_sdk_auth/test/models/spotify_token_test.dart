@@ -124,15 +124,19 @@ void main() {
       },
     );
 
-    test('BrowserSpotifyTokenStore stub throws UnsupportedError on VM', () {
-      const store = BrowserSpotifyTokenStore();
-      expect(
-        store.storageKey,
-        equals(BrowserSpotifyTokenStore.defaultStorageKey),
-      );
-      expect(store.load, throwsUnsupportedError);
-      expect(() => store.save(sampleToken), throwsUnsupportedError);
-      expect(store.clear, throwsUnsupportedError);
-    });
+    test(
+      'BrowserSpotifyTokenStore stub throws UnsupportedError on VM',
+      testOn: 'vm',
+      () {
+        const store = BrowserSpotifyTokenStore();
+        expect(
+          store.storageKey,
+          equals(BrowserSpotifyTokenStore.defaultStorageKey),
+        );
+        expect(store.load, throwsUnsupportedError);
+        expect(() => store.save(sampleToken), throwsUnsupportedError);
+        expect(store.clear, throwsUnsupportedError);
+      },
+    );
   });
 }

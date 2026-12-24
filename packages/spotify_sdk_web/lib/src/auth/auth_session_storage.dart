@@ -2,13 +2,7 @@ import 'dart:async';
 
 import 'package:spotify_sdk_auth/spotify_sdk_auth.dart';
 
-export 'package:spotify_sdk_auth/spotify_sdk_auth.dart'
-    show
-        BrowserSpotifyTokenStore,
-        CallbackSpotifyTokenStore,
-        InMemorySpotifyTokenStore,
-        SpotifyToken,
-        SpotifyTokenStore;
+export 'package:spotify_sdk_auth/spotify_sdk_auth.dart' show SpotifyToken;
 
 /// Interface for persisting Spotify authentication tokens on Web.
 ///

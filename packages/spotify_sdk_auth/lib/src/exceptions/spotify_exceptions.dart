@@ -28,12 +28,61 @@ abstract class SpotifyException implements Exception {
   const new(this.message, {this.code, this.details, this.cause});
 
   /// Factory returning [e] unchanged if it is already a [SpotifyException],
-  /// or wrapping it in a [SpotifyGeneralException].
+  /// translating Flutter platform/missing-plugin exceptions when encountered,
+  /// or wrapping any other [Exception] in a [SpotifyGeneralException].
   factory fromException(Exception e) {
     if (e is SpotifyException) {
       return e;
     }
+    final typeName = e.runtimeType.toString();
+    if (typeName == 'MissingPluginException') {
+      final dynamic missingPlugin = e;
+      // Pure-Dart package avoids importing package:flutter/services.dart.
+      // ignore: avoid_dynamic_calls
+      final message = missingPlugin.message as String?;
+      return SpotifyUnimplementedException(
+        message ?? 'Method not implemented on this platform',
+        cause: e,
+      );
+    }
+    if (typeName == 'PlatformException') {
+      // Preserve backwards compatibility for PlatformException callers.
+      // ignore: deprecated_member_use_from_same_package
+      return SpotifyException.fromPlatformException(e);
+    }
     return SpotifyGeneralException(e.toString(), cause: e);
+  }
+
+  /// Translates a Flutter `PlatformException`-shaped object into the matching
+  /// [SpotifyException] subclass.
+  ///
+  /// Deprecated: use `SpotifyPlatformExceptionMapper.fromPlatformException`
+  /// from `spotify_sdk_platform_interface` or [SpotifyException.fromErrorCode]
+  /// instead.
+  @Deprecated(
+    'Use SpotifyPlatformExceptionMapper.fromPlatformException() or '
+    'SpotifyException.fromErrorCode() instead. Will be removed in v6.0.0.',
+  )
+  factory fromPlatformException(dynamic e) {
+    if (e is SpotifyException) {
+      return e;
+    }
+    // Pure-Dart compatibility shim reads Flutter PlatformException fields
+    // without importing package:flutter/services.dart.
+    // ignore: avoid_dynamic_calls
+    final code = (e.code as String?) ?? 'unknown';
+    // Pure-Dart compatibility shim for Flutter PlatformException.message.
+    // ignore: avoid_dynamic_calls
+    final message = e.message as String?;
+    // Pure-Dart compatibility shim for Flutter PlatformException.details.
+    // ignore: avoid_dynamic_calls
+    final dynamic details = e.details;
+    return SpotifyException.fromErrorCode(
+      code: code,
+      message: message,
+      details: details,
+      cause: e as Object?,
+    );
   }
 
   /// Factory mapping a platform or SDK error [code] and optional [message]

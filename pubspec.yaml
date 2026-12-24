@@ -45,7 +45,7 @@ melos:
       run: melos exec --depends-on="flutter" -- flutter analyze && melos exec --no-depends-on="flutter" -- dart analyze
       description: Analyze all Dart code in the monorepo.
     test:coverage:
-      run: melos exec --dir-exists="test" --depends-on="flutter" --ignore="spotify_sdk_web" -- flutter test --coverage && melos exec --dir-exists="test" --no-depends-on="flutter" -- dart run coverage:test_with_coverage && melos exec --scope="spotify_sdk_web" -- flutter test --platform chrome
+      run: melos exec --dir-exists="test" --depends-on="flutter" --ignore="spotify_sdk_web" -- flutter test --coverage && melos exec --dir-exists="test" --no-depends-on="flutter" -- dart run coverage:test_with_coverage && melos exec --scope="spotify_sdk_auth" -- dart test -p chrome && melos exec --scope="spotify_sdk_web" -- flutter test --platform chrome
       description: Run unit tests with coverage enabled across monorepo packages.
 
     format:
@@ -57,7 +57,7 @@ melos:
       description: Run Android native JUnit unit tests.
 
     test:all:
-      run: melos exec --dir-exists="test" --depends-on="flutter" --ignore="spotify_sdk_web" -- flutter test && melos exec --dir-exists="test" --no-depends-on="flutter" -- dart test && melos exec --scope="spotify_sdk_web" -- flutter test --platform chrome && melos run test:android
+      run: melos exec --dir-exists="test" --depends-on="flutter" --ignore="spotify_sdk_web" -- flutter test && melos exec --dir-exists="test" --no-depends-on="flutter" -- dart test && melos exec --scope="spotify_sdk_auth" -- dart test -p chrome && melos exec --scope="spotify_sdk_web" -- flutter test --platform chrome && melos run test:android
       description: Run all package tests (Dart, Web, and Android native JUnit).
 
     generate:all:

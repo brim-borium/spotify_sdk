@@ -111,7 +111,24 @@ class LoopbackOAuthAdapter implements SpotifyOAuthAdapter {
             return;
           }
 
-          final hasError = request.uri.queryParameters.containsKey('error');
+          if (request.method != 'GET') {
+            request.response.statusCode = HttpStatus.methodNotAllowed;
+            await request.response.close();
+            return;
+          }
+
+          final params = request.uri.queryParameters;
+          final isOAuthCallback =
+              params.containsKey('code') ||
+              params.containsKey('error') ||
+              params.containsKey('state');
+          if (!isOAuthCallback) {
+            request.response.statusCode = HttpStatus.badRequest;
+            await request.response.close();
+            return;
+          }
+
+          final hasError = params.containsKey('error');
           request.response
             ..statusCode = hasError ? HttpStatus.badRequest : HttpStatus.ok
             ..headers.contentType = ContentType.html
@@ -124,9 +141,7 @@ class LoopbackOAuthAdapter implements SpotifyOAuthAdapter {
 
           if (!callbackCompleter.isCompleted) {
             final fullCallbackUri = effectiveRedirectUri.replace(
-              queryParameters: request.uri.queryParameters.isEmpty
-                  ? null
-                  : request.uri.queryParameters,
+              queryParameters: params,
             );
             callbackCompleter.complete(fullCallbackUri);
           }
@@ -161,10 +176,10 @@ class LoopbackOAuthAdapter implements SpotifyOAuthAdapter {
       final callbackUri = await callbackCompleter.future.timeout(
         timeout,
         onTimeout: () {
-          throw SpotifyUserCancelledException(
+          throw SpotifyAuthenticationException(
             'Timed out waiting for Spotify authorization callback after '
             '${timeout.inSeconds}s.',
-            code: 'authenticationTimeout',
+            code: 'authentication_timeout',
           );
         },
       );

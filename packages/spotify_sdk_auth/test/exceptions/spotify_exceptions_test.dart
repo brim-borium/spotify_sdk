@@ -3,6 +3,20 @@ import 'dart:convert';
 import 'package:spotify_sdk_auth/exceptions.dart';
 import 'package:test/test.dart';
 
+class PlatformException implements Exception {
+  const new({required this.code, this.message, this.details});
+
+  final String code;
+  final String? message;
+  final dynamic details;
+}
+
+class MissingPluginException implements Exception {
+  const new([this.message]);
+
+  final String? message;
+}
+
 void main() {
   group('Pure-Dart SpotifyException hierarchy', () {
     test(
@@ -10,6 +24,24 @@ void main() {
       () {
         const existing = SpotifyAuthenticationException('already typed');
         expect(SpotifyException.fromException(existing), same(existing));
+        // Verify deprecated shim returns existing SpotifyException unchanged.
+        // ignore: deprecated_member_use_from_same_package
+        final fromExisting = SpotifyException.fromPlatformException(existing);
+        expect(fromExisting, same(existing));
+
+        const platformErr = PlatformException(
+          code: 'spotifyNotInstalled',
+          message: 'Missing Spotify app',
+          details: 'android',
+        );
+        final mappedPlatform = SpotifyException.fromException(platformErr);
+        expect(mappedPlatform, isA<SpotifyNotInstalledException>());
+        expect(mappedPlatform.cause, same(platformErr));
+
+        const missingPlugin = MissingPluginException('Unimplemented');
+        final mappedMissing = SpotifyException.fromException(missingPlugin);
+        expect(mappedMissing, isA<SpotifyUnimplementedException>());
+        expect(mappedMissing.message, equals('Unimplemented'));
 
         final generic = Exception('boom');
         final wrapped = SpotifyException.fromException(generic);

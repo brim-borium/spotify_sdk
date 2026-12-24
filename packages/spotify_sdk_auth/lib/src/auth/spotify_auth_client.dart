@@ -26,7 +26,7 @@ class SpotifyAuthClient implements SpotifyAccessTokenProvider {
     http.Client? httpClient,
     this.tokenSwapUrl,
     this.tokenRefreshUrl,
-    this.expiryLeeway = const Duration(seconds: 60),
+    this.expiryLeeway = defaultExpiryLeeway,
     DateTime Function()? clock,
     this._random,
     Uri? authorizeEndpoint,
@@ -50,6 +50,10 @@ class SpotifyAuthClient implements SpotifyAccessTokenProvider {
     '/api/token',
   );
 
+  /// Default safety margin subtracted from token expiration so tokens are
+  /// proactively refreshed shortly before they actually expire.
+  static const Duration defaultExpiryLeeway = Duration(seconds: 60);
+
   /// Default scopes required for Spotify playback & library control.
   static const String defaultScopes =
       'streaming user-read-email user-read-private '
@@ -70,22 +74,29 @@ class SpotifyAuthClient implements SpotifyAccessTokenProvider {
   ///
   /// When `null` (default), uses serverless PKCE directly against Spotify's
   /// `/api/token` endpoint.
-  final String? tokenSwapUrl;
+  String? tokenSwapUrl;
 
   /// Optional legacy backend URL for refreshing an access token.
   ///
   /// When `null` (default), refreshes tokens directly against Spotify's
   /// `/api/token` endpoint.
-  final String? tokenRefreshUrl;
+  String? tokenRefreshUrl;
 
   /// Safety margin subtracted from token expiration so tokens are proactively
   /// refreshed shortly before they actually expire.
   final Duration expiryLeeway;
 
   SpotifyToken? _cachedToken;
+  int _refreshGeneration = 0;
 
   /// Returns the currently cached in-memory token, if loaded.
   SpotifyToken? get cachedToken => _cachedToken;
+
+  /// Clears only the in-memory cached token without modifying the backing
+  /// [SpotifyTokenStore].
+  void invalidateCache() {
+    _cachedToken = null;
+  }
 
   /// Loads the active [SpotifyToken] from memory or the configured
   /// [SpotifyTokenStore].
@@ -112,6 +123,7 @@ class SpotifyAuthClient implements SpotifyAccessTokenProvider {
 
   @override
   Future<String> getValidAccessToken({bool forceRefresh = false}) async {
+    final generationBeforeWait = _refreshGeneration;
     return await _tokenLock.synchronized<String>(() async {
       final token = await loadToken();
       if (token == null || token.accessToken.isEmpty) {
@@ -121,7 +133,8 @@ class SpotifyAuthClient implements SpotifyAccessTokenProvider {
         );
       }
 
-      if (!forceRefresh &&
+      final refreshedWhileWaiting = _refreshGeneration != generationBeforeWait;
+      if ((!forceRefresh || refreshedWhileWaiting) &&
           !token.isExpired(now: _clock(), leeway: expiryLeeway)) {
         return token.accessToken;
       }
@@ -139,6 +152,7 @@ class SpotifyAuthClient implements SpotifyAccessTokenProvider {
       );
 
       _cachedToken = refreshed;
+      _refreshGeneration++;
       await _tokenStore.save(refreshed);
       return refreshed.accessToken;
     });

@@ -1,3 +1,6 @@
+@TestOn('vm')
+library;
+
 import 'dart:async';
 import 'dart:io';
 
@@ -8,7 +11,8 @@ import 'package:test/test.dart';
 void main() {
   group('LoopbackOAuthAdapter', () {
     test(
-      'binds ephemeral 127.0.0.1 port, ignores 404 paths, and returns callback',
+      'binds ephemeral 127.0.0.1 port, ignores 404/non-GET/prefetch requests, '
+      'and returns callback',
       () async {
         Uri? launchedUri;
         final httpClient = http.Client();
@@ -26,6 +30,15 @@ void main() {
                 redirectUri.replace(path: '/favicon.ico'),
               );
               expect(faviconResp.statusCode, equals(404));
+
+              // Non-GET request on callback path should return 405 and wait.
+              final headResp = await httpClient.head(redirectUri);
+              expect(headResp.statusCode, equals(405));
+
+              // Parameterless prefetch/reload on callback path should return
+              // 400 without completing the OAuth flow prematurely.
+              final prefetchResp = await httpClient.get(redirectUri);
+              expect(prefetchResp.statusCode, equals(400));
 
               // Real OAuth callback should return 200 HTML.
               final callbackResp = await httpClient.get(
@@ -159,7 +172,7 @@ void main() {
     });
 
     test(
-      'times out cleanly and throws SpotifyUserCancelledException',
+      'times out cleanly and throws SpotifyAuthenticationException',
       () async {
         final adapter = LoopbackOAuthAdapter(
           timeout: const Duration(milliseconds: 50),
@@ -172,10 +185,10 @@ void main() {
             buildAuthorizationUri: (u) => u,
           ),
           throwsA(
-            isA<SpotifyUserCancelledException>().having(
+            isA<SpotifyAuthenticationException>().having(
               (e) => e.code,
               'code',
-              'authenticationTimeout',
+              'authentication_timeout',
             ),
           ),
         );

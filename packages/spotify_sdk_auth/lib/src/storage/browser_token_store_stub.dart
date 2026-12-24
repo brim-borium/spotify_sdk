@@ -16,24 +16,18 @@ class BrowserSpotifyTokenStore implements SpotifyTokenStore {
   /// Storage key used in browser `localStorage`.
   final String storageKey;
 
-  @override
-  SpotifyToken? load() {
+  Never _unsupported() {
     throw UnsupportedError(
       'BrowserSpotifyTokenStore is only available on web platforms.',
     );
   }
 
   @override
-  void save(SpotifyToken token) {
-    throw UnsupportedError(
-      'BrowserSpotifyTokenStore is only available on web platforms.',
-    );
-  }
+  SpotifyToken? load() => _unsupported();
 
   @override
-  void clear() {
-    throw UnsupportedError(
-      'BrowserSpotifyTokenStore is only available on web platforms.',
-    );
-  }
+  void save(SpotifyToken token) => _unsupported();
+
+  @override
+  void clear() => _unsupported();
 }
