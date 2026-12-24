@@ -201,7 +201,7 @@ The playerApi as described [here](https://spotify.github.io/android-sdk/app-remo
 | resume                  | Resumes the current track |✔ |  ✔ | ✔ |
 | seekTo                  | Seeks the current track to the given position in milliseconds | ✔ | ✔ | ✔ |
 | seekToRelativePosition  | Adds to the current position of the track the given milliseconds | ✔ | ✔ | ✔ |
-| setPodcastPlaybackSpeed | Set playback speed for Podcast  | ✔ | ❌ | ❌ |
+| setPodcastPlaybackSpeed | Set playback speed for Podcast  | ✔ | ✔ | ❌ |
 | setRepeatMode           | Set the repeat mode | ✔ |  ✔ | ✔ |
 | setShuffle              | Set the shuffle mode | ✔ |  ✔ | ✔ |
 | skipNext                | Skips to next track | ✔ | ✔  | ✔ |

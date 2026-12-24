@@ -1,12 +1,15 @@
+import AuthenticationServices
 import Flutter
 
 enum SpotifyErrorCode {
     static let spotifyNotInstalled = "spotifyNotInstalled"
     static let authorizationFailed = "authorizationFailed"
     static let authenticationTokenError = "authenticationTokenError"
+    static let authenticationCancelled = "authenticationCancelled"
     static let errorConnecting = "errorConnecting"
     static let errorConnection = "errorConnection"
     static let spotifyAppRemoteNull = "spotifyAppRemoteNull"
+    static let setPodcastPlaybackSpeedError = "setPodcastPlaybackSpeedError"
     static let argumentError = "Argument Error"
 }
 
@@ -21,6 +24,36 @@ public struct SpotifyErrorMapper {
 
     public static func argumentError(_ message: String = "Argument Error") -> FlutterError {
         return FlutterError(code: SpotifyErrorCode.argumentError, message: message, details: nil)
+    }
+
+    /// Maps an `SPTSessionManager` failure into a typed `FlutterError`,
+    /// distinguishing user cancellation from authentication failures.
+    static func sessionManagerError(_ error: Error) -> FlutterError {
+        let nsError = error as NSError
+        let descriptionLower = nsError.localizedDescription.lowercased()
+        let isASWebAuthCancelled =
+            nsError.domain == ASWebAuthenticationSessionErrorDomain &&
+            nsError.code == ASWebAuthenticationSessionError.canceledLogin.rawValue
+        let isExplicitCancellation =
+            isASWebAuthCancelled ||
+            descriptionLower.contains("access_denied") ||
+            descriptionLower.contains("cancel")
+
+        if isExplicitCancellation {
+            return makeError(
+                code: SpotifyErrorCode.authenticationCancelled,
+                message: "User cancelled Spotify authentication",
+                details: nsError.localizedDescription
+            )
+        }
+
+        return makeError(
+            code: SpotifyErrorCode.authenticationTokenError,
+            message: nsError.localizedDescription.isEmpty
+                ? "Failed to retrieve Spotify authorization code"
+                : nsError.localizedDescription,
+            details: "\(nsError.domain) (\(nsError.code))"
+        )
     }
 
     /// Maps an `authorizeAndPlayURI` launch failure (`success == false`) to an accurate `FlutterError`.

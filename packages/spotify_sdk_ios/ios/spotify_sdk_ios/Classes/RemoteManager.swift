@@ -5,6 +5,7 @@ class RemoteManager: NSObject {
     static let shared = RemoteManager()
 
     var appRemote: SPTAppRemote?
+    var sessionManager: SPTSessionManager?
     let playerDelegate = PlayerDelegate()
     var connectionStatusHandler: ConnectionStatusHandler?
     var playerStateHandler: PlayerStateHandler?
