@@ -41,7 +41,23 @@ Guidelines and standards enforced during code review (via `/code-review`).
 
 ---
 
-## 5. Platform-Specific Standards
+## 5. Deprecation Management Policy
+
+Follow a strict, predictable deprecation lifecycle before removing or breaking any public API across the monorepo:
+
+- **Dart Annotation Format**: Always annotate deprecated public symbols with `@Deprecated('<actionable replacement>. Will be removed in v<MAJOR>.0.0.')`, naming the exact replacement API and target removal major version (e.g., `@Deprecated('Use SpotifySdkAuth.authorize() instead. Will be removed in v6.0.0.')`).
+- **SemVer Lifecycle**:
+  - Introduce deprecations in a **minor** release (`vX.Y.0`) only once the replacement API is available.
+  - Keep deprecated APIs functioning and covered by unit tests through at least one minor/major cycle; remove them only in the announced **major** release (`v(X+1).0.0`) unless an upstream Spotify SDK or Web API removal forces an immediate break.
+- **Cross-Platform Parity**: Mirror native deprecations with Kotlin `@Deprecated(message = "...", replaceWith = ReplaceWith("..."))` and Swift `@available(*, deprecated, message: "...")` when deprecating native bridge symbols.
+- **Docs, Example & Melos Changelog**:
+  - Do **not** edit `CHANGELOG.md` manually in PRs; `melos version` auto-generates changelogs from conventional commit titles (for minor deprecations, use `feat(<scope>): deprecate <old> in favor of <new> (removal in v<MAJOR>.0.0)`) and `BREAKING CHANGE:` commit bodies (for major removals, enabled via `changelogCommitBodies`).
+  - Update `packages/spotify_sdk/example/` immediately to use the non-deprecated replacement so the example app stays warning-free under `melos run analyze`.
+  - Document upcoming removals in `README.md` migration notes when a downstream Spotify platform change affects users ahead of a major version.
+
+---
+
+## 6. Platform-Specific Standards
 
 Review against platform-scoped rules when modifying native implementations:
 - **Android**: See `.agents/rules/android.md`.

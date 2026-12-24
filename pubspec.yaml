@@ -27,6 +27,9 @@ melos:
     version:
       mode: fixed
       workspaceTag: true
+      changelogCommitBodies:
+        include: true
+        onlyBreaking: true
       ignore:
         - "spotify_sdk_example"
         - "spotify_sdk_monorepo"
