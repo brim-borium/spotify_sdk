@@ -67,7 +67,7 @@ class PlatformChannelGateway {
 
       return rawResult as T;
     } on Exception catch (e) {
-      final spotifyException = SpotifyException.fromException(e);
+      final spotifyException = SpotifyPlatformExceptionMapper.fromException(e);
       logException(method, spotifyException);
       throw spotifyException;
     }
@@ -103,7 +103,9 @@ class PlatformChannelGateway {
             StreamTransformer<T, T>.fromHandlers(
               handleError: (error, stackTrace, sink) {
                 if (error is Exception) {
-                  final mapped = SpotifyException.fromException(error);
+                  final mapped = SpotifyPlatformExceptionMapper.fromException(
+                    error,
+                  );
                   logException(method, mapped);
                   sink.addError(mapped, stackTrace);
                 } else {
@@ -113,7 +115,7 @@ class PlatformChannelGateway {
             ),
           );
     } on Exception catch (e) {
-      final spotifyException = SpotifyException.fromException(e);
+      final spotifyException = SpotifyPlatformExceptionMapper.fromException(e);
       logException(method, spotifyException);
       throw spotifyException;
     }

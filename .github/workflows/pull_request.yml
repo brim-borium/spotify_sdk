@@ -56,7 +56,7 @@ jobs:
           echo "| Package | Coverage % | Hit / Total Lines | Status |" >> coverage_report.md
           echo "| :--- | :---: | :---: | :---: |" >> coverage_report.md
 
-          for pkg in packages/spotify_sdk packages/spotify_sdk_platform_interface packages/spotify_sdk_web; do
+          for pkg in packages/spotify_sdk packages/spotify_sdk_auth packages/spotify_sdk_platform_interface packages/spotify_sdk_web; do
             lcov_file="$pkg/coverage/lcov.info"
             pkg_name=$(basename "$pkg")
             if [ -f "$lcov_file" ]; then
@@ -68,7 +68,7 @@ jobs:
               counts=$(echo "$stats" | cut -d'|' -f2)
               echo "| \`$pkg_name\` | **$pct** | $counts | ✅ Passed |" >> coverage_report.md
             elif [ "$pkg_name" = "spotify_sdk_web" ]; then
-              echo "| \`$pkg_name\` | *Web Suite* | 18 tests | ✅ Passed (Chrome) |" >> coverage_report.md
+              echo "| \`$pkg_name\` | *Web Suite* | Chrome | ✅ Passed (Chrome) |" >> coverage_report.md
             else
               echo "| \`$pkg_name\` | *N/A* | - | ⚪ Skipped |" >> coverage_report.md
             fi

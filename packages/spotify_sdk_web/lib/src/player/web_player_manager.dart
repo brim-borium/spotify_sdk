@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:developer';
 import 'dart:js_interop';
 
-import 'package:spotify_sdk_web/src/auth/spotify_auth_session.dart';
+import 'package:spotify_sdk_auth/spotify_sdk_auth.dart';
 import 'package:spotify_sdk_web/src/interop/web_playback_sdk.dart';
 import 'package:spotify_sdk_web/src/player/web_player_dispatcher.dart';
 
@@ -11,8 +11,8 @@ class WebPlayerManager {
   /// Constructor
   new({required this.authSession, required this.playerDispatcher});
 
-  /// Authentication session manager.
-  final SpotifyAuthSession authSession;
+  /// Authentication token provider.
+  final SpotifyAccessTokenProvider authSession;
 
   /// Player event dispatcher.
   final WebPlayerDispatcher playerDispatcher;
@@ -43,7 +43,7 @@ class WebPlayerManager {
         name: playerName,
         getOAuthToken: ((JSFunction callback, JSAny? t) {
           unawaited(
-            authSession.getValidToken().then((value) {
+            authSession.getValidAccessToken().then((value) {
               callback.callAsFunction(null, value.toJS);
             }),
           );

@@ -14,21 +14,21 @@ import 'package:spotify_sdk_web/src/auth/spotify_auth_session.dart';
 class SpotifyWebApiClient {
   /// Creates a [SpotifyWebApiClient].
   new({
-    SpotifyAuthSession? authSession,
+    SpotifyAccessTokenProvider? authSession,
     http.Client? httpClient,
     Logger? logger,
   }) : _authSession = authSession ?? SpotifyAuthSession(),
        _httpClient = httpClient ?? http.Client(),
        _logger = logger ?? Logger();
 
-  final SpotifyAuthSession _authSession;
+  final SpotifyAccessTokenProvider _authSession;
   final http.Client _httpClient;
   final Logger _logger;
 
   static const String _playerBaseUrl = 'https://api.spotify.com/v1/me/player';
 
   Future<Map<String, String>> _getAuthHeaders() async {
-    final token = await _authSession.getValidToken();
+    final token = await _authSession.getValidAccessToken();
     return {
       'Content-Type': 'application/json',
       'Authorization': 'Bearer $token',
