@@ -8,6 +8,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 3
     commit-message:
       prefix: "chore"
       include: "scope"
@@ -21,6 +23,8 @@ updates:
     directory: "/packages/spotify_sdk"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 3
     commit-message:
       prefix: "chore"
       include: "scope"
@@ -34,6 +38,8 @@ updates:
     directory: "/packages/spotify_sdk_android"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 3
     commit-message:
       prefix: "chore"
       include: "scope"
@@ -47,6 +53,8 @@ updates:
     directory: "/packages/spotify_sdk_ios"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 3
     commit-message:
       prefix: "chore"
       include: "scope"
@@ -60,6 +68,8 @@ updates:
     directory: "/packages/spotify_sdk_platform_interface"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 3
     commit-message:
       prefix: "chore"
       include: "scope"
@@ -73,6 +83,8 @@ updates:
     directory: "/packages/spotify_sdk_web"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 3
     commit-message:
       prefix: "chore"
       include: "scope"
@@ -86,6 +98,8 @@ updates:
     directory: "/packages/spotify_sdk/example"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 3
     commit-message:
       prefix: "chore"
       include: "scope"
@@ -99,6 +113,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 3
     commit-message:
       prefix: "chore"
       include: "scope"
@@ -112,6 +128,8 @@ updates:
     directory: "/packages/spotify_sdk_android/android"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 3
     commit-message:
       prefix: "chore"
       include: "scope"
@@ -125,6 +143,8 @@ updates:
     directory: "/packages/spotify_sdk/example/android"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 3
     commit-message:
       prefix: "chore"
       include: "scope"
