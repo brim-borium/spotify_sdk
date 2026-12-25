@@ -2,12 +2,11 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:spotify_sdk_auth/spotify_sdk_auth.dart';
-import 'package:spotify_sdk_platform_interface/models/album.dart';
-import 'package:spotify_sdk_platform_interface/models/artist.dart';
-import 'package:spotify_sdk_platform_interface/models/image_uri.dart';
 import 'package:spotify_sdk_platform_interface/models/playback_queue.dart';
 import 'package:spotify_sdk_platform_interface/models/spotify_device.dart';
 import 'package:spotify_sdk_platform_interface/models/track.dart';
+import 'package:spotify_sdk_platform_interface/src/web_api_track_parser.dart'
+    as track_parser;
 
 /// Shared pure-Dart client for Spotify Connect & Player Web API endpoints
 /// (`GET /v1/me/player/devices`, `PUT /v1/me/player`,
@@ -28,21 +27,32 @@ class SpotifyConnectApiClient {
 
   static const String _apiHost = 'api.spotify.com';
 
-  Future<Map<String, String>> _getAuthHeaders() async {
-    final token = await tokenProvider.getValidAccessToken();
-    return {
-      'Content-Type': 'application/json',
-      'Authorization': 'Bearer $token',
-    };
+  /// Validates that [volume] is a finite value in `[0.0, 1.0]`.
+  ///
+  /// Throws a [SpotifyPlaybackException] with code `setVolumeError` otherwise.
+  static void validateVolume(double volume) {
+    if (!volume.isFinite || volume < 0.0 || volume > 1.0) {
+      throw const SpotifyPlaybackException(
+        'Volume must be a finite value between 0.0 and 1.0.',
+        code: 'setVolumeError',
+      );
+    }
   }
 
-  Future<http.Response> _sendRequest({
+  /// Sends an authenticated Spotify Web API request using [tokenProvider],
+  /// mapping HTTP `>= 400` responses and transport exceptions to typed
+  /// [SpotifyException] instances.
+  Future<http.Response> sendAuthorizedRequest({
     required Future<http.Response> Function(Map<String, String> headers) send,
     required SpotifyErrorDomain domain,
     required SpotifyException Function(Exception e) onError,
   }) async {
     try {
-      final headers = await _getAuthHeaders();
+      final token = await tokenProvider.getValidAccessToken();
+      final headers = <String, String>{
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      };
       final response = await send(headers);
       if (response.statusCode >= 400) {
         throw SpotifyException.fromHttpResponse(
@@ -66,7 +76,7 @@ class SpotifyConnectApiClient {
   /// Requires the `user-read-playback-state` OAuth scope.
   Future<List<SpotifyDevice>> getAvailableDevices() async {
     final url = Uri.https(_apiHost, '/v1/me/player/devices');
-    final response = await _sendRequest(
+    final response = await sendAuthorizedRequest(
       send: (headers) => _httpClient.get(url, headers: headers),
       domain: SpotifyErrorDomain.connection,
       onError: (e) => SpotifyConnectionException(
@@ -119,7 +129,7 @@ class SpotifyConnectApiClient {
     }
 
     final url = Uri.https(_apiHost, '/v1/me/player');
-    await _sendRequest(
+    await sendAuthorizedRequest(
       send: (headers) => _httpClient.put(
         url,
         headers: headers,
@@ -161,12 +171,7 @@ class SpotifyConnectApiClient {
   ///
   /// Requires the `user-modify-playback-state` OAuth scope.
   Future<void> setVolume(double volume, {String? deviceId}) async {
-    if (!volume.isFinite || volume < 0.0 || volume > 1.0) {
-      throw const SpotifyPlaybackException(
-        'Volume must be a finite value between 0.0 and 1.0.',
-        code: 'setVolumeError',
-      );
-    }
+    validateVolume(volume);
 
     final volumePercent = (volume * 100).round().clamp(0, 100);
     final queryParams = <String, String>{
@@ -175,7 +180,7 @@ class SpotifyConnectApiClient {
         'device_id': deviceId.trim(),
     };
     final url = Uri.https(_apiHost, '/v1/me/player/volume', queryParams);
-    await _sendRequest(
+    await sendAuthorizedRequest(
       send: (headers) => _httpClient.put(url, headers: headers),
       domain: SpotifyErrorDomain.playback,
       onError: (e) => SpotifyPlaybackException(
@@ -192,7 +197,7 @@ class SpotifyConnectApiClient {
   /// OAuth scope.
   Future<PlaybackQueue> getQueue() async {
     final url = Uri.https(_apiHost, '/v1/me/player/queue');
-    final response = await _sendRequest(
+    final response = await sendAuthorizedRequest(
       send: (headers) => _httpClient.get(url, headers: headers),
       domain: SpotifyErrorDomain.playback,
       onError: (e) => SpotifyPlaybackException(
@@ -212,20 +217,7 @@ class SpotifyConnectApiClient {
         throw const FormatException('Expected JSON object from queue API.');
       }
 
-      final dynamic rawCurrent = decoded['currently_playing'];
-      final currentlyPlaying = rawCurrent is Map<String, dynamic>
-          ? parseWebApiTrack(rawCurrent)
-          : null;
-
-      final dynamic rawQueue = decoded['queue'];
-      final upcoming = rawQueue is List
-          ? rawQueue
-                .whereType<Map<String, dynamic>>()
-                .map(parseWebApiTrack)
-                .toList()
-          : const <Track>[];
-
-      return PlaybackQueue(currentlyPlaying: currentlyPlaying, queue: upcoming);
+      return PlaybackQueue.fromJson(decoded);
     } on Exception catch (e) {
       throw SpotifyPlaybackException(
         'Failed to parse playback queue: $e',
@@ -237,109 +229,8 @@ class SpotifyConnectApiClient {
 
   /// Parses a Spotify Web API `TrackObject` or `EpisodeObject` JSON map into a
   /// domain [Track].
-  static Track parseWebApiTrack(Map<String, dynamic> json) {
-    final type = json['type']?.toString();
-    final isEpisode = type == 'episode' || json['is_episode'] == true;
-    final isPodcast = isEpisode || json['is_podcast'] == true;
-
-    final albumMap = json['album'] is Map<String, dynamic>
-        ? json['album'] as Map<String, dynamic>
-        : null;
-    final showMap = json['show'] is Map<String, dynamic>
-        ? json['show'] as Map<String, dynamic>
-        : null;
-
-    final Album album;
-    if (albumMap != null) {
-      album = Album(albumMap['name']?.toString(), albumMap['uri']?.toString());
-    } else if (showMap != null) {
-      album = Album(showMap['name']?.toString(), showMap['uri']?.toString());
-    } else {
-      album = Album(null, null);
-    }
-
-    final artists = <Artist>[];
-    final dynamic rawArtists = json['artists'];
-    if (rawArtists is List) {
-      for (final item in rawArtists.whereType<Map<String, dynamic>>()) {
-        artists.add(Artist(item['name']?.toString(), item['uri']?.toString()));
-      }
-    } else if (showMap != null) {
-      artists.add(
-        Artist(
-          showMap['publisher']?.toString() ?? showMap['name']?.toString(),
-          showMap['uri']?.toString(),
-        ),
-      );
-    } else if (json['artist'] is Map<String, dynamic>) {
-      final artistMap = json['artist'] as Map<String, dynamic>;
-      artists.add(
-        Artist(artistMap['name']?.toString(), artistMap['uri']?.toString()),
-      );
-    }
-    final primaryArtist = artists.isNotEmpty
-        ? artists.first
-        : Artist(null, null);
-
-    final imageUrl =
-        _extractImageUrl(json['image_id']) ??
-        _extractImageUrl(json['imageUri']) ??
-        _extractFirstImageFromList(json['images']) ??
-        _extractFirstImageFromList(albumMap?['images']) ??
-        _extractFirstImageFromList(showMap?['images']) ??
-        '';
-
-    final duration =
-        (json['duration_ms'] as num?)?.toInt() ??
-        (json['duration'] as num?)?.toInt() ??
-        0;
-
-    final linkedFromMap = json['linked_from'] is Map<String, dynamic>
-        ? json['linked_from'] as Map<String, dynamic>
-        : null;
-    final linkedFromUri =
-        linkedFromMap?['uri']?.toString() ??
-        json['linked_from_uri']?.toString();
-
-    return Track(
-      album,
-      primaryArtist,
-      artists,
-      duration,
-      ImageUri(imageUrl),
-      json['name']?.toString() ?? '',
-      json['uri']?.toString() ?? '',
-      linkedFromUri,
-      isEpisode: isEpisode,
-      isPodcast: isPodcast,
-    );
-  }
-
-  static String? _extractImageUrl(dynamic value) {
-    if (value is String && value.isNotEmpty) {
-      return value;
-    }
-    if (value is Map<String, dynamic>) {
-      final raw = value['raw']?.toString();
-      if (raw != null && raw.isNotEmpty) {
-        return raw;
-      }
-    }
-    return null;
-  }
-
-  static String? _extractFirstImageFromList(dynamic value) {
-    if (value is! List) {
-      return null;
-    }
-    for (final entry in value.whereType<Map<String, dynamic>>()) {
-      final url = entry['url']?.toString();
-      if (url != null && url.isNotEmpty) {
-        return url;
-      }
-    }
-    return null;
-  }
+  static Track parseWebApiTrack(Map<String, dynamic> json) =>
+      track_parser.parseWebApiTrack(json);
 
   /// Releases the underlying HTTP client if owned by this instance.
   void close() {

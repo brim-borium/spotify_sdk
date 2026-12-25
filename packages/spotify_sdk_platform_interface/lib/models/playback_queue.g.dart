@@ -8,14 +8,10 @@ part of 'playback_queue.dart';
 
 PlaybackQueue _$PlaybackQueueFromJson(Map<String, dynamic> json) =>
     PlaybackQueue(
-      currentlyPlaying: json['currently_playing'] == null
-          ? null
-          : Track.fromJson(json['currently_playing'] as Map<String, dynamic>),
-      queue:
-          (json['queue'] as List<dynamic>?)
-              ?.map((e) => Track.fromJson(e as Map<String, dynamic>))
-              .toList() ??
-          const [],
+      currentlyPlaying: _nullableTrackFromJson(json['currently_playing']),
+      queue: json['queue'] == null
+          ? const []
+          : _trackListFromJson(json['queue']),
     );
 
 Map<String, dynamic> _$PlaybackQueueToJson(PlaybackQueue instance) =>

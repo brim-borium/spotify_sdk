@@ -226,35 +226,41 @@ void main() {
           );
         final authSession = SpotifyAuthSession(tokenStore: store);
         final requests = <http.Request>[];
+        final mockHttp = MockClient((request) async {
+          requests.add(request);
+          if (request.url.path == '/v1/me/player/devices') {
+            return http.Response(
+              jsonEncode({
+                'devices': [
+                  {
+                    'id': 'remote_1',
+                    'is_active': true,
+                    'name': 'Remote Speaker',
+                    'type': 'Speaker',
+                    'volume_percent': 35,
+                    'supports_volume': true,
+                  },
+                ],
+              }),
+              200,
+            );
+          }
+          if (request.url.path == '/v1/me/player/queue') {
+            return http.Response(
+              jsonEncode({'currently_playing': null, 'queue': <dynamic>[]}),
+              200,
+            );
+          }
+          return http.Response('', 204);
+        });
+        final connectApiClient = SpotifyConnectApiClient(
+          tokenProvider: authSession,
+          httpClient: mockHttp,
+        );
         final webApiClient = SpotifyWebApiClient(
           authSession: authSession,
-          httpClient: MockClient((request) async {
-            requests.add(request);
-            if (request.url.path == '/v1/me/player/devices') {
-              return http.Response(
-                jsonEncode({
-                  'devices': [
-                    {
-                      'id': 'remote_1',
-                      'is_active': true,
-                      'name': 'Remote Speaker',
-                      'type': 'Speaker',
-                      'volume_percent': 35,
-                      'supports_volume': true,
-                    },
-                  ],
-                }),
-                200,
-              );
-            }
-            if (request.url.path == '/v1/me/player/queue') {
-              return http.Response(
-                jsonEncode({'currently_playing': null, 'queue': <dynamic>[]}),
-                200,
-              );
-            }
-            return http.Response('', 204);
-          }),
+          httpClient: mockHttp,
+          connectApiClient: connectApiClient,
         );
         final dispatcher = WebPlayerDispatcher(
           playerContextEventController: playerContextController,
@@ -269,7 +275,8 @@ void main() {
                 playerDispatcher: dispatcher,
               )
               ..active = true
-              ..fakeDeviceId = 'local_web_dev';
+              ..fakeDeviceId = 'local_web_dev'
+              ..isLocalPlaybackActive = true;
 
         final webPlugin = SpotifySdkPlugin(
           playerContextController,
@@ -280,12 +287,13 @@ void main() {
           authSession: authSession,
           playerDispatcher: dispatcher,
           webApiClient: webApiClient,
+          connectApiClient: connectApiClient,
           sdkLoader: sdkLoader,
           playerManager: playerManager,
           logger: logger,
         );
 
-        // Local player volume uses JS interop via WebPlayerManager.
+        // Local player volume uses JS interop when local playback is active.
         expect(await webPlugin.getVolume(), closeTo(0.6, 0.0001));
         await webPlugin.setVolume(0.85);
         expect(playerManager.lastSetVolume, closeTo(0.85, 0.0001));
@@ -297,6 +305,25 @@ void main() {
           requests.last.url.queryParameters['device_id'],
           equals('remote_1'),
         );
+
+        // Transferring playback to a remote device deactivates local playback
+        // so getVolume/setVolume route to Connect REST even while connected.
+        await webPlugin.transferPlayback('remote_1', play: true);
+        expect(playerManager.isLocalPlaybackActive, isFalse);
+        expect(await webPlugin.getVolume(), closeTo(0.35, 0.0001));
+        await webPlugin.setVolume(0.5);
+        expect(requests.last.url.path, equals('/v1/me/player/volume'));
+        expect(requests.last.url.queryParameters['volume_percent'], '50');
+        expect(requests.last.url.queryParameters['device_id'], isNull);
+
+        // Explicit local deviceId still targets local JS player.
+        await webPlugin.setVolume(0.75, deviceId: 'local_web_dev');
+        expect(playerManager.lastSetVolume, closeTo(0.75, 0.0001));
+
+        // Transferring back to the local device reactivates local routing.
+        await webPlugin.transferPlayback('local_web_dev', play: true);
+        expect(playerManager.isLocalPlaybackActive, isTrue);
+        expect(await webPlugin.getVolume(), closeTo(0.75, 0.0001));
 
         // Disconnected local player falls back to Connect REST for getVolume.
         playerManager.active = false;
@@ -315,10 +342,9 @@ void main() {
           throwsA(isA<SpotifyConnectionException>()),
         );
 
-        // Connect devices, transferPlayback, and getQueue.
+        // Connect devices and getQueue.
         final devices = await webPlugin.getAvailableDevices();
         expect(devices.single.id, equals('remote_1'));
-        await webPlugin.transferPlayback('remote_1', play: true);
         final queue = await webPlugin.getQueue();
         expect(queue.queue, isEmpty);
       },

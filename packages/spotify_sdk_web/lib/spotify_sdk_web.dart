@@ -43,14 +43,22 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     SpotifyAuthSession? authSession,
     WebPlayerDispatcher? playerDispatcher,
     SpotifyWebApiClient? webApiClient,
+    SpotifyConnectApiClient? connectApiClient,
     WebSdkLoader? sdkLoader,
     WebPlayerManager? playerManager,
     Logger? logger,
   }) : _authSession = authSession ?? SpotifyAuthSession(),
        _sdkLoader = sdkLoader ?? WebSdkLoader(),
        _logger = logger ?? Logger() {
+    _connectApiClient =
+        connectApiClient ??
+        SpotifyConnectApiClient(tokenProvider: _authSession);
     _webApiClient =
-        webApiClient ?? SpotifyWebApiClient(authSession: _authSession);
+        webApiClient ??
+        SpotifyWebApiClient(
+          authSession: _authSession,
+          connectApiClient: _connectApiClient,
+        );
     _playerDispatcher =
         playerDispatcher ??
         WebPlayerDispatcher(
@@ -59,6 +67,8 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
           connectionStatusEventController: connectionStatusEventController,
           onSpotifyConnected: _onSpotifyConnected,
           onSpotifyDisconnected: _onSpotifyDisconnected,
+          onPlaybackActiveChanged: (isActive) =>
+              _playerManager.isLocalPlaybackActive = isActive,
         );
     _playerManager =
         playerManager ??
@@ -72,6 +82,7 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
   final WebSdkLoader _sdkLoader;
   final Logger _logger;
   late final WebPlayerDispatcher _playerDispatcher;
+  late final SpotifyConnectApiClient _connectApiClient;
   late final SpotifyWebApiClient _webApiClient;
   late final WebPlayerManager _playerManager;
   Capabilities? _lastCapabilities;
@@ -326,6 +337,7 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
           uri: spotifyUri,
           deviceId: _playerManager.deviceId,
         );
+        _playerManager.isLocalPlaybackActive = true;
       });
 
   @override
@@ -347,6 +359,7 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
   Future<void> resume() => _guard('resume', () async {
     await _sdkLoader.ensureSdkLoaded();
     await _webApiClient.resume(deviceId: _playerManager.deviceId);
+    _playerManager.isLocalPlaybackActive = true;
   });
 
   Future<void> _seekToInternal({required int positionedMilliseconds}) async {
@@ -404,6 +417,7 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
       trackIndex: trackIndex,
       deviceId: _playerManager.deviceId,
     );
+    _playerManager.isLocalPlaybackActive = true;
   });
 
   @override
@@ -458,6 +472,7 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
   Future<void> switchToLocalDevice() => _guard('switchToLocalDevice', () async {
     await _sdkLoader.ensureSdkLoaded();
     await _webApiClient.switchToLocalDevice(deviceId: _playerManager.deviceId);
+    _playerManager.isLocalPlaybackActive = true;
   });
 
   @override
@@ -502,49 +517,63 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
 
   @override
   Future<List<SpotifyDevice>> getAvailableDevices() =>
-      _guard('getAvailableDevices', _webApiClient.getAvailableDevices);
+      _guard('getAvailableDevices', _connectApiClient.getAvailableDevices);
 
   @override
-  Future<void> transferPlayback(String deviceId, {bool play = false}) => _guard(
-    'transferPlayback',
-    () => _webApiClient.transferPlayback(deviceId, play: play),
-  );
+  Future<void> transferPlayback(String deviceId, {bool play = false}) =>
+      _guard('transferPlayback', () async {
+        await _connectApiClient.transferPlayback(deviceId, play: play);
+        final localDeviceId = _playerManager.deviceId;
+        _playerManager.isLocalPlaybackActive =
+            localDeviceId != null &&
+            localDeviceId.isNotEmpty &&
+            deviceId.trim() == localDeviceId;
+      });
 
   @override
   Future<double?> getVolume() => _guard('getVolume', () async {
-    if (_playerManager.hasActivePlayer) {
+    if (_playerManager.isLocalPlaybackActive) {
       final localVolume = await _playerManager.getVolume();
       if (localVolume != null) {
         return localVolume;
       }
     }
-    return await _webApiClient.getVolume();
+    final remoteVolume = await _connectApiClient.getVolume();
+    if (remoteVolume != null) {
+      return remoteVolume;
+    }
+    if (_playerManager.hasActivePlayer) {
+      return await _playerManager.getVolume();
+    }
+    return null;
   });
 
   @override
   Future<void> setVolume(double volume, {String? deviceId}) =>
       _guard('setVolume', () async {
-        if (!volume.isFinite || volume < 0.0 || volume > 1.0) {
-          throw const SpotifyPlaybackException(
-            'Volume must be a finite value between 0.0 and 1.0.',
-            code: 'setVolumeError',
-          );
-        }
+        SpotifyConnectApiClient.validateVolume(volume);
         final trimmedDeviceId = deviceId?.trim();
-        final targetIsLocal =
-            trimmedDeviceId == null ||
-            trimmedDeviceId.isEmpty ||
-            trimmedDeviceId == _playerManager.deviceId;
-        if (targetIsLocal && _playerManager.hasActivePlayer) {
+        final hasExplicitDevice =
+            trimmedDeviceId != null && trimmedDeviceId.isNotEmpty;
+        if (hasExplicitDevice) {
+          if (trimmedDeviceId == _playerManager.deviceId &&
+              _playerManager.hasActivePlayer) {
+            await _playerManager.setVolume(volume);
+            return;
+          }
+          await _connectApiClient.setVolume(volume, deviceId: trimmedDeviceId);
+          return;
+        }
+        if (_playerManager.isLocalPlaybackActive) {
           await _playerManager.setVolume(volume);
           return;
         }
-        await _webApiClient.setVolume(volume, deviceId: trimmedDeviceId);
+        await _connectApiClient.setVolume(volume);
       });
 
   @override
   Future<PlaybackQueue> getQueue() =>
-      _guard('getQueue', _webApiClient.getQueue);
+      _guard('getQueue', _connectApiClient.getQueue);
 
   @override
   Future<List<ContentItem>> getRecommendedContentItems([

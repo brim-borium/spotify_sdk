@@ -20,12 +20,24 @@ class WebPlayerManager {
   Player? _currentPlayer;
   Completer<String>? _deviceIdCompleter;
   String? _connectedDeviceId;
+  bool _isLocalPlaybackActive = false;
 
   /// Active Player instance.
   Player? get currentPlayer => _currentPlayer;
 
-  /// Whether a live Web Playback SDK player instance is connected.
-  bool get hasActivePlayer => _currentPlayer != null;
+  /// Whether a live Web Playback SDK player instance is connected and ready
+  /// with a resolved [deviceId].
+  bool get hasActivePlayer =>
+      _currentPlayer != null && (deviceId?.isNotEmpty ?? false);
+
+  /// Whether playback is currently active on this local Web Playback SDK
+  /// player rather than idle or transferred to a remote Connect device.
+  bool get isLocalPlaybackActive => hasActivePlayer && _isLocalPlaybackActive;
+
+  /// Updates whether playback is currently active on the local browser player.
+  set isLocalPlaybackActive(bool active) {
+    _isLocalPlaybackActive = active;
+  }
 
   /// Device ID of active player.
   String? get deviceId => _currentPlayer?.deviceID ?? _connectedDeviceId;
@@ -151,6 +163,7 @@ class WebPlayerManager {
   /// Disconnects active player and cleans up event listeners.
   void disconnect() {
     _connectedDeviceId = null;
+    _isLocalPlaybackActive = false;
     if (_currentPlayer != null) {
       playerDispatcher.unregisterPlayerEvents(_currentPlayer!);
       _currentPlayer!.disconnect();

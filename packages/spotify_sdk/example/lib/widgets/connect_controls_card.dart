@@ -22,7 +22,8 @@ class _ConnectControlsCardState extends State<ConnectControlsCard> {
   final TextEditingController _playerNameController = TextEditingController(
     text: 'Spotify SDK Web Showcase',
   );
-  double _sliderVolume = 0.5;
+  double? _dragVolume;
+  double _fallbackVolume = 0.5;
 
   @override
   void dispose() {
@@ -35,7 +36,8 @@ class _ConnectControlsCardState extends State<ConnectControlsCard> {
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
-        final effectiveVolume = widget.controller.volume ?? _sliderVolume;
+        final effectiveVolume =
+            _dragVolume ?? widget.controller.volume ?? _fallbackVolume;
         final devices = widget.controller.devices;
         final queue = widget.controller.playbackQueue;
 
@@ -97,11 +99,20 @@ class _ConnectControlsCardState extends State<ConnectControlsCard> {
                 value: effectiveVolume.clamp(0.0, 1.0),
                 onChanged: (value) {
                   setState(() {
-                    _sliderVolume = value;
+                    _dragVolume = value;
                   });
                 },
                 onChangeEnd: (value) {
-                  unawaited(widget.controller.setVolume(value));
+                  _fallbackVolume = value;
+                  unawaited(
+                    widget.controller.setVolume(value).whenComplete(() {
+                      if (mounted && _dragVolume == value) {
+                        setState(() {
+                          _dragVolume = null;
+                        });
+                      }
+                    }),
+                  );
                 },
               ),
 

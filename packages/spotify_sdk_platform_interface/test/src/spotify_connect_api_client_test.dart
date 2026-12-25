@@ -94,6 +94,53 @@ void main() {
       expect(decoded.queue, hasLength(1));
       expect(decoded.queue.single.name, equals('Song'));
     });
+
+    test('PlaybackQueue.fromJson parses Spotify Web API queue payloads', () {
+      final decoded = PlaybackQueue.fromJson({
+        'currently_playing': {
+          'type': 'track',
+          'name': 'Web API Track',
+          'uri': 'spotify:track:web1',
+          'duration_ms': 195000,
+          'album': {
+            'name': 'Web Album',
+            'uri': 'spotify:album:web1',
+            'images': [
+              {'url': 'https://i.scdn.co/image/web1'},
+            ],
+          },
+          'artists': [
+            {'name': 'Primary Artist', 'uri': 'spotify:artist:web1'},
+          ],
+        },
+        'queue': [
+          {
+            'type': 'episode',
+            'name': 'Web Episode',
+            'uri': 'spotify:episode:web2',
+            'duration_ms': 900000,
+            'images': [
+              {'url': 'https://i.scdn.co/image/web2'},
+            ],
+            'show': {
+              'name': 'Show Name',
+              'uri': 'spotify:show:web2',
+              'publisher': 'Show Publisher',
+            },
+          },
+        ],
+      });
+      expect(decoded.currentlyPlaying?.name, equals('Web API Track'));
+      expect(decoded.currentlyPlaying?.artist.name, equals('Primary Artist'));
+      expect(
+        decoded.currentlyPlaying?.imageUri.raw,
+        equals('https://i.scdn.co/image/web1'),
+      );
+      expect(decoded.queue, hasLength(1));
+      expect(decoded.queue.single.isEpisode, isTrue);
+      expect(decoded.queue.single.album.name, equals('Show Name'));
+      expect(decoded.queue.single.artist.name, equals('Show Publisher'));
+    });
   });
 
   group('SpotifyConnectApiClient', () {

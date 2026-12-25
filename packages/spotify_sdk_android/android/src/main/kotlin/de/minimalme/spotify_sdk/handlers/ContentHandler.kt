@@ -1,5 +1,7 @@
 package de.minimalme.spotify_sdk.handlers
 
+import com.spotify.protocol.types.ListItem
+import com.spotify.protocol.types.ListItems
 import de.minimalme.spotify_sdk.ContentItemDto
 import de.minimalme.spotify_sdk.ContentTypeDto
 import de.minimalme.spotify_sdk.FlutterError
@@ -9,6 +11,32 @@ import de.minimalme.spotify_sdk.SpotifyErrorMapper
 
 class ContentHandler(private val remoteManager: RemoteManager) {
 
+    private fun mapContentItems(listItems: ListItems?): List<ContentItemDto> =
+        listItems?.items
+            ?.filterNotNull()
+            ?.map { SpotifyDtoMapper.toContentItemDto(it) }
+            ?: emptyList()
+
+    private fun <T> requireSdkListItem(
+        item: ContentItemDto,
+        errorCode: String,
+        callback: (Result<T>) -> Unit,
+    ): ListItem? {
+        if (item.uri.isBlank() && item.id.isBlank()) {
+            callback(
+                Result.failure(
+                    FlutterError(
+                        errorCode,
+                        "content item uri or id must not be blank",
+                        "",
+                    ),
+                ),
+            )
+            return null
+        }
+        return SpotifyDtoMapper.toSdkListItem(item)
+    }
+
     fun getRecommendedContentItems(
         contentType: ContentTypeDto,
         callback: (Result<List<ContentItemDto>>) -> Unit,
@@ -17,11 +45,7 @@ class ContentHandler(private val remoteManager: RemoteManager) {
         remoteManager.withAppRemote(callback) { remote ->
             remote.contentApi.getRecommendedContentItems(sdkContentType)
                 .setResultCallback { listItems ->
-                    val items = listItems?.items
-                        ?.filterNotNull()
-                        ?.map { SpotifyDtoMapper.toContentItemDto(it) }
-                        ?: emptyList()
-                    callback(Result.success(items))
+                    callback(Result.success(mapContentItems(listItems)))
                 }
                 .setErrorCallback { throwable ->
                     callback(
@@ -43,29 +67,17 @@ class ContentHandler(private val remoteManager: RemoteManager) {
         offset: Long,
         callback: (Result<List<ContentItemDto>>) -> Unit,
     ) {
-        if (item.uri.isBlank() && item.id.isBlank()) {
-            callback(
-                Result.failure(
-                    FlutterError(
-                        SpotifyErrorMapper.ERROR_GET_CHILDREN_OF_CONTENT_ITEM,
-                        "content item uri or id must not be blank",
-                        "",
-                    ),
-                ),
-            )
-            return
-        }
+        val listItem = requireSdkListItem(
+            item,
+            SpotifyErrorMapper.ERROR_GET_CHILDREN_OF_CONTENT_ITEM,
+            callback,
+        ) ?: return
         val perPage = limit.toInt().coerceAtLeast(1)
         val safeOffset = offset.toInt().coerceAtLeast(0)
-        val listItem = SpotifyDtoMapper.toSdkListItem(item)
         remoteManager.withAppRemote(callback) { remote ->
             remote.contentApi.getChildrenOfItem(listItem, perPage, safeOffset)
                 .setResultCallback { listItems ->
-                    val items = listItems?.items
-                        ?.filterNotNull()
-                        ?.map { SpotifyDtoMapper.toContentItemDto(it) }
-                        ?: emptyList()
-                    callback(Result.success(items))
+                    callback(Result.success(mapContentItems(listItems)))
                 }
                 .setErrorCallback { throwable ->
                     callback(
@@ -85,19 +97,11 @@ class ContentHandler(private val remoteManager: RemoteManager) {
         item: ContentItemDto,
         callback: (Result<Unit>) -> Unit,
     ) {
-        if (item.uri.isBlank() && item.id.isBlank()) {
-            callback(
-                Result.failure(
-                    FlutterError(
-                        SpotifyErrorMapper.ERROR_PLAY_CONTENT_ITEM,
-                        "content item uri or id must not be blank",
-                        "",
-                    ),
-                ),
-            )
-            return
-        }
-        val listItem = SpotifyDtoMapper.toSdkListItem(item)
+        val listItem = requireSdkListItem(
+            item,
+            SpotifyErrorMapper.ERROR_PLAY_CONTENT_ITEM,
+            callback,
+        ) ?: return
         remoteManager.withAppRemote(callback) { remote ->
             remote.contentApi.playContentItem(listItem)
                 .setResultCallback { callback(Result.success(Unit)) }

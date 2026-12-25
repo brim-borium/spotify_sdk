@@ -102,23 +102,38 @@ class ContentHandler: NSObject {
         }
     }
 
-    func getRecommendedContentItems(
-        contentType: ContentTypeDto,
-        completion: @escaping (Result<[ContentItemDto], Error>) -> Void
-    ) {
+    private func requireContentAPI<T>(
+        errorCode: String,
+        completion: @escaping (Result<T, Error>) -> Void
+    ) -> (SPTAppRemote, SPTAppRemoteContentAPI)? {
         guard let appRemote = remoteManager.appRemote else {
             completion(.failure(SpotifyErrorMapper.notConnectedError()))
-            return
+            return nil
         }
         guard let contentAPI = appRemote.contentAPI else {
             completion(
                 .failure(
                     SpotifyErrorMapper.makeError(
-                        code: SpotifyErrorCode.contentApiError,
+                        code: errorCode,
                         message: "ContentAPI is not available"
                     )
                 )
             )
+            return nil
+        }
+        return (appRemote, contentAPI)
+    }
+
+    func getRecommendedContentItems(
+        contentType: ContentTypeDto,
+        completion: @escaping (Result<[ContentItemDto], Error>) -> Void
+    ) {
+        guard
+            let (_, contentAPI) = requireContentAPI(
+                errorCode: SpotifyErrorCode.contentApiError,
+                completion: completion
+            )
+        else {
             return
         }
 
@@ -150,19 +165,12 @@ class ContentHandler: NSObject {
         offset: Int64,
         completion: @escaping (Result<[ContentItemDto], Error>) -> Void
     ) {
-        guard let appRemote = remoteManager.appRemote else {
-            completion(.failure(SpotifyErrorMapper.notConnectedError()))
-            return
-        }
-        guard let contentAPI = appRemote.contentAPI else {
-            completion(
-                .failure(
-                    SpotifyErrorMapper.makeError(
-                        code: SpotifyErrorCode.contentApiError,
-                        message: "ContentAPI is not available"
-                    )
-                )
+        guard
+            let (_, contentAPI) = requireContentAPI(
+                errorCode: SpotifyErrorCode.contentApiError,
+                completion: completion
             )
+        else {
             return
         }
 
@@ -200,19 +208,12 @@ class ContentHandler: NSObject {
         item: ContentItemDto,
         completion: @escaping (Result<Void, Error>) -> Void
     ) {
-        guard let appRemote = remoteManager.appRemote else {
-            completion(.failure(SpotifyErrorMapper.notConnectedError()))
-            return
-        }
-        guard let contentAPI = appRemote.contentAPI else {
-            completion(
-                .failure(
-                    SpotifyErrorMapper.makeError(
-                        code: SpotifyErrorCode.playContentItemError,
-                        message: "ContentAPI is not available"
-                    )
-                )
+        guard
+            let (appRemote, contentAPI) = requireContentAPI(
+                errorCode: SpotifyErrorCode.playContentItemError,
+                completion: completion
             )
+        else {
             return
         }
         guard let playerAPI = appRemote.playerAPI else {
