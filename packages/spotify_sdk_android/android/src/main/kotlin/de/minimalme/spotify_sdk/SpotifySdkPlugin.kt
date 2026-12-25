@@ -3,6 +3,7 @@ package de.minimalme.spotify_sdk
 import android.content.Context
 import android.content.Intent
 import de.minimalme.spotify_sdk.handlers.AuthHandler
+import de.minimalme.spotify_sdk.handlers.ContentHandler
 import de.minimalme.spotify_sdk.handlers.ImageHandler
 import de.minimalme.spotify_sdk.handlers.LibraryHandler
 import de.minimalme.spotify_sdk.handlers.PlayerHandler
@@ -24,6 +25,7 @@ class SpotifySdkPlugin :
     val playerHandler = PlayerHandler(remoteManager)
     val libraryHandler = LibraryHandler(remoteManager)
     val imageHandler = ImageHandler(remoteManager)
+    val contentHandler = ContentHandler(remoteManager)
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         registerApi(binding.binaryMessenger, binding.applicationContext)
@@ -164,6 +166,24 @@ class SpotifySdkPlugin :
         dimension: ImageDimensionDto,
         callback: (Result<ByteArray?>) -> Unit,
     ) = imageHandler.getImage(imageUri, dimension, callback)
+
+    // Content API
+    override fun getRecommendedContentItems(
+        contentType: ContentTypeDto,
+        callback: (Result<List<ContentItemDto>>) -> Unit,
+    ) = contentHandler.getRecommendedContentItems(contentType, callback)
+
+    override fun getChildrenOfContentItem(
+        item: ContentItemDto,
+        limit: Long,
+        offset: Long,
+        callback: (Result<List<ContentItemDto>>) -> Unit,
+    ) = contentHandler.getChildrenOfContentItem(item, limit, offset, callback)
+
+    override fun playContentItem(
+        item: ContentItemDto,
+        callback: (Result<Unit>) -> Unit,
+    ) = contentHandler.playContentItem(item, callback)
 
     // Event Streams
     override fun subscribePlayerContext(

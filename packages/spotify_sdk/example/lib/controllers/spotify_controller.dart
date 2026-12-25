@@ -25,6 +25,10 @@ class SpotifyController extends ChangeNotifier {
   String? _accessToken;
   ConnectionStatus? _lastConnectionStatus;
   PlayerState? _lastPlayerState;
+  List<SpotifyDevice> _devices = const [];
+  double? _volume;
+  PlaybackQueue? _playbackQueue;
+  List<ContentItem> _contentItems = const [];
   final List<StatusLogEntry> _logs = [];
 
   StreamSubscription<ConnectionStatus>? _connectionSubscription;
@@ -75,6 +79,18 @@ class SpotifyController extends ChangeNotifier {
 
   /// Last received player state.
   PlayerState? get lastPlayerState => _lastPlayerState;
+
+  /// Last fetched Spotify Connect devices.
+  List<SpotifyDevice> get devices => _devices;
+
+  /// Last fetched or set volume (`0.0`..`1.0`).
+  double? get volume => _volume;
+
+  /// Last fetched playback queue.
+  PlaybackQueue? get playbackQueue => _playbackQueue;
+
+  /// Last fetched native App Remote content items.
+  List<ContentItem> get contentItems => _contentItems;
 
   /// Unmodifiable view of active log entries.
   List<StatusLogEntry> get logs => List.unmodifiable(_logs);
@@ -305,6 +321,7 @@ class SpotifyController extends ChangeNotifier {
 
       const scope =
           'app-remote-control, '
+          'user-read-playback-state, '
           'user-modify-playback-state, '
           'playlist-read-private, '
           'playlist-modify-public,user-read-currently-playing';
@@ -372,6 +389,7 @@ class SpotifyController extends ChangeNotifier {
 
       const scope =
           'app-remote-control, '
+          'user-read-playback-state, '
           'user-modify-playback-state, '
           'playlist-read-private, '
           'playlist-modify-public,user-read-currently-playing';
@@ -828,6 +846,153 @@ class SpotifyController extends ChangeNotifier {
       SpotifySdk.switchToLocalDevice,
       onSuccess: (_) {
         log('Switched playback to local device', severity: LogSeverity.success);
+      },
+    );
+  }
+
+  /// Fetches available Spotify Connect devices.
+  Future<List<SpotifyDevice>?> getAvailableDevices() async {
+    return await _runSdkCall(
+      'getting available devices',
+      SpotifySdk.getAvailableDevices,
+      onSuccess: (devices) {
+        if (devices != null) {
+          _devices = devices;
+          log(
+            'Fetched ${devices.length} Spotify Connect device(s)',
+            severity: LogSeverity.success,
+          );
+          notifyListeners();
+        }
+      },
+    );
+  }
+
+  /// Transfers playback to the target Spotify Connect [deviceId].
+  Future<void> transferPlayback(String deviceId, {bool play = true}) async {
+    await _runSdkCall(
+      'transferring playback',
+      () => SpotifySdk.transferPlayback(deviceId, play: play),
+      onSuccess: (_) {
+        log(
+          'Transferred playback to device $deviceId',
+          severity: LogSeverity.success,
+        );
+        unawaited(getAvailableDevices());
+      },
+    );
+  }
+
+  /// Fetches current playback volume (`0.0`..`1.0`).
+  Future<double?> getVolume() async {
+    return await _runSdkCall(
+      'getting volume',
+      SpotifySdk.getVolume,
+      onSuccess: (value) {
+        _volume = value;
+        log(
+          value != null
+              ? 'Current volume: ${(value * 100).round()}%'
+              : 'No active device volume reported',
+        );
+        notifyListeners();
+      },
+    );
+  }
+
+  /// Sets playback volume (`0.0`..`1.0`).
+  Future<void> setVolume(double volume, {String? deviceId}) async {
+    await _runSdkCall(
+      'setting volume',
+      () => SpotifySdk.setVolume(volume, deviceId: deviceId),
+      onSuccess: (_) {
+        _volume = volume;
+        log(
+          'Set volume to ${(volume * 100).round()}%',
+          severity: LogSeverity.success,
+        );
+        notifyListeners();
+      },
+    );
+  }
+
+  /// Fetches the user's current playback queue.
+  Future<PlaybackQueue?> getQueue() async {
+    return await _runSdkCall(
+      'getting playback queue',
+      SpotifySdk.getQueue,
+      onSuccess: (queue) {
+        if (queue != null) {
+          _playbackQueue = queue;
+          log(
+            'Fetched queue (${queue.queue.length} upcoming item(s))',
+            severity: LogSeverity.success,
+          );
+          notifyListeners();
+        }
+      },
+    );
+  }
+
+  /// Renames the active Spotify Web Playback SDK player device.
+  Future<void> setName(String name) async {
+    await _runSdkCall(
+      'renaming web player',
+      () => SpotifySdk.setName(name),
+      onSuccess: (_) {
+        log('Renamed player to "$name"', severity: LogSeverity.success);
+      },
+    );
+  }
+
+  /// Fetches recommended native ContentApi items.
+  Future<List<ContentItem>?> getRecommendedContentItems([
+    ContentType contentType = ContentType.defaultType,
+  ]) async {
+    return await _runSdkCall(
+      'getting recommended content items',
+      () => SpotifySdk.getRecommendedContentItems(contentType),
+      onSuccess: (items) {
+        if (items != null) {
+          _contentItems = items;
+          log(
+            'Loaded ${items.length} recommended ${contentType.name} item(s)',
+            severity: LogSeverity.success,
+          );
+          notifyListeners();
+        }
+      },
+    );
+  }
+
+  /// Fetches child items of a native ContentApi container.
+  Future<List<ContentItem>?> getChildrenOfContentItem(ContentItem item) async {
+    return await _runSdkCall(
+      'getting children of content item',
+      () => SpotifySdk.getChildrenOfContentItem(item),
+      onSuccess: (items) {
+        if (items != null) {
+          _contentItems = items;
+          log(
+            'Loaded ${items.length} child item(s) for "${item.title}"',
+            severity: LogSeverity.success,
+          );
+          notifyListeners();
+        }
+      },
+    );
+  }
+
+  /// Plays a native ContentApi item.
+  Future<void> playContentItem(ContentItem item) async {
+    await _runSdkCall(
+      'playing content item',
+      () => SpotifySdk.playContentItem(item),
+      onSuccess: (_) {
+        log(
+          'Playing content item "${item.title}"',
+          severity: LogSeverity.success,
+        );
       },
     );
   }

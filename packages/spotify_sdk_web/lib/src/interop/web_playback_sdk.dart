@@ -48,7 +48,10 @@ extension type Player._(JSObject _) implements JSObject {
   /// This is visible across all Spotify Connect devices.
   external JSPromise setName(String name);
 
-  /// Set the local volume for the Web Playback SDK.
+  /// Get the local volume (`0.0`..`1.0`) for the Web Playback SDK.
+  external JSPromise getVolume();
+
+  /// Set the local volume (`0.0`..`1.0`) for the Web Playback SDK.
   external JSPromise setVolume(double volume);
 
   /// Pause the local playback.

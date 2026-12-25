@@ -574,4 +574,144 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         }
         XCTAssertEqual(pigeonError.code, SpotifyErrorCode.errorConnection)
     }
+
+    // MARK: - ContentApi (State mapping, pagination slicing, cache & disconnected errors)
+
+    private final class FakeContentItem: NSObject, SPTAppRemoteContentItem {
+        let title: String?
+        let subtitle: String?
+        let contentDescription: String?
+        let identifier: String
+        let uri: String
+        let isAvailableOffline: Bool
+        let isPlayable: Bool
+        let isContainer: Bool
+        let isPinned: Bool = false
+        let children: [SPTAppRemoteContentItem]? = nil
+        let imageIdentifier: String
+
+        init(
+            id: String,
+            uri: String,
+            imageIdentifier: String = "spotify:image:test",
+            title: String? = "Mix",
+            subtitle: String? = "Subtitle",
+            contentDescription: String? = "Desc",
+            isAvailableOffline: Bool = true,
+            isPlayable: Bool = true,
+            isContainer: Bool = true
+        ) {
+            self.identifier = id
+            self.uri = uri
+            self.imageIdentifier = imageIdentifier
+            self.title = title
+            self.subtitle = subtitle
+            self.contentDescription = contentDescription
+            self.isAvailableOffline = isAvailableOffline
+            self.isPlayable = isPlayable
+            self.isContainer = isContainer
+            super.init()
+        }
+    }
+
+    func testStateMapsContentTypesAndContentItemDto() {
+        XCTAssertEqual(State.sdkContentType(.defaultType), SPTAppRemoteContentTypeDefault)
+        XCTAssertEqual(State.sdkContentType(.navigation), SPTAppRemoteContentTypeNavigation)
+        XCTAssertEqual(State.sdkContentType(.fitness), SPTAppRemoteContentTypeFitness)
+        XCTAssertEqual(State.sdkContentType(.gaming), SPTAppRemoteContentTypeGaming)
+        XCTAssertEqual(State.sdkContentType(.automotive), SPTAppRemoteContentTypeDefault)
+        XCTAssertEqual(State.sdkContentType(.wake), SPTAppRemoteContentTypeDefault)
+        XCTAssertEqual(State.sdkContentType(.sleep), SPTAppRemoteContentTypeDefault)
+
+        let fakeItem = FakeContentItem(
+            id: "cid_1",
+            uri: "spotify:playlist:abc",
+            imageIdentifier: "img_123",
+            title: "Daily Mix",
+            subtitle: "For You",
+            contentDescription: "Personalized",
+            isAvailableOffline: true,
+            isPlayable: true,
+            isContainer: true
+        )
+        let dto = State.contentItemDto(fakeItem)
+        XCTAssertEqual(dto.id, "cid_1")
+        XCTAssertEqual(dto.uri, "spotify:playlist:abc")
+        XCTAssertEqual(dto.imageUri, "img_123")
+        XCTAssertEqual(dto.title, "Daily Mix")
+        XCTAssertEqual(dto.subtitle, "For You")
+        XCTAssertEqual(dto.contentDescription, "Personalized")
+        XCTAssertTrue(dto.isAvailableOffline)
+        XCTAssertTrue(dto.playable)
+        XCTAssertTrue(dto.hasChildren)
+    }
+
+    func testContentHandlerCacheSlicingAndDisconnectedErrors() {
+        let remoteManager = RemoteManager()
+        let contentHandler = ContentHandler(remoteManager: remoteManager)
+
+        let item1 = FakeContentItem(id: "id_1", uri: "spotify:playlist:1")
+        let item2 = FakeContentItem(id: "id_2", uri: "spotify:playlist:2")
+        contentHandler.cacheItems([item1, item2])
+
+        let lookupByUri = ContentItemDto(
+            id: "",
+            uri: "spotify:playlist:1",
+            imageUri: "",
+            title: "",
+            subtitle: "",
+            playable: true,
+            hasChildren: true,
+            contentDescription: nil,
+            isAvailableOffline: false
+        )
+        XCTAssertTrue(contentHandler.cachedItem(for: lookupByUri) === item1)
+
+        let lookupById = ContentItemDto(
+            id: "id_2",
+            uri: "",
+            imageUri: "",
+            title: "",
+            subtitle: "",
+            playable: true,
+            hasChildren: true,
+            contentDescription: nil,
+            isAvailableOffline: false
+        )
+        XCTAssertTrue(contentHandler.cachedItem(for: lookupById) === item2)
+
+        // Detaching appRemote clears cached native items.
+        remoteManager.detachAppRemote()
+        XCTAssertNil(contentHandler.cachedItem(for: lookupByUri))
+
+        // Pagination slice helper.
+        XCTAssertEqual(ContentHandler.sliceItems([1, 2, 3, 4, 5], limit: 2, offset: 1), [2, 3])
+        XCTAssertEqual(ContentHandler.sliceItems([1, 2, 3], limit: 10, offset: 5), [])
+        XCTAssertEqual(ContentHandler.sliceItems([1, 2, 3], limit: 0, offset: -2), [1])
+
+        // Disconnected errors map to spotifyAppRemoteNull.
+        var recResult: Result<[ContentItemDto], Error>?
+        contentHandler.getRecommendedContentItems(contentType: .defaultType) { recResult = $0 }
+        guard case .failure(let recErr) = recResult, let recPigeon = recErr as? PigeonError else {
+            return XCTFail("Expected PigeonError when disconnected")
+        }
+        XCTAssertEqual(recPigeon.code, SpotifyErrorCode.spotifyAppRemoteNull)
+
+        var childrenResult: Result<[ContentItemDto], Error>?
+        contentHandler.getChildrenOfContentItem(item: lookupByUri, limit: 50, offset: 0) {
+            childrenResult = $0
+        }
+        guard case .failure(let childErr) = childrenResult,
+              let childPigeon = childErr as? PigeonError else {
+            return XCTFail("Expected PigeonError when disconnected")
+        }
+        XCTAssertEqual(childPigeon.code, SpotifyErrorCode.spotifyAppRemoteNull)
+
+        var playResult: Result<Void, Error>?
+        contentHandler.playContentItem(item: lookupByUri) { playResult = $0 }
+        guard case .failure(let playErr) = playResult, let playPigeon = playErr as? PigeonError else {
+            return XCTFail("Expected PigeonError when disconnected")
+        }
+        XCTAssertEqual(playPigeon.code, SpotifyErrorCode.spotifyAppRemoteNull)
+    }
 }

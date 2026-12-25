@@ -322,6 +322,110 @@ enum PodcastPlaybackSpeedDto {
   speed300,
 }
 
+enum ContentTypeDto {
+  defaultType,
+  navigation,
+  fitness,
+  automotive,
+  wake,
+  sleep,
+  gaming,
+}
+
+class ContentItemDto {
+  ContentItemDto({
+    required this.id,
+    required this.uri,
+    required this.imageUri,
+    required this.title,
+    required this.subtitle,
+    required this.playable,
+    required this.hasChildren,
+    this.contentDescription,
+    this.isAvailableOffline = false,
+  });
+
+  String id;
+
+  String uri;
+
+  String imageUri;
+
+  String title;
+
+  String subtitle;
+
+  bool playable;
+
+  bool hasChildren;
+
+  String? contentDescription;
+
+  bool isAvailableOffline;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      id,
+      uri,
+      imageUri,
+      title,
+      subtitle,
+      playable,
+      hasChildren,
+      contentDescription,
+      isAvailableOffline,
+    ];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static ContentItemDto decode(Object result) {
+    result as List<Object?>;
+    return ContentItemDto(
+      id: result[0]! as String,
+      uri: result[1]! as String,
+      imageUri: result[2]! as String,
+      title: result[3]! as String,
+      subtitle: result[4]! as String,
+      playable: result[5]! as bool,
+      hasChildren: result[6]! as bool,
+      contentDescription: result[7] as String?,
+      isAvailableOffline: result[8]! as bool,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! ContentItemDto || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(id, other.id) &&
+        _deepEquals(uri, other.uri) &&
+        _deepEquals(imageUri, other.imageUri) &&
+        _deepEquals(title, other.title) &&
+        _deepEquals(subtitle, other.subtitle) &&
+        _deepEquals(playable, other.playable) &&
+        _deepEquals(hasChildren, other.hasChildren) &&
+        _deepEquals(contentDescription, other.contentDescription) &&
+        _deepEquals(isAvailableOffline, other.isAvailableOffline);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'ContentItemDto(id: $id, uri: $uri, imageUri: $imageUri, title: $title, subtitle: $subtitle, playable: $playable, hasChildren: $hasChildren, contentDescription: $contentDescription, isAvailableOffline: $isAvailableOffline)';
+  }
+}
+
 class ConnectRequestDto {
   ConnectRequestDto({
     required this.clientId,
@@ -1317,53 +1421,59 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is PodcastPlaybackSpeedDto) {
       buffer.putUint8(131);
       writeValue(buffer, value.index);
-    } else if (value is ConnectRequestDto) {
+    } else if (value is ContentTypeDto) {
       buffer.putUint8(132);
-      writeValue(buffer, value.encode());
-    } else if (value is PkceAuthRequestDto) {
+      writeValue(buffer, value.index);
+    } else if (value is ContentItemDto) {
       buffer.putUint8(133);
       writeValue(buffer, value.encode());
-    } else if (value is PkceAuthResultDto) {
+    } else if (value is ConnectRequestDto) {
       buffer.putUint8(134);
       writeValue(buffer, value.encode());
-    } else if (value is SwapTokenRequestDto) {
+    } else if (value is PkceAuthRequestDto) {
       buffer.putUint8(135);
       writeValue(buffer, value.encode());
-    } else if (value is AlbumDto) {
+    } else if (value is PkceAuthResultDto) {
       buffer.putUint8(136);
       writeValue(buffer, value.encode());
-    } else if (value is ArtistDto) {
+    } else if (value is SwapTokenRequestDto) {
       buffer.putUint8(137);
       writeValue(buffer, value.encode());
-    } else if (value is CapabilitiesDto) {
+    } else if (value is AlbumDto) {
       buffer.putUint8(138);
       writeValue(buffer, value.encode());
-    } else if (value is ConnectionStatusDto) {
+    } else if (value is ArtistDto) {
       buffer.putUint8(139);
       writeValue(buffer, value.encode());
-    } else if (value is CrossfadeStateDto) {
+    } else if (value is CapabilitiesDto) {
       buffer.putUint8(140);
       writeValue(buffer, value.encode());
-    } else if (value is LibraryStateDto) {
+    } else if (value is ConnectionStatusDto) {
       buffer.putUint8(141);
       writeValue(buffer, value.encode());
-    } else if (value is PlayerContextDto) {
+    } else if (value is CrossfadeStateDto) {
       buffer.putUint8(142);
       writeValue(buffer, value.encode());
-    } else if (value is PlayerOptionsDto) {
+    } else if (value is LibraryStateDto) {
       buffer.putUint8(143);
       writeValue(buffer, value.encode());
-    } else if (value is PlayerRestrictionsDto) {
+    } else if (value is PlayerContextDto) {
       buffer.putUint8(144);
       writeValue(buffer, value.encode());
-    } else if (value is TrackDto) {
+    } else if (value is PlayerOptionsDto) {
       buffer.putUint8(145);
       writeValue(buffer, value.encode());
-    } else if (value is PlayerStateDto) {
+    } else if (value is PlayerRestrictionsDto) {
       buffer.putUint8(146);
       writeValue(buffer, value.encode());
-    } else if (value is UserStatusDto) {
+    } else if (value is TrackDto) {
       buffer.putUint8(147);
+      writeValue(buffer, value.encode());
+    } else if (value is PlayerStateDto) {
+      buffer.putUint8(148);
+      writeValue(buffer, value.encode());
+    } else if (value is UserStatusDto) {
+      buffer.putUint8(149);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -1383,36 +1493,41 @@ class _PigeonCodec extends StandardMessageCodec {
         final value = readValue(buffer) as int?;
         return value == null ? null : PodcastPlaybackSpeedDto.values[value];
       case 132:
-        return ConnectRequestDto.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : ContentTypeDto.values[value];
       case 133:
-        return PkceAuthRequestDto.decode(readValue(buffer)!);
+        return ContentItemDto.decode(readValue(buffer)!);
       case 134:
-        return PkceAuthResultDto.decode(readValue(buffer)!);
+        return ConnectRequestDto.decode(readValue(buffer)!);
       case 135:
-        return SwapTokenRequestDto.decode(readValue(buffer)!);
+        return PkceAuthRequestDto.decode(readValue(buffer)!);
       case 136:
-        return AlbumDto.decode(readValue(buffer)!);
+        return PkceAuthResultDto.decode(readValue(buffer)!);
       case 137:
-        return ArtistDto.decode(readValue(buffer)!);
+        return SwapTokenRequestDto.decode(readValue(buffer)!);
       case 138:
-        return CapabilitiesDto.decode(readValue(buffer)!);
+        return AlbumDto.decode(readValue(buffer)!);
       case 139:
-        return ConnectionStatusDto.decode(readValue(buffer)!);
+        return ArtistDto.decode(readValue(buffer)!);
       case 140:
-        return CrossfadeStateDto.decode(readValue(buffer)!);
+        return CapabilitiesDto.decode(readValue(buffer)!);
       case 141:
-        return LibraryStateDto.decode(readValue(buffer)!);
+        return ConnectionStatusDto.decode(readValue(buffer)!);
       case 142:
-        return PlayerContextDto.decode(readValue(buffer)!);
+        return CrossfadeStateDto.decode(readValue(buffer)!);
       case 143:
-        return PlayerOptionsDto.decode(readValue(buffer)!);
+        return LibraryStateDto.decode(readValue(buffer)!);
       case 144:
-        return PlayerRestrictionsDto.decode(readValue(buffer)!);
+        return PlayerContextDto.decode(readValue(buffer)!);
       case 145:
-        return TrackDto.decode(readValue(buffer)!);
+        return PlayerOptionsDto.decode(readValue(buffer)!);
       case 146:
-        return PlayerStateDto.decode(readValue(buffer)!);
+        return PlayerRestrictionsDto.decode(readValue(buffer)!);
       case 147:
+        return TrackDto.decode(readValue(buffer)!);
+      case 148:
+        return PlayerStateDto.decode(readValue(buffer)!);
+      case 149:
         return UserStatusDto.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -1937,6 +2052,71 @@ class SpotifyHostApi {
       isNullValid: true,
     );
     return pigeonVar_replyValue as Uint8List?;
+  }
+
+  Future<List<ContentItemDto>> getRecommendedContentItems(
+    ContentTypeDto contentType,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.getRecommendedContentItems$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[contentType],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return (pigeonVar_replyValue! as List<Object?>).cast<ContentItemDto>();
+  }
+
+  Future<List<ContentItemDto>> getChildrenOfContentItem(
+    ContentItemDto item,
+    int limit,
+    int offset,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.getChildrenOfContentItem$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[item, limit, offset],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return (pigeonVar_replyValue! as List<Object?>).cast<ContentItemDto>();
+  }
+
+  Future<void> playContentItem(ContentItemDto item) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.playContentItem$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[item],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   Stream<PlayerContextDto> subscribePlayerContext() {

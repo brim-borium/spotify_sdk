@@ -18,6 +18,7 @@ class WebPlayerDispatcher {
     required this.connectionStatusEventController,
     required this.onSpotifyConnected,
     required this.onSpotifyDisconnected,
+    this.onPlaybackActiveChanged,
   });
 
   /// Event stream controller for player context changes.
@@ -36,6 +37,9 @@ class WebPlayerDispatcher {
   final void Function({String? errorCode, String? errorDetails})
   onSpotifyDisconnected;
 
+  /// Callback when local Web Playback SDK playback becomes active or inactive.
+  final void Function(bool isActive)? onPlaybackActiveChanged;
+
   /// Most recent player state.
   PlayerState? lastPlayerState;
 
@@ -45,7 +49,12 @@ class WebPlayerDispatcher {
       ..addListener(
         'player_state_changed',
         ((WebPlaybackState? state) {
-          if (state == null) return;
+          if (state == null) {
+            lastPlayerState = null;
+            onPlaybackActiveChanged?.call(false);
+            return;
+          }
+          onPlaybackActiveChanged?.call(true);
           final pState = toPlayerState(state);
           if (pState != null) {
             lastPlayerState = pState;

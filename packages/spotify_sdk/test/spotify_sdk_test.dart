@@ -228,6 +228,83 @@ class MockSpotifySdkPlatform extends SpotifySdkPlatform
   }
 
   @override
+  Future<List<SpotifyDevice>> getAvailableDevices() async {
+    calls.add('getAvailableDevices');
+    return [
+      SpotifyDevice(
+        id: 'dev_1',
+        isActive: true,
+        isPrivateSession: false,
+        isRestricted: false,
+        name: 'Speaker',
+        type: 'Speaker',
+        volumePercent: 50,
+        supportsVolume: true,
+      ),
+    ];
+  }
+
+  @override
+  Future<void> transferPlayback(String deviceId, {bool play = false}) async {
+    calls.add('transferPlayback');
+  }
+
+  @override
+  Future<double?> getVolume() async {
+    calls.add('getVolume');
+    return 0.5;
+  }
+
+  @override
+  Future<void> setVolume(double volume, {String? deviceId}) async {
+    calls.add('setVolume');
+  }
+
+  @override
+  Future<PlaybackQueue> getQueue() async {
+    calls.add('getQueue');
+    return PlaybackQueue();
+  }
+
+  @override
+  Future<List<ContentItem>> getRecommendedContentItems([
+    ContentType contentType = ContentType.defaultType,
+  ]) async {
+    calls.add('getRecommendedContentItems');
+    return [
+      ContentItem(
+        id: 'item_1',
+        uri: 'spotify:playlist:1',
+        imageUri: ImageUri('spotify:image:1'),
+        title: 'Recommended',
+        subtitle: 'Subtitle',
+        playable: true,
+        hasChildren: true,
+      ),
+    ];
+  }
+
+  @override
+  Future<List<ContentItem>> getChildrenOfContentItem(
+    ContentItem item, {
+    int limit = 50,
+    int offset = 0,
+  }) async {
+    calls.add('getChildrenOfContentItem');
+    return const [];
+  }
+
+  @override
+  Future<void> playContentItem(ContentItem item) async {
+    calls.add('playContentItem');
+  }
+
+  @override
+  Future<void> setName(String name) async {
+    calls.add('setName');
+  }
+
+  @override
   Stream<PlayerContext> subscribePlayerContext() {
     calls.add('subscribePlayerContext');
     return Stream.value(PlayerContext('title', 'subtitle', 'type', 'uri'));
@@ -454,6 +531,52 @@ void main() {
     test('setRepeatMode delegates to platform', () async {
       await SpotifySdk.setRepeatMode(repeatMode: SpotifyRepeatMode.track);
       expect(mockPlatform.calls, contains('setRepeatMode'));
+    });
+
+    test('getAvailableDevices delegates to platform', () async {
+      final devices = await SpotifySdk.getAvailableDevices();
+      expect(devices, hasLength(1));
+      expect(devices.single.id, equals('dev_1'));
+      expect(mockPlatform.calls, contains('getAvailableDevices'));
+    });
+
+    test('transferPlayback delegates to platform', () async {
+      await SpotifySdk.transferPlayback('dev_1', play: true);
+      expect(mockPlatform.calls, contains('transferPlayback'));
+    });
+
+    test('getVolume and setVolume delegate to platform', () async {
+      expect(await SpotifySdk.getVolume(), equals(0.5));
+      await SpotifySdk.setVolume(0.8, deviceId: 'dev_1');
+      expect(mockPlatform.calls, containsAll(['getVolume', 'setVolume']));
+    });
+
+    test('getQueue delegates to platform', () async {
+      final queue = await SpotifySdk.getQueue();
+      expect(queue.queue, isEmpty);
+      expect(mockPlatform.calls, contains('getQueue'));
+    });
+
+    test('ContentApi methods delegate to platform', () async {
+      final items = await SpotifySdk.getRecommendedContentItems(
+        ContentType.fitness,
+      );
+      expect(items, hasLength(1));
+      await SpotifySdk.getChildrenOfContentItem(items.single);
+      await SpotifySdk.playContentItem(items.single);
+      expect(
+        mockPlatform.calls,
+        containsAll([
+          'getRecommendedContentItems',
+          'getChildrenOfContentItem',
+          'playContentItem',
+        ]),
+      );
+    });
+
+    test('setName delegates to platform', () async {
+      await SpotifySdk.setName('My Player');
+      expect(mockPlatform.calls, contains('setName'));
     });
 
     test('subscribePlayerContext delegates to platform', () async {

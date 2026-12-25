@@ -32,6 +32,9 @@ object SpotifyErrorMapper {
     const val ERROR_GET_CAPABILITIES = "getCapabilitiesError"
     const val ERROR_GET_LIBRARY_STATE = "getLibraryStateError"
     const val ERROR_GET_IMAGE = "getImageError"
+    const val ERROR_GET_RECOMMENDED_CONTENT_ITEMS = "getRecommendedContentItemsError"
+    const val ERROR_GET_CHILDREN_OF_CONTENT_ITEM = "getChildrenOfContentItemError"
+    const val ERROR_PLAY_CONTENT_ITEM = "playContentItemError"
 
     data class ErrorInfo(
         val errorCode: String,

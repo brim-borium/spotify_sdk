@@ -205,6 +205,49 @@ You can also check if the native Spotify application is installed on the user's 
 final isInstalled = await SpotifySdk.isSpotifyInstalled();
 ```
 
+### Volume, Connect Devices, Transfer & Queue
+
+Once authenticated via `SpotifySdk.authorize(...)` (with `user-read-playback-state` and `user-modify-playback-state` scopes), you can control volume, switch between Spotify Connect devices, and inspect the upcoming queue across Android, iOS, and Web:
+
+```dart
+// List available Spotify Connect devices and transfer playback
+final List<SpotifyDevice> devices = await SpotifySdk.getAvailableDevices();
+if (devices.isNotEmpty && devices.first.id != null) {
+  await SpotifySdk.transferPlayback(devices.first.id!, play: true);
+}
+
+// Read and adjust playback volume (0.0..1.0)
+final double? currentVolume = await SpotifySdk.getVolume();
+await SpotifySdk.setVolume(0.75);
+
+// Inspect the currently playing item and upcoming queue
+final PlaybackQueue queue = await SpotifySdk.getQueue();
+```
+
+On Web, `getVolume()` and `setVolume(...)` use the local `Spotify.Player` JS interop when connected (falling back to Spotify Connect REST for remote devices), and `SpotifySdk.setName('My Web Player')` renames the active Web Playback SDK device.
+
+### Native Mobile ContentApi (Android & iOS)
+
+Browse Spotify's recommended home/browse feeds and drill into container items directly via the native App Remote SDK (`SpotifyAppRemote.contentApi` on Android and `SPTAppRemoteContentAPI` on iOS):
+
+```dart
+final List<ContentItem> recommended =
+    await SpotifySdk.getRecommendedContentItems(ContentType.defaultType);
+
+final ContentItem first = recommended.first;
+if (first.hasChildren) {
+  final List<ContentItem> children =
+      await SpotifySdk.getChildrenOfContentItem(first);
+  if (children.isNotEmpty) {
+    await SpotifySdk.playContentItem(children.first);
+  }
+} else if (first.playable) {
+  await SpotifySdk.playContentItem(first);
+}
+```
+
+Calling `ContentApi` methods on Web throws `SpotifyUnimplementedException`.
+
 ### Error Handling
 
 All platforms (Android, iOS, and Web) translate native and HTTP errors into strongly-typed domain exceptions extending `SpotifyException`:
@@ -260,6 +303,8 @@ The playerApi as described [here](https://spotify.github.io/android-sdk/app-remo
 |-------------------------|---|--|---|---|
 | getCrossFadeState       | Gets the current crossfade state | ✔ | ✔ | ✔ |
 | getPlayerState          | Gets the current player state |✔ |  ✔ | ✔ |
+| getQueue                | Gets the currently playing item and upcoming playback queue (PKCE / Connect REST) | ✔ | ✔ | ✔ |
+| getVolume               | Gets the current playback volume `0.0`..`1.0` (Web JS interop / Connect REST) | ✔ | ✔ | ✔ |
 | pause                   | Pauses the current track  |✔ | ✔  | ✔ |
 | play                    | Plays the given spotifyUri |✔ |  ✔ | ✔ |
 | queue                   | Queues given spotifyUri |✔ | ✔  | ✔ |
@@ -269,6 +314,7 @@ The playerApi as described [here](https://spotify.github.io/android-sdk/app-remo
 | setPodcastPlaybackSpeed | Set playback speed for Podcast  | ✔ | ✔ | ❌ |
 | setRepeatMode           | Set the repeat mode | ✔ |  ✔ | ✔ |
 | setShuffle              | Set the shuffle mode | ✔ |  ✔ | ✔ |
+| setVolume               | Sets the playback volume `0.0`..`1.0` (Web JS interop / Connect REST) | ✔ | ✔ | ✔ |
 | skipNext                | Skips to next track | ✔ | ✔  | ✔ |
 | skipPrevious            | Skips to previous track |✔ |  ✔ | ✔ |
 | skipToIndex             | Skips to track at specified index in album or playlist |✔ |  ✔ | ✔ |
@@ -302,11 +348,24 @@ The userApi as described [here](https://spotify.github.io/android-sdk/app-remote
 
 #### Connect Api
 
-The connectApi as described [here](https://spotify.github.io/android-sdk/app-remote-lib/docs/com/spotify/android/appremote/api/ConnectApi.html).
+The connectApi as described [here](https://spotify.github.io/android-sdk/app-remote-lib/docs/com/spotify/android/appremote/api/ConnectApi.html), extended with Spotify Connect REST endpoints (`GET /v1/me/player/devices`, `PUT /v1/me/player`) and Web Playback SDK device naming.
 
 | Function                   | Description                                | Android | iOS | Web |
 |----------------------------|--------------------------------------------|---|---|---|
+| getAvailableDevices        | Lists available Spotify Connect devices (PKCE / Connect REST) | ✔ | ✔ | ✔ |
+| setName                    | Renames the active Spotify Web Playback SDK player device | ❌ | ❌ | ✔ |
 | switchToLocalDevice        | Switch to play music on this (local) device | ✔ | ❌ | ✔ |
+| transferPlayback           | Transfers playback to another Spotify Connect device (PKCE / Connect REST) | ✔ | ✔ | ✔ |
+
+#### Content Api
+
+The native mobile contentApi as described for [Android](https://spotify.github.io/android-sdk/app-remote-lib/docs/com/spotify/android/appremote/api/ContentApi.html) and iOS (`SPTAppRemoteContentAPI`).
+
+| Function                   | Description                                | Android | iOS | Web |
+|----------------------------|--------------------------------------------|---|---|---|
+| getChildrenOfContentItem   | Fetches child items of a container `ContentItem` | ✔ | ✔ | ❌ |
+| getRecommendedContentItems | Fetches recommended `ContentItem` entries for a `ContentType` | ✔ | ✔ | ❌ |
+| playContentItem            | Plays a native `ContentItem` | ✔ | ✔ | ❌ |
 
 ## Migration 
 

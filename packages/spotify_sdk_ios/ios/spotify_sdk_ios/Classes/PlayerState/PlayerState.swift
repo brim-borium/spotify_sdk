@@ -116,4 +116,33 @@ struct State {
             canSave: libraryState.canAdd
         )
     }
+
+    static func sdkContentType(_ dto: ContentTypeDto) -> String {
+        switch dto {
+        case .defaultType:
+            return SPTAppRemoteContentTypeDefault
+        case .navigation:
+            return SPTAppRemoteContentTypeNavigation
+        case .fitness:
+            return SPTAppRemoteContentTypeFitness
+        case .gaming:
+            return SPTAppRemoteContentTypeGaming
+        case .automotive, .wake, .sleep:
+            return SPTAppRemoteContentTypeDefault
+        }
+    }
+
+    static func contentItemDto(_ item: SPTAppRemoteContentItem) -> ContentItemDto {
+        return ContentItemDto(
+            id: item.identifier,
+            uri: item.uri,
+            imageUri: item.imageIdentifier,
+            title: item.title ?? "",
+            subtitle: item.subtitle ?? "",
+            playable: item.isPlayable,
+            hasChildren: item.isContainer,
+            contentDescription: item.contentDescription,
+            isAvailableOffline: item.isAvailableOffline
+        )
+    }
 }

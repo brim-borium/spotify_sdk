@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:spotify_sdk_platform_interface/logging/logger.dart';
 import 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.dart';
 import 'package:spotify_sdk_platform_interface/src/generated/spotify_sdk_api.g.dart';
@@ -79,6 +82,10 @@ class _FakeSpotifyHostApi extends SpotifyHostApi {
   RepeatModeDto? lastRepeatMode;
   PodcastPlaybackSpeedDto? lastPodcastSpeed;
   ImageDimensionDto? lastImageDimension;
+  ContentTypeDto? lastContentType;
+  ContentItemDto? lastContentItem;
+  int? lastContentLimit;
+  int? lastContentOffset;
   final List<String> calledMethods = [];
 
   bool connectResult = true;
@@ -91,6 +98,7 @@ class _FakeSpotifyHostApi extends SpotifyHostApi {
   CapabilitiesDto? capabilitiesResult;
   LibraryStateDto? libraryStateResult;
   Uint8List? imageResult;
+  List<ContentItemDto> contentItemsResult = <ContentItemDto>[];
   Exception? errorToThrow;
 
   int playerStateListenCount = 0;
@@ -301,6 +309,37 @@ class _FakeSpotifyHostApi extends SpotifyHostApi {
     lastImageDimension = dimension;
     _checkError();
     return imageResult;
+  }
+
+  @override
+  Future<List<ContentItemDto>> getRecommendedContentItems(
+    ContentTypeDto contentType,
+  ) async {
+    calledMethods.add('getRecommendedContentItems');
+    lastContentType = contentType;
+    _checkError();
+    return contentItemsResult;
+  }
+
+  @override
+  Future<List<ContentItemDto>> getChildrenOfContentItem(
+    ContentItemDto item,
+    int limit,
+    int offset,
+  ) async {
+    calledMethods.add('getChildrenOfContentItem');
+    lastContentItem = item;
+    lastContentLimit = limit;
+    lastContentOffset = offset;
+    _checkError();
+    return contentItemsResult;
+  }
+
+  @override
+  Future<void> playContentItem(ContentItemDto item) async {
+    calledMethods.add('playContentItem');
+    lastContentItem = item;
+    _checkError();
   }
 
   @override
@@ -953,6 +992,130 @@ void main() {
       expect(errors, hasLength(2));
       expect(fakeApi.playerStateListenCount, equals(3));
       await sub2.cancel();
+    });
+
+    test(
+      'ContentApi methods map ContentType, ContentItem, and pagination',
+      () async {
+        fakeApi.contentItemsResult = [
+          ContentItemDto(
+            id: 'rec_1',
+            uri: 'spotify:playlist:rec1',
+            imageUri: 'spotify:image:rec1',
+            title: 'Workout Mix',
+            subtitle: 'High energy',
+            playable: true,
+            hasChildren: true,
+            contentDescription: 'Curated mix',
+            isAvailableOffline: true,
+          ),
+        ];
+
+        final recommended = await sdk.getRecommendedContentItems(
+          ContentType.fitness,
+        );
+        expect(fakeApi.lastContentType, equals(ContentTypeDto.fitness));
+        expect(recommended, hasLength(1));
+        expect(recommended.single.id, equals('rec_1'));
+        expect(recommended.single.imageUri.raw, equals('spotify:image:rec1'));
+        expect(recommended.single.hasChildren, isTrue);
+        expect(recommended.single.isAvailableOffline, isTrue);
+
+        final children = await sdk.getChildrenOfContentItem(
+          recommended.single,
+          limit: 25,
+          offset: 10,
+        );
+        expect(fakeApi.lastContentItem?.uri, equals('spotify:playlist:rec1'));
+        expect(fakeApi.lastContentLimit, equals(25));
+        expect(fakeApi.lastContentOffset, equals(10));
+        expect(children, hasLength(1));
+
+        await sdk.playContentItem(recommended.single);
+        expect(fakeApi.calledMethods, contains('playContentItem'));
+        expect(fakeApi.lastContentItem?.id, equals('rec_1'));
+
+        for (final pair in <(ContentType, ContentTypeDto)>[
+          (ContentType.defaultType, ContentTypeDto.defaultType),
+          (ContentType.navigation, ContentTypeDto.navigation),
+          (ContentType.fitness, ContentTypeDto.fitness),
+          (ContentType.automotive, ContentTypeDto.automotive),
+          (ContentType.wake, ContentTypeDto.wake),
+          (ContentType.sleep, ContentTypeDto.sleep),
+          (ContentType.gaming, ContentTypeDto.gaming),
+        ]) {
+          await sdk.getRecommendedContentItems(pair.$1);
+          expect(fakeApi.lastContentType, equals(pair.$2));
+        }
+      },
+    );
+
+    test(
+      'Connect REST endpoints reuse active PKCE session on mobile',
+      () async {
+        final store = InMemorySpotifyTokenStore()
+          ..save(
+            const SpotifyToken(
+              clientId: 'cid',
+              accessToken: 'mobile_pkce_token',
+              refreshToken: 'mobile_refresh',
+              expiry: 4102444800,
+            ),
+          );
+        final mockHttp = MockClient((request) async {
+          expect(
+            request.headers['Authorization'],
+            equals('Bearer mobile_pkce_token'),
+          );
+          if (request.url.path == '/v1/me/player/devices') {
+            return http.Response(
+              jsonEncode({
+                'devices': [
+                  {
+                    'id': 'phone_1',
+                    'is_active': true,
+                    'name': 'Pixel',
+                    'type': 'Smartphone',
+                    'volume_percent': 40,
+                    'supports_volume': true,
+                  },
+                ],
+              }),
+              200,
+            );
+          }
+          if (request.url.path == '/v1/me/player/queue') {
+            return http.Response(
+              jsonEncode({'currently_playing': null, 'queue': <dynamic>[]}),
+              200,
+            );
+          }
+          return http.Response('', 204);
+        });
+
+        final mobileSdk = PigeonSpotifySdk(
+          api: fakeApi,
+          authClient: _FakeSpotifyAuthClient(tokenStore: store),
+          httpClient: mockHttp,
+          logger: logger,
+        );
+
+        final devices = await mobileSdk.getAvailableDevices();
+        expect(devices.single.id, equals('phone_1'));
+        expect(await mobileSdk.getVolume(), closeTo(0.4, 0.0001));
+        await mobileSdk.setVolume(0.8);
+        await mobileSdk.transferPlayback('phone_1', play: true);
+        final queue = await mobileSdk.getQueue();
+        expect(queue.queue, isEmpty);
+      },
+    );
+
+    test('setName throws SpotifyUnimplementedException on mobile', () async {
+      await expectLater(
+        () => sdk.setName('Mobile Device'),
+        throwsA(isA<SpotifyUnimplementedException>()),
+      );
+      expect(logger.errors, hasLength(1));
     });
   });
 }
