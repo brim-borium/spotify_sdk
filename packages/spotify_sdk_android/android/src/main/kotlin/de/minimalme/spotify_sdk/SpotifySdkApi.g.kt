@@ -572,6 +572,93 @@ enum class PodcastPlaybackSpeedDto(val raw: Int) {
   }
 }
 
+enum class ContentTypeDto(val raw: Int) {
+  DEFAULT_TYPE(0),
+  NAVIGATION(1),
+  FITNESS(2),
+  AUTOMOTIVE(3),
+  WAKE(4),
+  SLEEP(5),
+  GAMING(6);
+
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): ContentTypeDto? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class ContentItemDto (
+  val id: String,
+  val uri: String,
+  val imageUri: String,
+  val title: String,
+  val subtitle: String,
+  val playable: Boolean,
+  val hasChildren: Boolean,
+  val contentDescription: String? = null,
+  val isAvailableOffline: Boolean
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): ContentItemDto {
+      val id = pigeonVar_list[0] as String
+      val uri = pigeonVar_list[1] as String
+      val imageUri = pigeonVar_list[2] as String
+      val title = pigeonVar_list[3] as String
+      val subtitle = pigeonVar_list[4] as String
+      val playable = pigeonVar_list[5] as Boolean
+      val hasChildren = pigeonVar_list[6] as Boolean
+      val contentDescription = pigeonVar_list[7] as String?
+      val isAvailableOffline = pigeonVar_list[8] as Boolean
+      return ContentItemDto(id, uri, imageUri, title, subtitle, playable, hasChildren, contentDescription, isAvailableOffline)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      id,
+      uri,
+      imageUri,
+      title,
+      subtitle,
+      playable,
+      hasChildren,
+      contentDescription,
+      isAvailableOffline,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as ContentItemDto
+    return SpotifySdkApiPigeonUtils.deepEquals(this.id, other.id) && SpotifySdkApiPigeonUtils.deepEquals(this.uri, other.uri) && SpotifySdkApiPigeonUtils.deepEquals(this.imageUri, other.imageUri) && SpotifySdkApiPigeonUtils.deepEquals(this.title, other.title) && SpotifySdkApiPigeonUtils.deepEquals(this.subtitle, other.subtitle) && SpotifySdkApiPigeonUtils.deepEquals(this.playable, other.playable) && SpotifySdkApiPigeonUtils.deepEquals(this.hasChildren, other.hasChildren) && SpotifySdkApiPigeonUtils.deepEquals(this.contentDescription, other.contentDescription) && SpotifySdkApiPigeonUtils.deepEquals(this.isAvailableOffline, other.isAvailableOffline)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + SpotifySdkApiPigeonUtils.deepHash(this.id)
+    result = 31 * result + SpotifySdkApiPigeonUtils.deepHash(this.uri)
+    result = 31 * result + SpotifySdkApiPigeonUtils.deepHash(this.imageUri)
+    result = 31 * result + SpotifySdkApiPigeonUtils.deepHash(this.title)
+    result = 31 * result + SpotifySdkApiPigeonUtils.deepHash(this.subtitle)
+    result = 31 * result + SpotifySdkApiPigeonUtils.deepHash(this.playable)
+    result = 31 * result + SpotifySdkApiPigeonUtils.deepHash(this.hasChildren)
+    result = 31 * result + SpotifySdkApiPigeonUtils.deepHash(this.contentDescription)
+    result = 31 * result + SpotifySdkApiPigeonUtils.deepHash(this.isAvailableOffline)
+    return result
+  }
+  override fun toString(): String {
+    return "ContentItemDto(id=$id, uri=$uri, imageUri=$imageUri, title=$title, subtitle=$subtitle, playable=$playable, hasChildren=$hasChildren, contentDescription=$contentDescription, isAvailableOffline=$isAvailableOffline)"
+  }
+}
+
 /** Generated class from Pigeon that represents data sent in messages. */
 data class ConnectRequestDto (
   val clientId: String,
@@ -1390,81 +1477,91 @@ private open class SpotifySdkApiPigeonCodec : StandardMessageCodec() {
         }
       }
       132.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          ConnectRequestDto.fromList(it)
+        (readValue(buffer) as Long?)?.let {
+          ContentTypeDto.ofRaw(it.toInt())
         }
       }
       133.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PkceAuthRequestDto.fromList(it)
+          ContentItemDto.fromList(it)
         }
       }
       134.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PkceAuthResultDto.fromList(it)
+          ConnectRequestDto.fromList(it)
         }
       }
       135.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          SwapTokenRequestDto.fromList(it)
+          PkceAuthRequestDto.fromList(it)
         }
       }
       136.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          AlbumDto.fromList(it)
+          PkceAuthResultDto.fromList(it)
         }
       }
       137.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ArtistDto.fromList(it)
+          SwapTokenRequestDto.fromList(it)
         }
       }
       138.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          CapabilitiesDto.fromList(it)
+          AlbumDto.fromList(it)
         }
       }
       139.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          ConnectionStatusDto.fromList(it)
+          ArtistDto.fromList(it)
         }
       }
       140.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          CrossfadeStateDto.fromList(it)
+          CapabilitiesDto.fromList(it)
         }
       }
       141.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          LibraryStateDto.fromList(it)
+          ConnectionStatusDto.fromList(it)
         }
       }
       142.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PlayerContextDto.fromList(it)
+          CrossfadeStateDto.fromList(it)
         }
       }
       143.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PlayerOptionsDto.fromList(it)
+          LibraryStateDto.fromList(it)
         }
       }
       144.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PlayerRestrictionsDto.fromList(it)
+          PlayerContextDto.fromList(it)
         }
       }
       145.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          TrackDto.fromList(it)
+          PlayerOptionsDto.fromList(it)
         }
       }
       146.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PlayerStateDto.fromList(it)
+          PlayerRestrictionsDto.fromList(it)
         }
       }
       147.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          TrackDto.fromList(it)
+        }
+      }
+      148.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          PlayerStateDto.fromList(it)
+        }
+      }
+      149.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           UserStatusDto.fromList(it)
         }
@@ -1486,68 +1583,76 @@ private open class SpotifySdkApiPigeonCodec : StandardMessageCodec() {
         stream.write(131)
         writeValue(stream, value.raw.toLong())
       }
-      is ConnectRequestDto -> {
+      is ContentTypeDto -> {
         stream.write(132)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is PkceAuthRequestDto -> {
+      is ContentItemDto -> {
         stream.write(133)
         writeValue(stream, value.toList())
       }
-      is PkceAuthResultDto -> {
+      is ConnectRequestDto -> {
         stream.write(134)
         writeValue(stream, value.toList())
       }
-      is SwapTokenRequestDto -> {
+      is PkceAuthRequestDto -> {
         stream.write(135)
         writeValue(stream, value.toList())
       }
-      is AlbumDto -> {
+      is PkceAuthResultDto -> {
         stream.write(136)
         writeValue(stream, value.toList())
       }
-      is ArtistDto -> {
+      is SwapTokenRequestDto -> {
         stream.write(137)
         writeValue(stream, value.toList())
       }
-      is CapabilitiesDto -> {
+      is AlbumDto -> {
         stream.write(138)
         writeValue(stream, value.toList())
       }
-      is ConnectionStatusDto -> {
+      is ArtistDto -> {
         stream.write(139)
         writeValue(stream, value.toList())
       }
-      is CrossfadeStateDto -> {
+      is CapabilitiesDto -> {
         stream.write(140)
         writeValue(stream, value.toList())
       }
-      is LibraryStateDto -> {
+      is ConnectionStatusDto -> {
         stream.write(141)
         writeValue(stream, value.toList())
       }
-      is PlayerContextDto -> {
+      is CrossfadeStateDto -> {
         stream.write(142)
         writeValue(stream, value.toList())
       }
-      is PlayerOptionsDto -> {
+      is LibraryStateDto -> {
         stream.write(143)
         writeValue(stream, value.toList())
       }
-      is PlayerRestrictionsDto -> {
+      is PlayerContextDto -> {
         stream.write(144)
         writeValue(stream, value.toList())
       }
-      is TrackDto -> {
+      is PlayerOptionsDto -> {
         stream.write(145)
         writeValue(stream, value.toList())
       }
-      is PlayerStateDto -> {
+      is PlayerRestrictionsDto -> {
         stream.write(146)
         writeValue(stream, value.toList())
       }
-      is UserStatusDto -> {
+      is TrackDto -> {
         stream.write(147)
+        writeValue(stream, value.toList())
+      }
+      is PlayerStateDto -> {
+        stream.write(148)
+        writeValue(stream, value.toList())
+      }
+      is UserStatusDto -> {
+        stream.write(149)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -1585,6 +1690,9 @@ interface SpotifyHostApi {
   fun getCapabilities(callback: (Result<CapabilitiesDto?>) -> Unit)
   fun getLibraryState(spotifyUri: String, callback: (Result<LibraryStateDto?>) -> Unit)
   fun getImage(imageUri: String, dimension: ImageDimensionDto, callback: (Result<ByteArray?>) -> Unit)
+  fun getRecommendedContentItems(contentType: ContentTypeDto, callback: (Result<List<ContentItemDto>>) -> Unit)
+  fun getChildrenOfContentItem(item: ContentItemDto, limit: Long, offset: Long, callback: (Result<List<ContentItemDto>>) -> Unit)
+  fun playContentItem(item: ContentItemDto, callback: (Result<Unit>) -> Unit)
   fun subscribePlayerContext(sink: SpotifySdkApiPigeonEventSink<PlayerContextDto>): AutoCloseable?
   fun subscribePlayerState(sink: SpotifySdkApiPigeonEventSink<PlayerStateDto>): AutoCloseable?
   fun subscribeConnectionStatus(sink: SpotifySdkApiPigeonEventSink<ConnectionStatusDto>): AutoCloseable?
@@ -2094,6 +2202,67 @@ interface SpotifyHostApi {
               } else {
                 val data = result.getOrNull()
                 reply.reply(SpotifySdkApiPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.getRecommendedContentItems$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val contentTypeArg = args[0] as ContentTypeDto
+            api.getRecommendedContentItems(contentTypeArg) { result: Result<List<ContentItemDto>> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(SpotifySdkApiPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(SpotifySdkApiPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.getChildrenOfContentItem$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val itemArg = args[0] as ContentItemDto
+            val limitArg = args[1] as Long
+            val offsetArg = args[2] as Long
+            api.getChildrenOfContentItem(itemArg, limitArg, offsetArg) { result: Result<List<ContentItemDto>> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(SpotifySdkApiPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(SpotifySdkApiPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.playContentItem$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val itemArg = args[0] as ContentItemDto
+            api.playContentItem(itemArg) { result: Result<Unit> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(SpotifySdkApiPigeonUtils.wrapError(error))
+              } else {
+                reply.reply(SpotifySdkApiPigeonUtils.wrapResult(null))
               }
             }
           }

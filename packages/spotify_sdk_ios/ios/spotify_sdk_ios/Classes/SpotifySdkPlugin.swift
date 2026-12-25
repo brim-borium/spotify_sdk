@@ -9,6 +9,7 @@ public class SpotifySdkPlugin: NSObject, FlutterPlugin, SpotifyHostApi {
     private lazy var playerHandler = PlayerHandler(remoteManager: remoteManager)
     private lazy var libraryHandler = LibraryHandler(remoteManager: remoteManager)
     private lazy var imageHandler = ImageHandler(remoteManager: remoteManager)
+    private lazy var contentHandler = ContentHandler(remoteManager: remoteManager)
 
     public static func register(with registrar: FlutterPluginRegistrar) {
         guard !instance.remoteManager.isRegistered else {
@@ -176,6 +177,36 @@ public class SpotifySdkPlugin: NSObject, FlutterPlugin, SpotifyHostApi {
         completion: @escaping (Result<FlutterStandardTypedData?, Error>) -> Void
     ) {
         imageHandler.getImage(imageUri: imageUri, dimension: dimension, completion: completion)
+    }
+
+    // MARK: - SpotifyHostApi (Content API)
+
+    func getRecommendedContentItems(
+        contentType: ContentTypeDto,
+        completion: @escaping (Result<[ContentItemDto], Error>) -> Void
+    ) {
+        contentHandler.getRecommendedContentItems(contentType: contentType, completion: completion)
+    }
+
+    func getChildrenOfContentItem(
+        item: ContentItemDto,
+        limit: Int64,
+        offset: Int64,
+        completion: @escaping (Result<[ContentItemDto], Error>) -> Void
+    ) {
+        contentHandler.getChildrenOfContentItem(
+            item: item,
+            limit: limit,
+            offset: offset,
+            completion: completion
+        )
+    }
+
+    func playContentItem(
+        item: ContentItemDto,
+        completion: @escaping (Result<Void, Error>) -> Void
+    ) {
+        contentHandler.playContentItem(item: item, completion: completion)
     }
 
     // MARK: - SpotifyHostApi (Event Streams)

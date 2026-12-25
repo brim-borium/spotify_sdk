@@ -26,6 +26,40 @@ enum PodcastPlaybackSpeedDto {
   speed300,
 }
 
+enum ContentTypeDto {
+  defaultType,
+  navigation,
+  fitness,
+  automotive,
+  wake,
+  sleep,
+  gaming,
+}
+
+class ContentItemDto {
+  ContentItemDto({
+    required this.id,
+    required this.uri,
+    required this.imageUri,
+    required this.title,
+    required this.subtitle,
+    required this.playable,
+    required this.hasChildren,
+    this.contentDescription,
+    this.isAvailableOffline = false,
+  });
+
+  final String id;
+  final String uri;
+  final String imageUri;
+  final String title;
+  final String subtitle;
+  final bool playable;
+  final bool hasChildren;
+  final String? contentDescription;
+  final bool isAvailableOffline;
+}
+
 class ConnectRequestDto {
   ConnectRequestDto({
     required this.clientId,
@@ -321,6 +355,19 @@ abstract class SpotifyHostApi {
 
   @asyncCallback
   Uint8List? getImage(String imageUri, ImageDimensionDto dimension);
+
+  @asyncCallback
+  List<ContentItemDto> getRecommendedContentItems(ContentTypeDto contentType);
+
+  @asyncCallback
+  List<ContentItemDto> getChildrenOfContentItem(
+    ContentItemDto item,
+    int limit,
+    int offset,
+  );
+
+  @asyncCallback
+  void playContentItem(ContentItemDto item);
 
   @asyncCallback
   Stream<PlayerContextDto> subscribePlayerContext();

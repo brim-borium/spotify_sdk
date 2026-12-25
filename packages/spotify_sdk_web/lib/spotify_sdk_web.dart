@@ -3,8 +3,8 @@ library;
 
 import 'dart:async';
 import 'dart:core';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_web_plugins/flutter_web_plugins.dart';
 import 'package:spotify_sdk_platform_interface/logging/logger.dart';
 import 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.dart'
@@ -74,6 +74,7 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
   late final WebPlayerDispatcher _playerDispatcher;
   late final SpotifyWebApiClient _webApiClient;
   late final WebPlayerManager _playerManager;
+  Capabilities? _lastCapabilities;
 
   /// authentication token error id
   static const String errorAuthenticationTokenError =
@@ -211,14 +212,18 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     required String redirectUrl,
     String? scope,
     bool showDialog = false,
-  }) {
+  }) async {
     _validateCredentials(clientId, redirectUrl);
-    return _authSession.authorize(
+    final token = await _authSession.authorize(
       clientId: clientId,
       redirectUrl: redirectUrl,
       scopes: scope ?? defaultScopes,
       showDialog: showDialog,
     );
+    userStateEventController.add(
+      UserStatus(0, 'OK', 'User authenticated with Spotify'),
+    );
+    return token;
   }
 
   @override
@@ -285,6 +290,10 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     _logger.i('Disconnecting from Spotify...');
     _authSession.clearToken();
     if (_playerManager.currentPlayer == null) {
+      _lastCapabilities = null;
+      userStateEventController.add(
+        UserStatus(1, 'Not Logged In', 'Disconnected from Spotify'),
+      );
       return true;
     } else {
       _playerManager.disconnect();
@@ -435,7 +444,7 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
   Future<Capabilities?> getCapabilities({required String spotifyUri}) =>
       _guard('getCapabilities', () async {
         await _sdkLoader.ensureSdkLoaded();
-        return Capabilities(canPlayOnDemand: true);
+        return _lastCapabilities ?? Capabilities(canPlayOnDemand: true);
       });
 
   @override
@@ -492,6 +501,105 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
   );
 
   @override
+  Future<List<SpotifyDevice>> getAvailableDevices() =>
+      _guard('getAvailableDevices', _webApiClient.getAvailableDevices);
+
+  @override
+  Future<void> transferPlayback(String deviceId, {bool play = false}) => _guard(
+    'transferPlayback',
+    () => _webApiClient.transferPlayback(deviceId, play: play),
+  );
+
+  @override
+  Future<double?> getVolume() => _guard('getVolume', () async {
+    if (_playerManager.hasActivePlayer) {
+      final localVolume = await _playerManager.getVolume();
+      if (localVolume != null) {
+        return localVolume;
+      }
+    }
+    return await _webApiClient.getVolume();
+  });
+
+  @override
+  Future<void> setVolume(double volume, {String? deviceId}) =>
+      _guard('setVolume', () async {
+        if (!volume.isFinite || volume < 0.0 || volume > 1.0) {
+          throw const SpotifyPlaybackException(
+            'Volume must be a finite value between 0.0 and 1.0.',
+            code: 'setVolumeError',
+          );
+        }
+        final trimmedDeviceId = deviceId?.trim();
+        final targetIsLocal =
+            trimmedDeviceId == null ||
+            trimmedDeviceId.isEmpty ||
+            trimmedDeviceId == _playerManager.deviceId;
+        if (targetIsLocal && _playerManager.hasActivePlayer) {
+          await _playerManager.setVolume(volume);
+          return;
+        }
+        await _webApiClient.setVolume(volume, deviceId: trimmedDeviceId);
+      });
+
+  @override
+  Future<PlaybackQueue> getQueue() =>
+      _guard('getQueue', _webApiClient.getQueue);
+
+  @override
+  Future<List<ContentItem>> getRecommendedContentItems([
+    ContentType contentType = ContentType.defaultType,
+  ]) => _guard('getRecommendedContentItems', () async {
+    throw const SpotifyUnimplementedException(
+      'getRecommendedContentItems is only supported on Android and iOS via '
+      'native Spotify App Remote ContentApi.',
+      code: 'unimplemented',
+    );
+  });
+
+  @override
+  Future<List<ContentItem>> getChildrenOfContentItem(
+    ContentItem item, {
+    int limit = 50,
+    int offset = 0,
+  }) => _guard('getChildrenOfContentItem', () async {
+    throw const SpotifyUnimplementedException(
+      'getChildrenOfContentItem is only supported on Android and iOS via '
+      'native Spotify App Remote ContentApi.',
+      code: 'unimplemented',
+    );
+  });
+
+  @override
+  Future<void> playContentItem(ContentItem item) =>
+      _guard('playContentItem', () async {
+        throw const SpotifyUnimplementedException(
+          'playContentItem is only supported on Android and iOS via '
+          'native Spotify App Remote ContentApi.',
+          code: 'unimplemented',
+        );
+      });
+
+  @override
+  Future<void> setName(String name) => _guard('setName', () async {
+    final trimmedName = name.trim();
+    if (trimmedName.isEmpty) {
+      throw const SpotifyConnectionException(
+        'Player name must not be empty.',
+        code: 'setNameError',
+      );
+    }
+    await _sdkLoader.ensureSdkLoaded();
+    if (!_playerManager.hasActivePlayer) {
+      throw const SpotifyConnectionException(
+        'Spotify player not connected!',
+        code: 'errorConnection',
+      );
+    }
+    await _playerManager.setName(trimmedName);
+  });
+
+  @override
   Stream<PlayerContext> subscribePlayerContext() =>
       playerContextEventController.stream;
 
@@ -510,6 +618,19 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
   @override
   Stream<UserStatus> subscribeUserStatus() => userStateEventController.stream;
 
+  /// Exposed for unit tests to verify Web player connected stream emissions.
+  @visibleForTesting
+  void handleSpotifyConnectedForTesting(String deviceId) =>
+      _onSpotifyConnected(deviceId);
+
+  /// Exposed for unit tests to verify Web player disconnect/error emissions.
+  @visibleForTesting
+  void handleSpotifyDisconnectedForTesting({
+    String? errorCode,
+    String? errorDetails,
+  }) =>
+      _onSpotifyDisconnected(errorCode: errorCode, errorDetails: errorDetails);
+
   /// Called when the plugin successfully connects to the spotify web sdk.
   void _onSpotifyConnected(String deviceId) {
     _playerManager.handleConnected(deviceId);
@@ -517,6 +638,14 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     // emit connected event
     connectionStatusEventController.add(
       ConnectionStatus('Spotify SDK connected', '', '', connected: true),
+    );
+
+    // Web Playback SDK requires Spotify Premium, so a ready player can play
+    // on demand and represents a logged-in user session.
+    _lastCapabilities = Capabilities(canPlayOnDemand: true);
+    playerCapabilitiesEventController.add(_lastCapabilities!);
+    userStateEventController.add(
+      UserStatus(0, 'OK', 'Connected to Spotify Web Playback SDK'),
     );
   }
 
@@ -539,5 +668,30 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
         connected: false,
       ),
     );
+
+    if (errorCode == 'Account Error') {
+      _lastCapabilities = Capabilities(canPlayOnDemand: false);
+      playerCapabilitiesEventController.add(_lastCapabilities!);
+      userStateEventController.add(
+        UserStatus(
+          1,
+          'Account Error',
+          errorDetails ?? 'Spotify Premium account required',
+        ),
+      );
+    } else if (errorCode == 'Authentication Error') {
+      userStateEventController.add(
+        UserStatus(
+          1,
+          'Authentication Error',
+          errorDetails ?? 'Spotify authentication failed',
+        ),
+      );
+    } else if (errorCode == null) {
+      _lastCapabilities = null;
+      userStateEventController.add(
+        UserStatus(1, 'Not Logged In', 'Disconnected from Spotify'),
+      );
+    }
   }
 }

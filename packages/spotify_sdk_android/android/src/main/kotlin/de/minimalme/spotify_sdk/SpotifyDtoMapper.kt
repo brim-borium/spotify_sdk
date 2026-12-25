@@ -1,11 +1,14 @@
 package de.minimalme.spotify_sdk
 
+import com.spotify.android.appremote.api.ContentApi
 import com.spotify.protocol.types.Album
 import com.spotify.protocol.types.Artist
 import com.spotify.protocol.types.Capabilities
 import com.spotify.protocol.types.CrossfadeState
 import com.spotify.protocol.types.Image
+import com.spotify.protocol.types.ImageUri
 import com.spotify.protocol.types.LibraryState
+import com.spotify.protocol.types.ListItem
 import com.spotify.protocol.types.PlaybackSpeed
 import com.spotify.protocol.types.PlayerContext
 import com.spotify.protocol.types.PlayerOptions
@@ -126,5 +129,40 @@ object SpotifyDtoMapper {
             playbackOptions = toPlayerOptionsDto(state.playbackOptions),
             playbackRestrictions = toPlayerRestrictionsDto(state.playbackRestrictions),
             track = state.track?.let { toTrackDto(it) },
+        )
+
+    fun toSdkContentType(contentType: ContentTypeDto): String =
+        when (contentType) {
+            ContentTypeDto.DEFAULT_TYPE -> ContentApi.ContentType.DEFAULT
+            ContentTypeDto.NAVIGATION -> ContentApi.ContentType.NAVIGATION
+            ContentTypeDto.FITNESS -> ContentApi.ContentType.FITNESS
+            ContentTypeDto.AUTOMOTIVE -> ContentApi.ContentType.AUTOMOTIVE
+            ContentTypeDto.WAKE -> ContentApi.ContentType.WAKE
+            ContentTypeDto.SLEEP -> ContentApi.ContentType.SLEEP
+            ContentTypeDto.GAMING -> ContentApi.ContentType.DEFAULT
+        }
+
+    fun toContentItemDto(item: ListItem): ContentItemDto =
+        ContentItemDto(
+            id = item.id ?: "",
+            uri = item.uri ?: "",
+            imageUri = item.imageUri?.raw ?: "",
+            title = item.title ?: "",
+            subtitle = item.subtitle ?: "",
+            playable = item.playable,
+            hasChildren = item.hasChildren,
+            contentDescription = null,
+            isAvailableOffline = false,
+        )
+
+    fun toSdkListItem(dto: ContentItemDto): ListItem =
+        ListItem(
+            dto.id,
+            dto.uri,
+            ImageUri(dto.imageUri),
+            dto.title,
+            dto.subtitle,
+            dto.playable,
+            dto.hasChildren,
         )
 }

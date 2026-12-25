@@ -3,20 +3,25 @@ import 'dart:typed_data';
 
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:spotify_sdk_auth/spotify_sdk_auth.dart';
+import 'package:spotify_sdk_platform_interface/enums/content_type_enum.dart';
 import 'package:spotify_sdk_platform_interface/enums/image_dimension_enum.dart';
 import 'package:spotify_sdk_platform_interface/enums/podcast_playback_speed.dart';
 import 'package:spotify_sdk_platform_interface/enums/repeat_mode_enum.dart';
 import 'package:spotify_sdk_platform_interface/models/capabilities.dart';
 import 'package:spotify_sdk_platform_interface/models/connection_status.dart';
+import 'package:spotify_sdk_platform_interface/models/content_item.dart';
 import 'package:spotify_sdk_platform_interface/models/crossfade_state.dart';
 import 'package:spotify_sdk_platform_interface/models/image_uri.dart';
 import 'package:spotify_sdk_platform_interface/models/library_state.dart';
+import 'package:spotify_sdk_platform_interface/models/playback_queue.dart';
 import 'package:spotify_sdk_platform_interface/models/player_context.dart';
 import 'package:spotify_sdk_platform_interface/models/player_state.dart';
+import 'package:spotify_sdk_platform_interface/models/spotify_device.dart';
 import 'package:spotify_sdk_platform_interface/models/user_status.dart';
 import 'package:spotify_sdk_platform_interface/src/pigeon_spotify_sdk.dart';
 
 export 'package:spotify_sdk_auth/spotify_sdk_auth.dart';
+export 'package:spotify_sdk_platform_interface/enums/content_type_enum.dart';
 export 'package:spotify_sdk_platform_interface/enums/image_dimension_enum.dart';
 export 'package:spotify_sdk_platform_interface/enums/podcast_playback_speed.dart';
 export 'package:spotify_sdk_platform_interface/enums/repeat_mode_enum.dart';
@@ -27,16 +32,20 @@ export 'package:spotify_sdk_platform_interface/models/album.dart';
 export 'package:spotify_sdk_platform_interface/models/artist.dart';
 export 'package:spotify_sdk_platform_interface/models/capabilities.dart';
 export 'package:spotify_sdk_platform_interface/models/connection_status.dart';
+export 'package:spotify_sdk_platform_interface/models/content_item.dart';
 export 'package:spotify_sdk_platform_interface/models/crossfade_state.dart';
 export 'package:spotify_sdk_platform_interface/models/image_uri.dart';
 export 'package:spotify_sdk_platform_interface/models/library_state.dart';
+export 'package:spotify_sdk_platform_interface/models/playback_queue.dart';
 export 'package:spotify_sdk_platform_interface/models/player_context.dart';
 export 'package:spotify_sdk_platform_interface/models/player_options.dart';
 export 'package:spotify_sdk_platform_interface/models/player_restrictions.dart';
 export 'package:spotify_sdk_platform_interface/models/player_state.dart';
+export 'package:spotify_sdk_platform_interface/models/spotify_device.dart';
 export 'package:spotify_sdk_platform_interface/models/track.dart';
 export 'package:spotify_sdk_platform_interface/models/user_status.dart';
 export 'package:spotify_sdk_platform_interface/src/pigeon_spotify_sdk.dart';
+export 'package:spotify_sdk_platform_interface/src/spotify_connect_api_client.dart';
 
 /// The interface that implementations of spotify_sdk must implement.
 abstract class SpotifySdkPlatform extends PlatformInterface
@@ -281,6 +290,68 @@ abstract class SpotifySdkPlatform extends PlatformInterface
   /// Sets the repeat mode.
   Future<void> setRepeatMode({required SpotifyRepeatMode repeatMode}) {
     throw UnimplementedError('setRepeatMode() has not been implemented.');
+  }
+
+  /// Gets the user's available Spotify Connect devices via
+  /// `GET /v1/me/player/devices`.
+  Future<List<SpotifyDevice>> getAvailableDevices() {
+    throw UnimplementedError('getAvailableDevices() has not been implemented.');
+  }
+
+  /// Transfers playback to the Spotify Connect device with [deviceId] via
+  /// `PUT /v1/me/player`.
+  Future<void> transferPlayback(String deviceId, {bool play = false}) {
+    throw UnimplementedError('transferPlayback() has not been implemented.');
+  }
+
+  /// Gets the current playback volume (`0.0`..`1.0`), or `null` if unavailable.
+  Future<double?> getVolume() {
+    throw UnimplementedError('getVolume() has not been implemented.');
+  }
+
+  /// Sets the playback volume (`0.0`..`1.0`), optionally targeting [deviceId].
+  Future<void> setVolume(double volume, {String? deviceId}) {
+    throw UnimplementedError('setVolume() has not been implemented.');
+  }
+
+  /// Gets the user's current playback queue via `GET /v1/me/player/queue`.
+  Future<PlaybackQueue> getQueue() {
+    throw UnimplementedError('getQueue() has not been implemented.');
+  }
+
+  /// Gets recommended content items from the native Spotify App Remote
+  /// `ContentApi` (Android & iOS).
+  Future<List<ContentItem>> getRecommendedContentItems([
+    ContentType contentType = ContentType.defaultType,
+  ]) {
+    throw UnimplementedError(
+      'getRecommendedContentItems() has not been implemented.',
+    );
+  }
+
+  /// Gets child content items for a container [ContentItem] from the native
+  /// Spotify App Remote `ContentApi` (Android & iOS).
+  Future<List<ContentItem>> getChildrenOfContentItem(
+    ContentItem item, {
+    int limit = 50,
+    int offset = 0,
+  }) {
+    throw UnimplementedError(
+      'getChildrenOfContentItem() has not been implemented.',
+    );
+  }
+
+  /// Plays a [ContentItem] via the native Spotify App Remote `ContentApi`
+  /// (Android & iOS).
+  Future<void> playContentItem(ContentItem item) {
+    throw UnimplementedError('playContentItem() has not been implemented.');
+  }
+
+  /// Renames the active Spotify Web Playback SDK player device.
+  ///
+  /// Supported on Web; throws [SpotifyUnimplementedException] on mobile.
+  Future<void> setName(String name) {
+    throw UnimplementedError('setName() has not been implemented.');
   }
 
   /// Subscribes to the [PlayerContext] and returns it.

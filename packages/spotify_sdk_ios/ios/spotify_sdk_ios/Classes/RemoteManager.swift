@@ -19,9 +19,14 @@ class RemoteManager: NSObject {
     )
     let capabilitiesHandler = CapabilitiesHandler()
     let userStatusHandler = UserStatusHandler()
+    private var detachHooks: [() -> Void] = []
 
     override init() {
         super.init()
+    }
+
+    func addDetachHook(_ hook: @escaping () -> Void) {
+        detachHooks.append(hook)
     }
 
     func attachAppRemote(_ appRemote: SPTAppRemote) {
@@ -35,6 +40,7 @@ class RemoteManager: NSObject {
         playerStateHandler.setAppRemote(nil)
         playerContextHandler.setAppRemote(nil)
         capabilitiesHandler.setAppRemote(nil)
+        detachHooks.forEach { $0() }
         appRemote = nil
     }
 }

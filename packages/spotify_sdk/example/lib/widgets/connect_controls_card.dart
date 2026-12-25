@@ -1,0 +1,239 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:spotify_sdk_example/controllers/spotify_controller.dart';
+import 'package:spotify_sdk_example/theme/spotify_theme.dart';
+
+/// Card showcasing Volume, Spotify Connect Devices/Transfer, Queue inspection,
+/// and Web player naming.
+class ConnectControlsCard extends StatefulWidget {
+  /// Creates a [ConnectControlsCard].
+  const new({required this.controller, super.key});
+
+  /// Reference to [SpotifyController].
+  final SpotifyController controller;
+
+  @override
+  State<ConnectControlsCard> createState() => _ConnectControlsCardState();
+}
+
+class _ConnectControlsCardState extends State<ConnectControlsCard> {
+  final TextEditingController _playerNameController = TextEditingController(
+    text: 'Spotify SDK Web Showcase',
+  );
+  double _sliderVolume = 0.5;
+
+  @override
+  void dispose() {
+    _playerNameController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final effectiveVolume = widget.controller.volume ?? _sliderVolume;
+        final devices = widget.controller.devices;
+        final queue = widget.controller.playbackQueue;
+
+        return Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: SpotifyTheme.surfaceWhite,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: SpotifyTheme.borderLight),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(
+                    Icons.speaker_group_rounded,
+                    color: SpotifyTheme.pastelMint,
+                    size: 20,
+                  ),
+                  SizedBox(width: 8),
+                  Text(
+                    'Volume, Connect Devices & Queue',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: SpotifyTheme.textDarkPrimary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+
+              // Volume Control
+              Row(
+                children: [
+                  const Icon(
+                    Icons.volume_up_rounded,
+                    size: 18,
+                    color: SpotifyTheme.textDarkSecondary,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Volume (${(effectiveVolume * 100).round()}%)',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: SpotifyTheme.textDarkSecondary,
+                    ),
+                  ),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: () => unawaited(widget.controller.getVolume()),
+                    child: const Text('Read'),
+                  ),
+                ],
+              ),
+              Slider(
+                value: effectiveVolume.clamp(0.0, 1.0),
+                onChanged: (value) {
+                  setState(() {
+                    _sliderVolume = value;
+                  });
+                },
+                onChangeEnd: (value) {
+                  unawaited(widget.controller.setVolume(value));
+                },
+              ),
+
+              const SizedBox(height: 12),
+
+              // Connect Devices & Queue Fetch Buttons
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        unawaited(widget.controller.getAvailableDevices()),
+                    icon: const Icon(Icons.devices_rounded),
+                    label: const Text('Fetch Devices'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => unawaited(widget.controller.getQueue()),
+                    icon: const Icon(Icons.queue_music_rounded),
+                    label: const Text('Inspect Queue'),
+                  ),
+                ],
+              ),
+
+              if (devices.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                const Text(
+                  'Available Devices',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: SpotifyTheme.textDarkSecondary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                for (final device in devices)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      device.isActive
+                          ? Icons.cast_connected_rounded
+                          : Icons.cast_rounded,
+                      color: device.isActive
+                          ? SpotifyTheme.pastelMint
+                          : SpotifyTheme.textDarkSecondary,
+                    ),
+                    title: Text(device.name),
+                    subtitle: Text(
+                      '${device.type} • '
+                      '${device.volumePercent ?? 'N/A'}'
+                      '${device.volumePercent != null ? '%' : ''}',
+                    ),
+                    trailing: device.id != null
+                        ? TextButton(
+                            onPressed: () => unawaited(
+                              widget.controller.transferPlayback(device.id!),
+                            ),
+                            child: const Text('Transfer'),
+                          )
+                        : null,
+                  ),
+              ],
+
+              if (queue != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Up Next (${queue.queue.length})',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: SpotifyTheme.textDarkSecondary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                if (queue.currentlyPlaying != null)
+                  Text(
+                    'Now: ${queue.currentlyPlaying!.name}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: SpotifyTheme.textDarkPrimary,
+                    ),
+                  ),
+                for (final track in queue.queue.take(5))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      '• ${track.name} — ${track.artist.name ?? ""}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: SpotifyTheme.textDarkSecondary,
+                      ),
+                    ),
+                  ),
+              ],
+
+              if (kIsWeb) ...[
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _playerNameController,
+                        decoration: InputDecoration(
+                          labelText: 'Web Player Name',
+                          isDense: true,
+                          filled: true,
+                          fillColor: SpotifyTheme.backgroundLight,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton(
+                      onPressed: () {
+                        final name = _playerNameController.text.trim();
+                        if (name.isNotEmpty) {
+                          unawaited(widget.controller.setName(name));
+                        }
+                      },
+                      child: const Text('Rename'),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

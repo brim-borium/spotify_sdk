@@ -19,11 +19,17 @@ class SpotifyWebApiClient {
     Logger? logger,
   }) : _authSession = authSession ?? SpotifyAuthSession(),
        _httpClient = httpClient ?? http.Client(),
-       _logger = logger ?? Logger();
+       _logger = logger ?? Logger() {
+    _connectApiClient = SpotifyConnectApiClient(
+      tokenProvider: _authSession,
+      httpClient: _httpClient,
+    );
+  }
 
   final SpotifyAccessTokenProvider _authSession;
   final http.Client _httpClient;
   final Logger _logger;
+  late final SpotifyConnectApiClient _connectApiClient;
 
   static const String _playerBaseUrl = 'https://api.spotify.com/v1/me/player';
 
@@ -291,6 +297,26 @@ class SpotifyWebApiClient {
       ),
     );
   }
+
+  /// Gets the user's available Spotify Connect devices via
+  /// `GET /v1/me/player/devices`.
+  Future<List<SpotifyDevice>> getAvailableDevices() =>
+      _connectApiClient.getAvailableDevices();
+
+  /// Transfers playback to [deviceId] via `PUT /v1/me/player`.
+  Future<void> transferPlayback(String deviceId, {bool play = false}) =>
+      _connectApiClient.transferPlayback(deviceId, play: play);
+
+  /// Gets the active Spotify Connect device volume (`0.0`..`1.0`) via
+  /// `GET /v1/me/player/devices`.
+  Future<double?> getVolume() => _connectApiClient.getVolume();
+
+  /// Sets playback volume (`0.0`..`1.0`) via `PUT /v1/me/player/volume`.
+  Future<void> setVolume(double volume, {String? deviceId}) =>
+      _connectApiClient.setVolume(volume, deviceId: deviceId);
+
+  /// Gets the user's current playback queue via `GET /v1/me/player/queue`.
+  Future<PlaybackQueue> getQueue() => _connectApiClient.getQueue();
 
   String _requireSpotifyUri(String spotifyUri) {
     final trimmed = spotifyUri.trim();

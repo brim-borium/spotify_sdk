@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:http/http.dart' as http;
 import 'package:spotify_sdk_platform_interface/logging/logger.dart';
 import 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.dart';
 import 'package:spotify_sdk_platform_interface/src/generated/spotify_sdk_api.g.dart';
@@ -10,23 +11,31 @@ import 'package:spotify_sdk_platform_interface/src/generated/spotify_sdk_api.g.d
 /// and iOS.
 class PigeonSpotifySdk extends SpotifySdkPlatform {
   /// Creates a [PigeonSpotifySdk], optionally taking a custom [api],
-  /// [authClient], [logger], and [random] source for testing.
+  /// [authClient], [connectApiClient], [httpClient], [logger], and [random]
+  /// source for testing.
   new({
     SpotifyHostApi? api,
     SpotifyAuthClient? authClient,
+    SpotifyConnectApiClient? connectApiClient,
+    http.Client? httpClient,
     Logger? logger,
     math.Random? random,
   }) : _api = api ?? SpotifyHostApi(),
        _authClient = authClient ?? SpotifyAuthClient(random: random),
        _ownsAuthClient = authClient == null,
        _logger = logger ?? Logger(),
-       _random = random;
+       _random = random {
+    _connectApiClient =
+        connectApiClient ??
+        SpotifyConnectApiClient(tokenProvider: this, httpClient: httpClient);
+  }
 
   final SpotifyHostApi _api;
   final Logger _logger;
   final math.Random? _random;
   SpotifyAuthClient _authClient;
   bool _ownsAuthClient;
+  late final SpotifyConnectApiClient _connectApiClient;
 
   Stream<PlayerContext>? _playerContextStream;
   Stream<PlayerState>? _playerStateStream;
@@ -422,6 +431,68 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
   );
 
   @override
+  Future<List<SpotifyDevice>> getAvailableDevices() =>
+      _guard('getAvailableDevices', _connectApiClient.getAvailableDevices);
+
+  @override
+  Future<void> transferPlayback(String deviceId, {bool play = false}) => _guard(
+    'transferPlayback',
+    () => _connectApiClient.transferPlayback(deviceId, play: play),
+  );
+
+  @override
+  Future<double?> getVolume() =>
+      _guard('getVolume', _connectApiClient.getVolume);
+
+  @override
+  Future<void> setVolume(double volume, {String? deviceId}) => _guard(
+    'setVolume',
+    () => _connectApiClient.setVolume(volume, deviceId: deviceId),
+  );
+
+  @override
+  Future<PlaybackQueue> getQueue() =>
+      _guard('getQueue', _connectApiClient.getQueue);
+
+  @override
+  Future<List<ContentItem>> getRecommendedContentItems([
+    ContentType contentType = ContentType.defaultType,
+  ]) => _guard('getRecommendedContentItems', () async {
+    final dtos = await _api.getRecommendedContentItems(
+      _toContentTypeDto(contentType),
+    );
+    return dtos.map(_toContentItem).toList();
+  });
+
+  @override
+  Future<List<ContentItem>> getChildrenOfContentItem(
+    ContentItem item, {
+    int limit = 50,
+    int offset = 0,
+  }) => _guard('getChildrenOfContentItem', () async {
+    final dtos = await _api.getChildrenOfContentItem(
+      _toContentItemDto(item),
+      limit,
+      offset,
+    );
+    return dtos.map(_toContentItem).toList();
+  });
+
+  @override
+  Future<void> playContentItem(ContentItem item) => _guard(
+    'playContentItem',
+    () => _api.playContentItem(_toContentItemDto(item)),
+  );
+
+  @override
+  Future<void> setName(String name) => _guard('setName', () async {
+    throw const SpotifyUnimplementedException(
+      'setName is only supported on Web.',
+      code: 'unimplemented',
+    );
+  });
+
+  @override
   Stream<PlayerContext> subscribePlayerContext() =>
       _playerContextStream ??= _createBroadcastStream(
         method: 'subscribePlayerContext',
@@ -582,4 +653,47 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
 
   static UserStatus _toUserStatus(UserStatusDto dto) =>
       UserStatus(dto.code, dto.shortMessage, dto.longMessage);
+
+  static ContentTypeDto _toContentTypeDto(ContentType contentType) {
+    switch (contentType) {
+      case ContentType.defaultType:
+        return ContentTypeDto.defaultType;
+      case ContentType.navigation:
+        return ContentTypeDto.navigation;
+      case ContentType.fitness:
+        return ContentTypeDto.fitness;
+      case ContentType.automotive:
+        return ContentTypeDto.automotive;
+      case ContentType.wake:
+        return ContentTypeDto.wake;
+      case ContentType.sleep:
+        return ContentTypeDto.sleep;
+      case ContentType.gaming:
+        return ContentTypeDto.gaming;
+    }
+  }
+
+  static ContentItem _toContentItem(ContentItemDto dto) => ContentItem(
+    id: dto.id,
+    uri: dto.uri,
+    imageUri: ImageUri(dto.imageUri),
+    title: dto.title,
+    subtitle: dto.subtitle,
+    playable: dto.playable,
+    hasChildren: dto.hasChildren,
+    contentDescription: dto.contentDescription,
+    isAvailableOffline: dto.isAvailableOffline,
+  );
+
+  static ContentItemDto _toContentItemDto(ContentItem item) => ContentItemDto(
+    id: item.id,
+    uri: item.uri,
+    imageUri: item.imageUri.raw,
+    title: item.title,
+    subtitle: item.subtitle,
+    playable: item.playable,
+    hasChildren: item.hasChildren,
+    contentDescription: item.contentDescription,
+    isAvailableOffline: item.isAvailableOffline,
+  );
 }

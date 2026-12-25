@@ -1,0 +1,410 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.dart';
+
+class _FixedTokenProvider implements SpotifyAccessTokenProvider {
+  new(this.token);
+
+  final String token;
+  int callCount = 0;
+
+  @override
+  Future<String> getValidAccessToken({bool forceRefresh = false}) async {
+    callCount++;
+    return token;
+  }
+}
+
+void main() {
+  group('New domain models JSON serialization', () {
+    test('SpotifyDevice roundtrips JSON with snake_case keys', () {
+      final json = <String, dynamic>{
+        'id': 'device_123',
+        'is_active': true,
+        'is_private_session': false,
+        'is_restricted': false,
+        'name': 'Living Room Speaker',
+        'type': 'Speaker',
+        'volume_percent': 65,
+        'supports_volume': true,
+      };
+      final device = SpotifyDevice.fromJson(json);
+      expect(device.id, equals('device_123'));
+      expect(device.isActive, isTrue);
+      expect(device.isPrivateSession, isFalse);
+      expect(device.isRestricted, isFalse);
+      expect(device.name, equals('Living Room Speaker'));
+      expect(device.type, equals('Speaker'));
+      expect(device.volumePercent, equals(65));
+      expect(device.supportsVolume, isTrue);
+      expect(device.toJson(), equals(json));
+    });
+
+    test('ContentItem roundtrips JSON with snake_case keys', () {
+      final item = ContentItem(
+        id: 'item_1',
+        uri: 'spotify:playlist:abc',
+        imageUri: ImageUri('spotify:image:xyz'),
+        title: 'Daily Mix 1',
+        subtitle: 'Made for you',
+        playable: true,
+        hasChildren: true,
+        contentDescription: 'Personalized playlist',
+        isAvailableOffline: true,
+      );
+      final encoded =
+          jsonDecode(jsonEncode(item.toJson())) as Map<String, dynamic>;
+      final decoded = ContentItem.fromJson(encoded);
+      expect(decoded.id, equals('item_1'));
+      expect(decoded.uri, equals('spotify:playlist:abc'));
+      expect(decoded.imageUri.raw, equals('spotify:image:xyz'));
+      expect(decoded.title, equals('Daily Mix 1'));
+      expect(decoded.subtitle, equals('Made for you'));
+      expect(decoded.playable, isTrue);
+      expect(decoded.hasChildren, isTrue);
+      expect(decoded.contentDescription, equals('Personalized playlist'));
+      expect(decoded.isAvailableOffline, isTrue);
+    });
+
+    test('PlaybackQueue roundtrips JSON with defaults', () {
+      final empty = PlaybackQueue.fromJson(const <String, dynamic>{});
+      expect(empty.currentlyPlaying, isNull);
+      expect(empty.queue, isEmpty);
+
+      final track = Track(
+        Album('Album', 'spotify:album:1'),
+        Artist('Artist', 'spotify:artist:1'),
+        [Artist('Artist', 'spotify:artist:1')],
+        180000,
+        ImageUri('https://i.scdn.co/image/1'),
+        'Song',
+        'spotify:track:1',
+        null,
+        isEpisode: false,
+        isPodcast: false,
+      );
+      final queue = PlaybackQueue(currentlyPlaying: track, queue: [track]);
+      final encoded =
+          jsonDecode(jsonEncode(queue.toJson())) as Map<String, dynamic>;
+      final decoded = PlaybackQueue.fromJson(encoded);
+      expect(decoded.currentlyPlaying?.uri, equals('spotify:track:1'));
+      expect(decoded.queue, hasLength(1));
+      expect(decoded.queue.single.name, equals('Song'));
+    });
+  });
+
+  group('SpotifyConnectApiClient', () {
+    late _FixedTokenProvider tokenProvider;
+
+    setUp(() {
+      tokenProvider = _FixedTokenProvider('pkce_bearer_token');
+    });
+
+    test('getAvailableDevices parses devices and sends bearer auth', () async {
+      late http.Request captured;
+      final client = SpotifyConnectApiClient(
+        tokenProvider: tokenProvider,
+        httpClient: MockClient((request) async {
+          captured = request;
+          return http.Response(
+            jsonEncode({
+              'devices': [
+                {
+                  'id': 'dev_1',
+                  'is_active': true,
+                  'is_private_session': false,
+                  'is_restricted': false,
+                  'name': 'MacBook Pro',
+                  'type': 'Computer',
+                  'volume_percent': 80,
+                  'supports_volume': true,
+                },
+                {
+                  'id': null,
+                  'is_active': false,
+                  'name': 'Car',
+                  'type': 'Automobile',
+                  'volume_percent': null,
+                },
+              ],
+            }),
+            200,
+          );
+        }),
+      );
+
+      final devices = await client.getAvailableDevices();
+      expect(captured.method, equals('GET'));
+      expect(captured.url.path, equals('/v1/me/player/devices'));
+      expect(
+        captured.headers['Authorization'],
+        equals('Bearer pkce_bearer_token'),
+      );
+      expect(devices, hasLength(2));
+      expect(devices.first.id, equals('dev_1'));
+      expect(devices.first.isActive, isTrue);
+      expect(devices.first.volumePercent, equals(80));
+      expect(devices.last.id, isNull);
+      expect(devices.last.volumePercent, isNull);
+    });
+
+    test('getAvailableDevices returns empty list on 204', () async {
+      final client = SpotifyConnectApiClient(
+        tokenProvider: tokenProvider,
+        httpClient: MockClient((_) async => http.Response('', 204)),
+      );
+
+      expect(await client.getAvailableDevices(), isEmpty);
+    });
+
+    test('transferPlayback sends PUT /v1/me/player with play flag', () async {
+      late http.Request captured;
+      final client = SpotifyConnectApiClient(
+        tokenProvider: tokenProvider,
+        httpClient: MockClient((request) async {
+          captured = request;
+          return http.Response('', 204);
+        }),
+      );
+
+      await client.transferPlayback('dev_target', play: true);
+      expect(captured.method, equals('PUT'));
+      expect(captured.url.path, equals('/v1/me/player'));
+      expect(
+        jsonDecode(captured.body),
+        equals({
+          'device_ids': ['dev_target'],
+          'play': true,
+        }),
+      );
+    });
+
+    test('transferPlayback rejects blank deviceId', () async {
+      final client = SpotifyConnectApiClient(
+        tokenProvider: tokenProvider,
+        httpClient: MockClient((_) async => http.Response('', 204)),
+      );
+
+      await expectLater(
+        () => client.transferPlayback('   '),
+        throwsA(isA<SpotifyConnectionException>()),
+      );
+    });
+
+    test('getVolume returns active device volume or null', () async {
+      final activeClient = SpotifyConnectApiClient(
+        tokenProvider: tokenProvider,
+        httpClient: MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'devices': [
+                {
+                  'id': 'd1',
+                  'is_active': false,
+                  'name': 'Idle',
+                  'type': 'Speaker',
+                  'volume_percent': 20,
+                },
+                {
+                  'id': 'd2',
+                  'is_active': true,
+                  'name': 'Active',
+                  'type': 'Computer',
+                  'volume_percent': 75,
+                },
+              ],
+            }),
+            200,
+          ),
+        ),
+      );
+      expect(await activeClient.getVolume(), closeTo(0.75, 0.0001));
+
+      final noVolumeClient = SpotifyConnectApiClient(
+        tokenProvider: tokenProvider,
+        httpClient: MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'devices': [
+                {
+                  'id': 'd3',
+                  'is_active': true,
+                  'name': 'iPhone',
+                  'type': 'Smartphone',
+                  'volume_percent': null,
+                },
+              ],
+            }),
+            200,
+          ),
+        ),
+      );
+      expect(await noVolumeClient.getVolume(), isNull);
+    });
+
+    test(
+      'setVolume sends PUT /v1/me/player/volume and validates bounds',
+      () async {
+        late http.Request captured;
+        final client = SpotifyConnectApiClient(
+          tokenProvider: tokenProvider,
+          httpClient: MockClient((request) async {
+            captured = request;
+            return http.Response('', 204);
+          }),
+        );
+
+        await client.setVolume(0.64, deviceId: 'dev_42');
+        expect(captured.method, equals('PUT'));
+        expect(captured.url.path, equals('/v1/me/player/volume'));
+        expect(captured.url.queryParameters['volume_percent'], equals('64'));
+        expect(captured.url.queryParameters['device_id'], equals('dev_42'));
+
+        for (final invalid in [-0.01, 1.01, double.nan, double.infinity]) {
+          await expectLater(
+            () => client.setVolume(invalid),
+            throwsA(isA<SpotifyPlaybackException>()),
+          );
+        }
+      },
+    );
+
+    test('getQueue parses TrackObject and EpisodeObject payloads', () async {
+      final client = SpotifyConnectApiClient(
+        tokenProvider: tokenProvider,
+        httpClient: MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'currently_playing': {
+                'type': 'track',
+                'name': 'Current Song',
+                'uri': 'spotify:track:cur',
+                'duration_ms': 210000,
+                'album': {
+                  'name': 'Current Album',
+                  'uri': 'spotify:album:cur',
+                  'images': [
+                    {'url': 'https://i.scdn.co/image/cur'},
+                  ],
+                },
+                'artists': [
+                  {'name': 'Artist A', 'uri': 'spotify:artist:a'},
+                  {'name': 'Artist B', 'uri': 'spotify:artist:b'},
+                ],
+                'linked_from': {'uri': 'spotify:track:orig'},
+              },
+              'queue': [
+                {
+                  'type': 'episode',
+                  'name': 'Episode 1',
+                  'uri': 'spotify:episode:ep1',
+                  'duration_ms': 1800000,
+                  'images': [
+                    {'url': 'https://i.scdn.co/image/ep1'},
+                  ],
+                  'show': {
+                    'name': 'Tech Podcast',
+                    'uri': 'spotify:show:pod1',
+                    'publisher': 'Podcast Studio',
+                  },
+                },
+              ],
+            }),
+            200,
+          ),
+        ),
+      );
+
+      final result = await client.getQueue();
+      expect(result.currentlyPlaying, isNotNull);
+      expect(result.currentlyPlaying!.name, equals('Current Song'));
+      expect(result.currentlyPlaying!.album.name, equals('Current Album'));
+      expect(result.currentlyPlaying!.artists, hasLength(2));
+      expect(
+        result.currentlyPlaying!.imageUri.raw,
+        equals('https://i.scdn.co/image/cur'),
+      );
+      expect(
+        result.currentlyPlaying!.linkedFromUri,
+        equals('spotify:track:orig'),
+      );
+      expect(result.currentlyPlaying!.isEpisode, isFalse);
+
+      expect(result.queue, hasLength(1));
+      final episode = result.queue.single;
+      expect(episode.name, equals('Episode 1'));
+      expect(episode.album.name, equals('Tech Podcast'));
+      expect(episode.artist.name, equals('Podcast Studio'));
+      expect(episode.isEpisode, isTrue);
+      expect(episode.isPodcast, isTrue);
+      expect(episode.imageUri.raw, equals('https://i.scdn.co/image/ep1'));
+    });
+
+    test('maps HTTP 403 PREMIUM_REQUIRED and 429 Retry-After', () async {
+      final premiumClient = SpotifyConnectApiClient(
+        tokenProvider: tokenProvider,
+        httpClient: MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'error': {
+                'status': 403,
+                'message': 'Player command failed: Premium required',
+                'reason': 'PREMIUM_REQUIRED',
+              },
+            }),
+            403,
+          ),
+        ),
+      );
+      await expectLater(
+        () => premiumClient.transferPlayback('dev_1'),
+        throwsA(isA<SpotifyPremiumRequiredException>()),
+      );
+
+      final rateLimitClient = SpotifyConnectApiClient(
+        tokenProvider: tokenProvider,
+        httpClient: MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'error': {'status': 429, 'message': 'Too many requests'},
+            }),
+            429,
+            headers: {'retry-after': '12'},
+          ),
+        ),
+      );
+      await expectLater(
+        rateLimitClient.getQueue,
+        throwsA(
+          isA<SpotifyRateLimitException>().having(
+            (e) => e.retryAfter,
+            'retryAfter',
+            const Duration(seconds: 12),
+          ),
+        ),
+      );
+    });
+
+    test('preserves underlying transport exception as cause', () async {
+      final rootCause = http.ClientException('socket closed');
+      final failingClient = SpotifyConnectApiClient(
+        tokenProvider: tokenProvider,
+        httpClient: MockClient((_) async => throw rootCause),
+      );
+
+      await expectLater(
+        failingClient.getAvailableDevices,
+        throwsA(
+          isA<SpotifyConnectionException>().having(
+            (e) => e.cause,
+            'cause',
+            same(rootCause),
+          ),
+        ),
+      );
+    });
+  });
+}

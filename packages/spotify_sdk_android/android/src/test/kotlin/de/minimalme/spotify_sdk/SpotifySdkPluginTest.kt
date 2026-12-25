@@ -1,15 +1,19 @@
 package de.minimalme.spotify_sdk
 
 import android.app.Activity
+import com.spotify.android.appremote.api.ContentApi
 import com.spotify.protocol.client.ErrorCallback
 import com.spotify.protocol.client.PendingResult
 import com.spotify.protocol.client.Subscription
 import com.spotify.protocol.types.Image
+import com.spotify.protocol.types.ImageUri
+import com.spotify.protocol.types.ListItem
 import com.spotify.protocol.types.PlaybackSpeed
 import com.spotify.protocol.types.Repeat
 import com.spotify.sdk.android.auth.AuthorizationResponse
 import com.spotify.sdk.android.auth.PKCEInformation
 import de.minimalme.spotify_sdk.handlers.AuthHandler
+import de.minimalme.spotify_sdk.handlers.ContentHandler
 import de.minimalme.spotify_sdk.subscriptions.BaseSubscriptionChannel
 import io.flutter.plugin.common.BasicMessageChannel
 import io.flutter.plugin.common.BinaryMessenger
@@ -77,6 +81,9 @@ class SpotifySdkPluginTest {
             "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.authorizePkce",
             "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.getSwapToken",
             "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.isSpotifyInstalled",
+            "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.getRecommendedContentItems",
+            "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.getChildrenOfContentItem",
+            "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.playContentItem",
             "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.subscribePlayerContext",
             "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.subscribePlayerState",
             "dev.flutter.pigeon.spotify_sdk_platform_interface.SpotifyHostApi.subscribeConnectionStatus",
@@ -442,5 +449,119 @@ class SpotifySdkPluginTest {
         assertEquals(SpotifyErrorMapper.ERROR_PENDING_OPERATION, err?.code)
         assertTrue(err?.message?.contains("getSwapToken") == true)
         assertTrue(err?.message?.contains("authorizePkce") == true)
+    }
+
+    @Test
+    fun dtoMapperMapsContentTypesAndContentItems() {
+        assertEquals(
+            ContentApi.ContentType.DEFAULT,
+            SpotifyDtoMapper.toSdkContentType(ContentTypeDto.DEFAULT_TYPE),
+        )
+        assertEquals(
+            ContentApi.ContentType.NAVIGATION,
+            SpotifyDtoMapper.toSdkContentType(ContentTypeDto.NAVIGATION),
+        )
+        assertEquals(
+            ContentApi.ContentType.FITNESS,
+            SpotifyDtoMapper.toSdkContentType(ContentTypeDto.FITNESS),
+        )
+        assertEquals(
+            ContentApi.ContentType.AUTOMOTIVE,
+            SpotifyDtoMapper.toSdkContentType(ContentTypeDto.AUTOMOTIVE),
+        )
+        assertEquals(
+            ContentApi.ContentType.WAKE,
+            SpotifyDtoMapper.toSdkContentType(ContentTypeDto.WAKE),
+        )
+        assertEquals(
+            ContentApi.ContentType.SLEEP,
+            SpotifyDtoMapper.toSdkContentType(ContentTypeDto.SLEEP),
+        )
+        assertEquals(
+            ContentApi.ContentType.DEFAULT,
+            SpotifyDtoMapper.toSdkContentType(ContentTypeDto.GAMING),
+        )
+
+        val sdkItem = ListItem(
+            "id_1",
+            "spotify:playlist:123",
+            ImageUri("spotify:image:abc"),
+            "Discover Weekly",
+            "Updated Monday",
+            true,
+            true,
+        )
+        val dto = SpotifyDtoMapper.toContentItemDto(sdkItem)
+        assertEquals("id_1", dto.id)
+        assertEquals("spotify:playlist:123", dto.uri)
+        assertEquals("spotify:image:abc", dto.imageUri)
+        assertEquals("Discover Weekly", dto.title)
+        assertEquals("Updated Monday", dto.subtitle)
+        assertTrue(dto.playable)
+        assertTrue(dto.hasChildren)
+
+        val roundTrip = SpotifyDtoMapper.toSdkListItem(dto)
+        assertEquals(sdkItem, roundTrip)
+    }
+
+    @Test
+    fun contentHandlerValidatesArgumentsAndReportsDisconnectedRemote() {
+        val remoteManager = RemoteManager()
+        val handler = ContentHandler(remoteManager)
+
+        var recResult: Result<List<ContentItemDto>>? = null
+        handler.getRecommendedContentItems(ContentTypeDto.DEFAULT_TYPE) { recResult = it }
+        assertEquals(
+            SpotifyErrorMapper.ERROR_SPOTIFY_APP_REMOTE_NULL,
+            (recResult?.exceptionOrNull() as? FlutterError)?.code,
+        )
+
+        val blankItem = ContentItemDto(
+            id = " ",
+            uri = "",
+            imageUri = "",
+            title = "",
+            subtitle = "",
+            playable = false,
+            hasChildren = false,
+            isAvailableOffline = false,
+        )
+        var childrenBlankResult: Result<List<ContentItemDto>>? = null
+        handler.getChildrenOfContentItem(blankItem, 50L, 0L) { childrenBlankResult = it }
+        assertEquals(
+            SpotifyErrorMapper.ERROR_GET_CHILDREN_OF_CONTENT_ITEM,
+            (childrenBlankResult?.exceptionOrNull() as? FlutterError)?.code,
+        )
+
+        var playBlankResult: Result<Unit>? = null
+        handler.playContentItem(blankItem) { playBlankResult = it }
+        assertEquals(
+            SpotifyErrorMapper.ERROR_PLAY_CONTENT_ITEM,
+            (playBlankResult?.exceptionOrNull() as? FlutterError)?.code,
+        )
+
+        val validItem = ContentItemDto(
+            id = "id_1",
+            uri = "spotify:playlist:123",
+            imageUri = "",
+            title = "Mix",
+            subtitle = "",
+            playable = true,
+            hasChildren = true,
+            isAvailableOffline = false,
+        )
+        var childrenDisconnected: Result<List<ContentItemDto>>? = null
+        handler.getChildrenOfContentItem(validItem, 50L, 0L) { childrenDisconnected = it }
+        assertEquals(
+            SpotifyErrorMapper.ERROR_SPOTIFY_APP_REMOTE_NULL,
+            (childrenDisconnected?.exceptionOrNull() as? FlutterError)?.code,
+        )
+
+        var playDisconnected: Result<Unit>? = null
+        handler.playContentItem(validItem) { playDisconnected = it }
+        assertEquals(
+            SpotifyErrorMapper.ERROR_SPOTIFY_APP_REMOTE_NULL,
+            (playDisconnected?.exceptionOrNull() as? FlutterError)?.code,
+        )
     }
 }

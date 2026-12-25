@@ -12,6 +12,8 @@ enum SpotifyErrorCode {
     static let spotifyAppRemoteNull = "spotifyAppRemoteNull"
     static let setPodcastPlaybackSpeedError = "setPodcastPlaybackSpeedError"
     static let libraryError = "libraryError"
+    static let contentApiError = "contentApiError"
+    static let playContentItemError = "playContentItemError"
     static let unimplemented = "Unimplemented"
     static let argumentError = "Argument Error"
 }

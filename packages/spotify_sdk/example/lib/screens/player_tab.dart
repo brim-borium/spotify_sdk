@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:spotify_sdk_example/controllers/spotify_controller.dart';
 import 'package:spotify_sdk_example/widgets/advanced_playback_card.dart';
+import 'package:spotify_sdk_example/widgets/connect_controls_card.dart';
 import 'package:spotify_sdk_example/widgets/connection_status_card.dart';
+import 'package:spotify_sdk_example/widgets/content_browser_card.dart';
 import 'package:spotify_sdk_example/widgets/custom_playback_card.dart';
 import 'package:spotify_sdk_example/widgets/diagnostics_card.dart';
 import 'package:spotify_sdk_example/widgets/library_card.dart';
@@ -32,6 +34,10 @@ class PlayerTab extends StatelessWidget {
         LibraryCard(controller: controller),
         const SizedBox(height: 16),
         AdvancedPlaybackCard(controller: controller),
+        const SizedBox(height: 16),
+        ConnectControlsCard(controller: controller),
+        const SizedBox(height: 16),
+        ContentBrowserCard(controller: controller),
         const SizedBox(height: 16),
         DiagnosticsCard(controller: controller),
       ],

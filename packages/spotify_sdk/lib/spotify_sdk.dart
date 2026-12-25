@@ -239,6 +239,81 @@ class SpotifySdk {
   static Future<void> setRepeatMode({required SpotifyRepeatMode repeatMode}) =>
       SpotifySdkPlatform.instance.setRepeatMode(repeatMode: repeatMode);
 
+  /// Gets the user's available Spotify Connect devices via
+  /// `GET /v1/me/player/devices`.
+  ///
+  /// Requires an active PKCE session with the `user-read-playback-state` scope.
+  static Future<List<SpotifyDevice>> getAvailableDevices() =>
+      SpotifySdkPlatform.instance.getAvailableDevices();
+
+  /// Transfers playback to the Spotify Connect device with [deviceId] via
+  /// `PUT /v1/me/player`.
+  ///
+  /// When [play] is `true`, playback starts immediately on the target device.
+  /// Requires an active PKCE session with the `user-modify-playback-state`
+  /// scope.
+  static Future<void> transferPlayback(String deviceId, {bool play = false}) =>
+      SpotifySdkPlatform.instance.transferPlayback(deviceId, play: play);
+
+  /// Gets the current playback volume (`0.0`..`1.0`), or `null` if unavailable.
+  ///
+  /// On Web, reads the active Web Playback SDK player volume (falling back to
+  /// Spotify Connect). On mobile, reads the active Spotify Connect device
+  /// volume via `GET /v1/me/player/devices`.
+  static Future<double?> getVolume() => SpotifySdkPlatform.instance.getVolume();
+
+  /// Sets the playback volume (`0.0`..`1.0`), optionally targeting [deviceId].
+  ///
+  /// On Web, uses `Spotify.Player.setVolume` for the local player and falls
+  /// back to `PUT /v1/me/player/volume` for remote devices. On mobile, calls
+  /// `PUT /v1/me/player/volume` using the active PKCE session.
+  static Future<void> setVolume(double volume, {String? deviceId}) =>
+      SpotifySdkPlatform.instance.setVolume(volume, deviceId: deviceId);
+
+  /// Gets the user's current playback queue via `GET /v1/me/player/queue`.
+  ///
+  /// Requires an active PKCE session with the `user-read-currently-playing` or
+  /// `user-read-playback-state` scope.
+  static Future<PlaybackQueue> getQueue() =>
+      SpotifySdkPlatform.instance.getQueue();
+
+  /// Gets recommended content items from the native Spotify App Remote
+  /// `ContentApi` (Android & iOS).
+  ///
+  /// Throws [SpotifyUnimplementedException] on Web.
+  static Future<List<ContentItem>> getRecommendedContentItems([
+    ContentType contentType = ContentType.defaultType,
+  ]) => SpotifySdkPlatform.instance.getRecommendedContentItems(contentType);
+
+  /// Gets child items of a container [ContentItem] from the native Spotify App
+  /// Remote `ContentApi` (Android & iOS).
+  ///
+  /// [limit] and [offset] control pagination. Throws
+  /// [SpotifyUnimplementedException] on Web.
+  static Future<List<ContentItem>> getChildrenOfContentItem(
+    ContentItem item, {
+    int limit = 50,
+    int offset = 0,
+  }) => SpotifySdkPlatform.instance.getChildrenOfContentItem(
+    item,
+    limit: limit,
+    offset: offset,
+  );
+
+  /// Plays a [ContentItem] via the native Spotify App Remote `ContentApi`
+  /// (Android & iOS).
+  ///
+  /// Throws [SpotifyUnimplementedException] on Web.
+  static Future<void> playContentItem(ContentItem item) =>
+      SpotifySdkPlatform.instance.playContentItem(item);
+
+  /// Renames the active Spotify Web Playback SDK player device.
+  ///
+  /// Visible across all Spotify Connect devices. Supported on Web; throws
+  /// [SpotifyUnimplementedException] on Android and iOS.
+  static Future<void> setName(String name) =>
+      SpotifySdkPlatform.instance.setName(name);
+
   /// Subscribes to the [PlayerContext] and returns it.
   static Stream<PlayerContext> subscribePlayerContext() =>
       SpotifySdkPlatform.instance.subscribePlayerContext();
