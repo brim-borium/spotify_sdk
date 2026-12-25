@@ -29,6 +29,19 @@ class RemoteManager: NSObject {
         detachHooks.append(hook)
     }
 
+    /// Replaces any existing `SPTAppRemote` cleanly before starting a new
+    /// connection attempt without prematurely subscribing stream handlers.
+    func prepareAppRemote(_ appRemote: SPTAppRemote) {
+        if let existing = self.appRemote, existing !== appRemote {
+            existing.delegate = nil
+            if existing.isConnected {
+                existing.disconnect()
+            }
+            detachAppRemote()
+        }
+        self.appRemote = appRemote
+    }
+
     func attachAppRemote(_ appRemote: SPTAppRemote) {
         self.appRemote = appRemote
         playerStateHandler.setAppRemote(appRemote)
@@ -41,6 +54,7 @@ class RemoteManager: NSObject {
         playerContextHandler.setAppRemote(nil)
         capabilitiesHandler.setAppRemote(nil)
         detachHooks.forEach { $0() }
+        appRemote?.delegate = nil
         appRemote = nil
     }
 }

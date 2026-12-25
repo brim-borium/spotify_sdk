@@ -696,9 +696,17 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
     }
 
     func disconnect(completion: @escaping (Result<Bool, Error>) -> Void) {
-        remoteManager.appRemote?.disconnect()
+        if let existing = remoteManager.appRemote {
+            existing.delegate = nil
+            if existing.isConnected {
+                existing.disconnect()
+            }
+        }
         remoteManager.detachAppRemote()
         remoteManager.userStatusHandler.updateConnectionStatus(isConnected: false)
+        remoteManager.connectionStatusHandler.emitDisconnected(
+            message: "Successfully disconnected from Spotify."
+        )
         completion(.success(true))
     }
 
@@ -719,7 +727,7 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
 
         appRemote.delegate = remoteManager.connectionStatusHandler
         appRemote.connectionParameters.accessToken = accessToken
-        remoteManager.attachAppRemote(appRemote)
+        remoteManager.prepareAppRemote(appRemote)
 
         var scopes: [String]?
         if let additionalScopes = additionalScopes {

@@ -24,6 +24,15 @@ class AuthHandler(private val remoteManager: RemoteManager) {
 
     private val loggingTag = "spotify_sdk"
     val requestCodeAuthentication = 1337
+    private var connectionGeneration: Long = 0
+
+    internal fun nextConnectionGeneration(): Long {
+        connectionGeneration += 1
+        return connectionGeneration
+    }
+
+    internal fun isCurrentConnectionGeneration(generation: Long): Boolean =
+        generation == connectionGeneration
 
     fun connectToSpotify(
         request: ConnectRequestDto,
@@ -41,17 +50,26 @@ class AuthHandler(private val remoteManager: RemoteManager) {
             )
             return
         }
+        val attemptGeneration = nextConnectionGeneration()
         val connectionParams = ConnectionParams.Builder(request.clientId)
             .setRedirectUri(request.redirectUrl)
             .showAuthView(true)
             .build()
-        SpotifyAppRemote.disconnect(remoteManager.spotifyAppRemote)
+        val previousRemote = remoteManager.spotifyAppRemote
+        remoteManager.detachAppRemote()
+        SpotifyAppRemote.disconnect(previousRemote)
         var initiallyConnected = false
+        var connectedRemote: SpotifyAppRemote? = null
         SpotifyAppRemote.connect(
             remoteManager.applicationContext,
             connectionParams,
             object : ConnectionListener {
                 override fun onConnected(appRemote: SpotifyAppRemote) {
+                    if (!isCurrentConnectionGeneration(attemptGeneration)) {
+                        SpotifyAppRemote.disconnect(appRemote)
+                        return
+                    }
+                    connectedRemote = appRemote
                     remoteManager.attachAppRemote(appRemote)
                     initiallyConnected = true
 
@@ -68,10 +86,13 @@ class AuthHandler(private val remoteManager: RemoteManager) {
                 }
 
                 override fun onFailure(throwable: Throwable) {
+                    if (!isCurrentConnectionGeneration(attemptGeneration)) {
+                        return
+                    }
                     val info = SpotifyErrorMapper.mapConnectionFailure(throwable)
                     Log.e(loggingTag, info.errorMessage)
                     if (initiallyConnected) {
-                        if (!info.isConnected) {
+                        if (!info.isConnected && remoteManager.spotifyAppRemote === connectedRemote) {
                             remoteManager.detachAppRemote()
                         }
                         remoteManager.connStatusEventChannel(
@@ -256,6 +277,7 @@ class AuthHandler(private val remoteManager: RemoteManager) {
     }
 
     fun disconnectFromSpotify(callback: (Result<Boolean>) -> Unit) {
+        nextConnectionGeneration()
         val remote = remoteManager.spotifyAppRemote
         if (remote != null && remote.isConnected) {
             SpotifyAppRemote.disconnect(remote)

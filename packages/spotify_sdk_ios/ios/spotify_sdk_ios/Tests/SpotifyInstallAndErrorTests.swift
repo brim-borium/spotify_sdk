@@ -164,4 +164,69 @@ final class SpotifyInstallAndErrorTests: XCTestCase {
         XCTAssertTrue(error.message?.contains("LSApplicationQueriesSchemes") == true)
         XCTAssertNotNil(error.details)
     }
+
+    // MARK: - SpotifyErrorMapper.mapConnectionError
+
+    func testMapConnectionErrorClassifiesPosixSocketRefusedAsTerminated() {
+        let socketError = NSError(
+            domain: NSPOSIXErrorDomain,
+            code: Int(ECONNREFUSED),
+            userInfo: [NSLocalizedDescriptionKey: "Connection refused"]
+        )
+        let wrappedError = NSError(
+            domain: "com.spotify.app-remote",
+            code: -1000,
+            userInfo: [
+                NSLocalizedDescriptionKey: "Stream error",
+                NSUnderlyingErrorKey: socketError,
+            ]
+        )
+
+        let mapped = SpotifyErrorMapper.mapConnectionError(wrappedError)
+        XCTAssertEqual(mapped.code, SpotifyErrorCode.connectionTerminated)
+        XCTAssertTrue(mapped.isTerminal)
+        XCTAssertTrue(mapped.details?.contains("NSPOSIXErrorDomain") == true)
+    }
+
+    func testMapConnectionErrorClassifiesSocketSOErrorDescriptionAsTerminated() {
+        let soError = NSError(
+            domain: "com.spotify.app-remote.transport",
+            code: -2000,
+            userInfo: [
+                NSLocalizedDescriptionKey: "The operation couldn't be completed. (Socket SO_ERROR)"
+            ]
+        )
+
+        let mapped = SpotifyErrorMapper.mapConnectionError(soError)
+        XCTAssertEqual(mapped.code, SpotifyErrorCode.connectionTerminated)
+        XCTAssertTrue(mapped.isTerminal)
+
+        let pigeonError = SpotifyErrorMapper.connectionPigeonError(soError)
+        XCTAssertEqual(pigeonError.code, SpotifyErrorCode.connectionTerminated)
+    }
+
+    func testMapConnectionErrorClassifiesAuthFailureAsAuthenticationError() {
+        let authError = NSError(
+            domain: "com.spotify.app-remote",
+            code: -1001,
+            userInfo: [NSLocalizedDescriptionKey: "Invalid access token"]
+        )
+
+        let mapped = SpotifyErrorMapper.mapConnectionError(authError)
+        XCTAssertEqual(mapped.code, SpotifyErrorCode.authenticationError)
+        XCTAssertTrue(mapped.isTerminal)
+    }
+
+    func testMapConnectionErrorMapsGenericFailureToTypedConnectionCode() {
+        let genericError = NSError(
+            domain: "com.spotify.app-remote",
+            code: -9999,
+            userInfo: [NSLocalizedDescriptionKey: "Transient IPC timeout"]
+        )
+
+        let mapped = SpotifyErrorMapper.mapConnectionError(genericError)
+        XCTAssertEqual(mapped.code, SpotifyErrorCode.errorConnection)
+        XCTAssertFalse(mapped.isTerminal)
+        XCTAssertTrue(mapped.details?.contains("-9999") == true)
+    }
 }

@@ -564,4 +564,23 @@ class SpotifySdkPluginTest {
             (playDisconnected?.exceptionOrNull() as? FlutterError)?.code,
         )
     }
+
+    @Test
+    fun authHandlerConnectionGenerationInvalidatesSupersededAttempts() {
+        val remoteManager = RemoteManager()
+        val authHandler = AuthHandler(remoteManager)
+
+        val gen1 = authHandler.nextConnectionGeneration()
+        assertTrue(authHandler.isCurrentConnectionGeneration(gen1))
+
+        val gen2 = authHandler.nextConnectionGeneration()
+        assertFalse(authHandler.isCurrentConnectionGeneration(gen1))
+        assertTrue(authHandler.isCurrentConnectionGeneration(gen2))
+
+        // disconnectFromSpotify advances generation so late callbacks are ignored.
+        var disconnectResult: Result<Boolean>? = null
+        authHandler.disconnectFromSpotify { disconnectResult = it }
+        assertTrue(disconnectResult?.isFailure == true)
+        assertFalse(authHandler.isCurrentConnectionGeneration(gen2))
+    }
 }

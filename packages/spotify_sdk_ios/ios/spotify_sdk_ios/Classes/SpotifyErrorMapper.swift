@@ -9,6 +9,7 @@ enum SpotifyErrorCode {
     static let authenticationCancelled = "authenticationCancelled"
     static let errorConnecting = "errorConnecting"
     static let errorConnection = "errorConnection"
+    static let connectionTerminated = "spotifyConnectionTerminated"
     static let spotifyAppRemoteNull = "spotifyAppRemoteNull"
     static let setPodcastPlaybackSpeedError = "setPodcastPlaybackSpeedError"
     static let libraryError = "libraryError"
@@ -16,6 +17,13 @@ enum SpotifyErrorCode {
     static let playContentItemError = "playContentItemError"
     static let unimplemented = "Unimplemented"
     static let argumentError = "Argument Error"
+}
+
+struct MappedConnectionError: Equatable {
+    let code: String
+    let message: String
+    let details: String?
+    let isTerminal: Bool
 }
 
 struct SpotifyErrorMapper {
@@ -45,6 +53,137 @@ struct SpotifyErrorMapper {
             message: message,
             details: details
         )
+    }
+
+    /// Maps an `SPTAppRemote` connection or disconnect error into a structured
+    /// error code, classifying iOS `Socket SO_ERROR` / POSIX refused sockets
+    /// and terminated Spotify app failures as `spotifyConnectionTerminated` so
+    /// Dart callers fail fast with `SpotifyConnectionException` rather than
+    /// looping reconnect retries.
+    static func mapConnectionError(_ error: Error?) -> MappedConnectionError {
+        guard let error = error else {
+            return MappedConnectionError(
+                code: SpotifyErrorCode.errorConnection,
+                message: "Failed Connection Attempt",
+                details: nil,
+                isTerminal: false
+            )
+        }
+
+        let nsError = error as NSError
+        let details = formatErrorChain(nsError)
+        let message = nsError.localizedDescription.isEmpty
+            ? "Spotify App Remote connection error"
+            : nsError.localizedDescription
+
+        if isAuthenticationConnectionError(nsError) {
+            return MappedConnectionError(
+                code: SpotifyErrorCode.authenticationError,
+                message: message,
+                details: details,
+                isTerminal: true
+            )
+        }
+
+        if isTerminalSocketOrAppError(nsError) {
+            return MappedConnectionError(
+                code: SpotifyErrorCode.connectionTerminated,
+                message: message,
+                details: details,
+                isTerminal: true
+            )
+        }
+
+        return MappedConnectionError(
+            code: SpotifyErrorCode.errorConnection,
+            message: message,
+            details: details,
+            isTerminal: false
+        )
+    }
+
+    static func connectionPigeonError(_ error: Error?) -> PigeonError {
+        let mapped = mapConnectionError(error)
+        return makeError(
+            code: mapped.code,
+            message: mapped.message,
+            details: mapped.details
+        )
+    }
+
+    private static let terminalPosixCodes: Set<Int> = [
+        Int(ECONNREFUSED),
+        Int(ECONNRESET),
+        Int(EPIPE),
+        Int(ENOTCONN),
+        Int(ECONNABORTED),
+        Int(EHOSTDOWN),
+        Int(EHOSTUNREACH),
+    ]
+
+    private static func isTerminalSocketOrAppError(_ error: NSError) -> Bool {
+        var current: NSError? = error
+        var depth = 0
+        while let err = current, depth < 8 {
+            if err.domain == NSPOSIXErrorDomain && terminalPosixCodes.contains(err.code) {
+                return true
+            }
+            let combined = [
+                err.domain,
+                err.localizedDescription,
+                err.localizedFailureReason ?? "",
+            ].joined(separator: " ").lowercased()
+
+            if combined.contains("so_error") ||
+                combined.contains("socket error") ||
+                combined.contains("econnrefused") ||
+                combined.contains("connection refused") ||
+                combined.contains("broken pipe") ||
+                combined.contains("epipe") ||
+                combined.contains("background wakeup") ||
+                combined.contains("stream error") ||
+                combined.contains("terminated") ||
+                combined.contains("not running") {
+                return true
+            }
+            current = err.userInfo[NSUnderlyingErrorKey] as? NSError
+            depth += 1
+        }
+        return false
+    }
+
+    private static func isAuthenticationConnectionError(_ error: NSError) -> Bool {
+        var current: NSError? = error
+        var depth = 0
+        while let err = current, depth < 8 {
+            let combined = [
+                err.domain,
+                err.localizedDescription,
+                err.localizedFailureReason ?? "",
+            ].joined(separator: " ").lowercased()
+
+            if combined.contains("access token") ||
+                combined.contains("unauthorized") ||
+                combined.contains("authentication") ||
+                combined.contains("not logged in") {
+                return true
+            }
+            current = err.userInfo[NSUnderlyingErrorKey] as? NSError
+            depth += 1
+        }
+        return false
+    }
+
+    private static func formatErrorChain(_ error: NSError) -> String {
+        var parts: [String] = []
+        var current: NSError? = error
+        var depth = 0
+        while let err = current, depth < 8 {
+            parts.append("\(err.domain) (\(err.code)): \(err.localizedDescription)")
+            current = err.userInfo[NSUnderlyingErrorKey] as? NSError
+            depth += 1
+        }
+        return parts.joined(separator: " -> ")
     }
 
     /// Maps an `SPTSessionManager` failure into a typed `PigeonError`,

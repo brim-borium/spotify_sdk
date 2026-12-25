@@ -172,6 +172,7 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     String? scope,
     String playerName = 'Spotify SDK',
     String? accessToken,
+    ReconnectPolicy? reconnectPolicy,
   }) => _guard('connectToSpotifyRemote', () async {
     await _sdkLoader.ensureSdkLoaded();
     if (_playerManager.currentPlayer != null) {
@@ -181,6 +182,16 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     final scopes = scope ?? defaultScopes;
 
     _validateCredentials(clientId, redirectUrl);
+
+    connectionStatusEventController.add(
+      ConnectionStatus(
+        'Connecting to Spotify...',
+        '',
+        '',
+        connected: false,
+        state: SpotifyConnectionState.connecting,
+      ),
+    );
 
     if (accessToken == null || accessToken.isEmpty) {
       await _authSession.authorize(
@@ -200,6 +211,11 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     }
     return success;
   });
+
+  @override
+  void configureReconnectPolicy(ReconnectPolicy policy) {
+    // Web Playback SDK handles browser socket recovery internally.
+  }
 
   @override
   void configureAuth({

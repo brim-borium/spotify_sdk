@@ -16,11 +16,13 @@ import 'package:spotify_sdk_platform_interface/models/library_state.dart';
 import 'package:spotify_sdk_platform_interface/models/playback_queue.dart';
 import 'package:spotify_sdk_platform_interface/models/player_context.dart';
 import 'package:spotify_sdk_platform_interface/models/player_state.dart';
+import 'package:spotify_sdk_platform_interface/models/reconnect_policy.dart';
 import 'package:spotify_sdk_platform_interface/models/spotify_device.dart';
 import 'package:spotify_sdk_platform_interface/models/user_status.dart';
 import 'package:spotify_sdk_platform_interface/src/pigeon_spotify_sdk.dart';
 
 export 'package:spotify_sdk_auth/spotify_sdk_auth.dart';
+export 'package:spotify_sdk_platform_interface/enums/connection_state_enum.dart';
 export 'package:spotify_sdk_platform_interface/enums/content_type_enum.dart';
 export 'package:spotify_sdk_platform_interface/enums/image_dimension_enum.dart';
 export 'package:spotify_sdk_platform_interface/enums/podcast_playback_speed.dart';
@@ -41,6 +43,7 @@ export 'package:spotify_sdk_platform_interface/models/player_context.dart';
 export 'package:spotify_sdk_platform_interface/models/player_options.dart';
 export 'package:spotify_sdk_platform_interface/models/player_restrictions.dart';
 export 'package:spotify_sdk_platform_interface/models/player_state.dart';
+export 'package:spotify_sdk_platform_interface/models/reconnect_policy.dart';
 export 'package:spotify_sdk_platform_interface/models/spotify_device.dart';
 export 'package:spotify_sdk_platform_interface/models/track.dart';
 export 'package:spotify_sdk_platform_interface/models/user_status.dart';
@@ -71,6 +74,9 @@ abstract class SpotifySdkPlatform extends PlatformInterface
   }
 
   /// Connects to Spotify Remote, returning a [bool] for confirmation.
+  ///
+  /// Pass an optional [reconnectPolicy] to opt in to automatic reconnection
+  /// with exponential backoff and app-resume recovery.
   Future<bool> connectToSpotifyRemote({
     required String clientId,
     required String redirectUrl,
@@ -79,9 +85,21 @@ abstract class SpotifySdkPlatform extends PlatformInterface
     String? scope,
     String playerName = 'Spotify SDK',
     String? accessToken,
+    ReconnectPolicy? reconnectPolicy,
   }) {
     throw UnimplementedError(
       'connectToSpotifyRemote() has not been implemented.',
+    );
+  }
+
+  /// Updates the active [ReconnectPolicy] governing automatic reconnection and
+  /// app-resume recovery.
+  ///
+  /// Pass [ReconnectPolicy.disabled] to turn off automatic reconnection and
+  /// cancel any pending retry timers.
+  void configureReconnectPolicy(ReconnectPolicy policy) {
+    throw UnimplementedError(
+      'configureReconnectPolicy() has not been implemented.',
     );
   }
 

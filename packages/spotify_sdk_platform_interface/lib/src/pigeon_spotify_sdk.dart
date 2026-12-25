@@ -2,17 +2,19 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:spotify_sdk_platform_interface/logging/logger.dart';
 import 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.dart';
+import 'package:spotify_sdk_platform_interface/src/app_remote_lifecycle_manager.dart';
 import 'package:spotify_sdk_platform_interface/src/generated/spotify_sdk_api.g.dart';
 
 /// A Pigeon-backed implementation of [SpotifySdkPlatform] shared by Android
 /// and iOS.
 class PigeonSpotifySdk extends SpotifySdkPlatform {
   /// Creates a [PigeonSpotifySdk], optionally taking a custom [api],
-  /// [authClient], [connectApiClient], [httpClient], [logger], and [random]
-  /// source for testing.
+  /// [authClient], [connectApiClient], [httpClient], [logger], [random],
+  /// [appLifecycleStream], and [reconnectTimerFactory] for testing.
   new({
     SpotifyHostApi? api,
     SpotifyAuthClient? authClient,
@@ -20,6 +22,8 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
     http.Client? httpClient,
     Logger? logger,
     math.Random? random,
+    Stream<AppLifecycleState>? appLifecycleStream,
+    ReconnectTimerFactory? reconnectTimerFactory,
   }) : _api = api ?? SpotifyHostApi(),
        _authClient = authClient ?? SpotifyAuthClient(random: random),
        _ownsAuthClient = authClient == null,
@@ -28,6 +32,15 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
     _connectApiClient =
         connectApiClient ??
         SpotifyConnectApiClient(tokenProvider: this, httpClient: httpClient);
+    _lifecycleManager = AppRemoteLifecycleManager(
+      connectNative: _api.connectToSpotifyRemote,
+      disconnectNative: _api.disconnect,
+      nativeConnectionStatusStream: _getNativeConnectionStatusStream,
+      mapAndLogError: _mapAndLogException,
+      refreshAccessToken: () => _authClient.getValidAccessToken(),
+      appLifecycleStream: appLifecycleStream,
+      timerFactory: reconnectTimerFactory,
+    );
   }
 
   final SpotifyHostApi _api;
@@ -36,10 +49,11 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
   SpotifyAuthClient _authClient;
   bool _ownsAuthClient;
   late final SpotifyConnectApiClient _connectApiClient;
+  late final AppRemoteLifecycleManager _lifecycleManager;
 
   Stream<PlayerContext>? _playerContextStream;
   Stream<PlayerState>? _playerStateStream;
-  Stream<ConnectionStatus>? _connectionStatusStream;
+  Stream<ConnectionStatus>? _nativeConnectionStatusStream;
   Stream<Capabilities>? _capabilitiesStream;
   Stream<UserStatus>? _userStatusStream;
 
@@ -138,20 +152,32 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
     String? scope,
     String playerName = 'Spotify SDK',
     String? accessToken,
-  }) => _guard(
-    'connectToSpotifyRemote',
-    () => _api.connectToSpotifyRemote(
-      ConnectRequestDto(
-        clientId: clientId,
-        redirectUrl: redirectUrl,
-        spotifyUri: spotifyUri,
-        asRadio: asRadio,
-        scope: scope,
-        playerName: playerName,
-        accessToken: accessToken,
-      ),
+    ReconnectPolicy? reconnectPolicy,
+  }) => _lifecycleManager.connect(
+    ConnectRequestDto(
+      clientId: clientId,
+      redirectUrl: redirectUrl,
+      spotifyUri: spotifyUri,
+      asRadio: asRadio,
+      scope: scope,
+      playerName: playerName,
+      accessToken: accessToken,
     ),
+    reconnectPolicy: reconnectPolicy,
   );
+
+  @override
+  void configureReconnectPolicy(ReconnectPolicy policy) {
+    _lifecycleManager.configureReconnectPolicy(policy);
+  }
+
+  /// Releases lifecycle timers, observers, and owned resources.
+  Future<void> dispose() async {
+    await _lifecycleManager.dispose();
+    if (_ownsAuthClient) {
+      _authClient.close();
+    }
+  }
 
   @override
   void configureAuth({
@@ -317,7 +343,7 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
       _guard('isSpotifyInstalled', _api.isSpotifyInstalled);
 
   @override
-  Future<bool> disconnect() => _guard('disconnect', _api.disconnect);
+  Future<bool> disconnect() => _lifecycleManager.disconnect();
 
   @override
   Future<CrossfadeState?> getCrossFadeState() =>
@@ -508,13 +534,16 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
         decode: _toPlayerState,
       );
 
-  @override
-  Stream<ConnectionStatus> subscribeConnectionStatus() =>
-      _connectionStatusStream ??= _createBroadcastStream(
+  Stream<ConnectionStatus> _getNativeConnectionStatusStream() =>
+      _nativeConnectionStatusStream ??= _createBroadcastStream(
         method: 'subscribeConnectionStatus',
         createSource: _api.subscribeConnectionStatus,
         decode: _toConnectionStatus,
       );
+
+  @override
+  Stream<ConnectionStatus> subscribeConnectionStatus() =>
+      _lifecycleManager.connectionStatusStream;
 
   @override
   Stream<Capabilities> subscribeCapabilities() =>

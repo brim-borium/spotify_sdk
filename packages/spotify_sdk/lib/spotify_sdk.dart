@@ -15,6 +15,10 @@ class SpotifySdk {
   new _();
 
   /// Connects to Spotify Remote, returning a [bool] for confirmation.
+  ///
+  /// Pass an optional [reconnectPolicy] to opt in to automatic reconnection
+  /// with exponential backoff and app-resume recovery on mobile App Remote
+  /// sessions.
   static Future<bool> connectToSpotifyRemote({
     required String clientId,
     required String redirectUrl,
@@ -23,6 +27,7 @@ class SpotifySdk {
     String? scope,
     String playerName = 'Spotify SDK',
     String? accessToken,
+    ReconnectPolicy? reconnectPolicy,
   }) => SpotifySdkPlatform.instance.connectToSpotifyRemote(
     clientId: clientId,
     redirectUrl: redirectUrl,
@@ -31,7 +36,16 @@ class SpotifySdk {
     scope: scope,
     playerName: playerName,
     accessToken: accessToken,
+    reconnectPolicy: reconnectPolicy,
   );
+
+  /// Updates the active [ReconnectPolicy] governing automatic reconnection and
+  /// app-resume recovery.
+  ///
+  /// Pass [ReconnectPolicy.disabled] to turn off automatic reconnection and
+  /// cancel any pending retry timers.
+  static void configureReconnectPolicy(ReconnectPolicy policy) =>
+      SpotifySdkPlatform.instance.configureReconnectPolicy(policy);
 
   /// Configures the [SpotifyTokenStore] or [SpotifyAuthClient] used for
   /// serverless PKCE authentication and automatic token refresh.

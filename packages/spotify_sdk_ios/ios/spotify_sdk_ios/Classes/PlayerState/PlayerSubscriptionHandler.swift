@@ -2,6 +2,7 @@ import SpotifyiOS
 
 class PlayerSubscriptionHandler<Dto>: NSObject {
     private weak var appRemote: SPTAppRemote?
+    private weak var subscribedAppRemote: SPTAppRemote?
     private let playerDelegate: PlayerDelegate
     private let sinkKeyPath: ReferenceWritableKeyPath<PlayerDelegate, SpotifySdkApiPigeonEventSink<Dto>?>
     private var eventSink: SpotifySdkApiPigeonEventSink<Dto>?
@@ -16,7 +17,19 @@ class PlayerSubscriptionHandler<Dto>: NSObject {
     }
 
     func setAppRemote(_ appRemote: SPTAppRemote?) {
+        if let previous = self.appRemote, previous !== appRemote {
+            if previous.playerAPI?.delegate === playerDelegate {
+                previous.playerAPI?.delegate = nil
+            }
+            if subscribedAppRemote === previous {
+                subscribedAppRemote = nil
+            }
+        }
         self.appRemote = appRemote
+        if appRemote == nil {
+            subscribedAppRemote = nil
+            return
+        }
         subscribeIfListening()
     }
 
@@ -29,15 +42,24 @@ class PlayerSubscriptionHandler<Dto>: NSObject {
             if self.eventSink === sink {
                 self.eventSink = nil
                 self.playerDelegate[keyPath: self.sinkKeyPath] = nil
+                self.subscribedAppRemote = nil
             }
         }
     }
 
     private func subscribeIfListening() {
-        guard eventSink != nil, let playerAPI = appRemote?.playerAPI else { return }
+        guard eventSink != nil, let currentRemote = appRemote, let playerAPI = currentRemote.playerAPI else {
+            return
+        }
+        if subscribedAppRemote === currentRemote {
+            return
+        }
+        subscribedAppRemote = currentRemote
         playerAPI.delegate = playerDelegate
-        playerAPI.subscribe { (_, error) in
-            guard error == nil else { return }
+        playerAPI.subscribe { [weak self, weak currentRemote] (_, error) in
+            if error != nil, self?.subscribedAppRemote === currentRemote {
+                self?.subscribedAppRemote = nil
+            }
         }
     }
 }
