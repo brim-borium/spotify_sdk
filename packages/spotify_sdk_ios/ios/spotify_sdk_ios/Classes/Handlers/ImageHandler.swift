@@ -24,19 +24,12 @@ class ImageHandler: NSObject {
             imageAPI.fetchImage(
                 forItem: imageObject,
                 with: SpotifyDtoMapper.imageSize(dimension),
-                callback: { image, error in
-                    guard error == nil else {
-                        completion(
-                            .failure(
-                                SpotifyErrorMapper.makeError(
-                                    code: SpotifyErrorCode.imageApiError,
-                                    message: error?.localizedDescription ?? ""
-                                )
-                            )
-                        )
-                        return
-                    }
-                    guard let imageData = (image as? UIImage)?.pngData() else {
+                callback: RemoteManager.resultCallback(
+                    errorCode: SpotifyErrorCode.imageApiError,
+                    emptyMessage: "Image is empty",
+                    completion: completion
+                ) { (image: UIImage) in
+                    guard let imageData = image.pngData() else {
                         completion(
                             .failure(
                                 SpotifyErrorMapper.makeError(

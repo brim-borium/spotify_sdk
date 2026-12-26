@@ -127,6 +127,66 @@ class RemoteManager: NSObject, SPTAppRemoteDelegate {
         )
     }
 
+    static func voidCallback(
+        errorCode: String,
+        completion: @escaping (Result<Void, Error>) -> Void
+    ) -> SPTAppRemoteCallback {
+        return { _, error in
+            if let error = error {
+                completion(
+                    .failure(
+                        SpotifyErrorMapper.makeError(
+                            code: errorCode,
+                            message: error.localizedDescription
+                        )
+                    )
+                )
+            } else {
+                completion(.success(()))
+            }
+        }
+    }
+
+    static func resultCallback<Expected, T>(
+        errorCode: String,
+        emptyMessage: String,
+        completion: @escaping (Result<T, Error>) -> Void,
+        onValue: @escaping (Expected) -> Void
+    ) -> SPTAppRemoteCallback {
+        return resultCallback(
+            errorCode: errorCode,
+            emptyError: { SpotifyErrorMapper.makeError(code: errorCode, message: emptyMessage) },
+            completion: completion,
+            onValue: onValue
+        )
+    }
+
+    static func resultCallback<Expected, T>(
+        errorCode: String,
+        emptyError: @escaping () -> PigeonError,
+        completion: @escaping (Result<T, Error>) -> Void,
+        onValue: @escaping (Expected) -> Void
+    ) -> SPTAppRemoteCallback {
+        return { result, error in
+            if let error = error {
+                completion(
+                    .failure(
+                        SpotifyErrorMapper.makeError(
+                            code: errorCode,
+                            message: error.localizedDescription
+                        )
+                    )
+                )
+                return
+            }
+            guard let typed = result as? Expected else {
+                completion(.failure(emptyError()))
+                return
+            }
+            onValue(typed)
+        }
+    }
+
     // MARK: - Event Streams
 
     func listenConnectionStatus(

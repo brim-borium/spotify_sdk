@@ -280,25 +280,12 @@ class RemoteManager internal constructor(
         }
     }
 
-    fun <T> requireNonBlank(
-        value: String,
-        errorCode: String,
-        errorMessage: String,
-        callback: (Result<T>) -> Unit,
-    ): Boolean {
-        if (value.isBlank()) {
-            callback(Result.failure(FlutterError(errorCode, errorMessage, "")))
-            return false
-        }
-        return true
-    }
-
     fun <SdkResult> executeCommand(
         errorCode: String,
         errorMessage: String,
         callback: (Result<Unit>) -> Unit,
         call: (AppRemote) -> CallResult<SdkResult>,
-    ) = executeQuery(errorCode, errorMessage, callback, call) { Unit }
+    ) = executeQuery(errorCode, errorMessage, callback, call) {}
 
     fun <SdkResult, Dto> executeQuery(
         errorCode: String,

@@ -34,7 +34,7 @@ class PlayerHandler(private val remoteManager: RemoteManager) {
         ) { state -> state?.let(SpotifyDtoMapper::toPlayerStateDto) }
 
     fun play(spotifyUri: String, callback: (Result<Unit>) -> Unit) {
-        if (!remoteManager.requireNonBlank(
+        if (!requireNonBlank(
                 spotifyUri,
                 SpotifyErrorMapper.ERROR_PLAY,
                 "spotifyUri has invalid format or is not set",
@@ -58,7 +58,7 @@ class PlayerHandler(private val remoteManager: RemoteManager) {
         ) { it.playerApi.pause() }
 
     fun queue(spotifyUri: String, callback: (Result<Unit>) -> Unit) {
-        if (!remoteManager.requireNonBlank(
+        if (!requireNonBlank(
                 spotifyUri,
                 SpotifyErrorMapper.ERROR_QUEUE,
                 "spotifyUri has invalid format or is not set",
@@ -119,7 +119,7 @@ class PlayerHandler(private val remoteManager: RemoteManager) {
         ) { it.playerApi.skipPrevious() }
 
     fun skipToIndex(spotifyUri: String, trackIndex: Long, callback: (Result<Unit>) -> Unit) {
-        if (!remoteManager.requireNonBlank(
+        if (!requireNonBlank(
                 spotifyUri,
                 SpotifyErrorMapper.ERROR_SKIP_TO_INDEX,
                 "spotifyUri or trackIndex are not set",

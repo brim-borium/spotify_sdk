@@ -19,7 +19,7 @@ class ImageHandler internal constructor(
         dimension: ImageDimensionDto,
         callback: (Result<ByteArray?>) -> Unit,
     ) {
-        if (!remoteManager.requireNonBlank(
+        if (!requireNonBlank(
                 imageUri,
                 SpotifyErrorMapper.ERROR_GET_IMAGE,
                 "imageUri is not set",

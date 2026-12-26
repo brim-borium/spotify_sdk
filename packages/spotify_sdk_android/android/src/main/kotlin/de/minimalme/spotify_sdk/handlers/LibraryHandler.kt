@@ -9,7 +9,7 @@ import de.minimalme.spotify_sdk.SpotifyErrorMapper
 class LibraryHandler(private val remoteManager: RemoteManager) {
 
     fun addToUserLibrary(spotifyUri: String, callback: (Result<Unit>) -> Unit) {
-        if (!remoteManager.requireNonBlank(
+        if (!requireNonBlank(
                 spotifyUri,
                 SpotifyErrorMapper.ERROR_ADD_TO_LIBRARY,
                 "spotifyUri has invalid format or is not set",
@@ -26,7 +26,7 @@ class LibraryHandler(private val remoteManager: RemoteManager) {
     }
 
     fun removeFromUserLibrary(spotifyUri: String, callback: (Result<Unit>) -> Unit) {
-        if (!remoteManager.requireNonBlank(
+        if (!requireNonBlank(
                 spotifyUri,
                 SpotifyErrorMapper.ERROR_REMOVE_FROM_LIBRARY,
                 "spotifyUri has invalid format or is not set",
@@ -51,7 +51,7 @@ class LibraryHandler(private val remoteManager: RemoteManager) {
         ) { capabilities -> capabilities?.let(SpotifyDtoMapper::toCapabilitiesDto) }
 
     fun getLibraryState(spotifyUri: String, callback: (Result<LibraryStateDto?>) -> Unit) {
-        if (!remoteManager.requireNonBlank(
+        if (!requireNonBlank(
                 spotifyUri,
                 SpotifyErrorMapper.ERROR_GET_LIBRARY_STATE,
                 "spotifyUri has invalid format or is not set",

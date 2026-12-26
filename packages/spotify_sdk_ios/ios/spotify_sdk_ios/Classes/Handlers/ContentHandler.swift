@@ -74,32 +74,17 @@ class ContentHandler: NSObject {
             return
         }
 
-        contentAPI.fetchContentItem(forURI: trimmedUri) { [weak self] result, error in
-            if let error = error {
-                completion(
-                    .failure(
-                        SpotifyErrorMapper.makeError(
-                            code: SpotifyErrorCode.contentApiError,
-                            message: error.localizedDescription
-                        )
-                    )
-                )
-                return
+        contentAPI.fetchContentItem(
+            forURI: trimmedUri,
+            callback: RemoteManager.resultCallback(
+                errorCode: SpotifyErrorCode.contentApiError,
+                emptyMessage: "Content item not found for URI: \(trimmedUri)",
+                completion: completion
+            ) { [weak self] (item: SPTAppRemoteContentItem) in
+                self?.cacheItems([item])
+                completion(.success(item))
             }
-            guard let item = result as? SPTAppRemoteContentItem else {
-                completion(
-                    .failure(
-                        SpotifyErrorMapper.makeError(
-                            code: SpotifyErrorCode.contentApiError,
-                            message: "Content item not found for URI: \(trimmedUri)"
-                        )
-                    )
-                )
-                return
-            }
-            self?.cacheItems([item])
-            completion(.success(item))
-        }
+        )
     }
 
     func getRecommendedContentItems(
@@ -191,20 +176,13 @@ class ContentHandler: NSObject {
                     case .failure(let error):
                         completion(.failure(error))
                     case .success(let nativeItem):
-                        playerAPI.play(nativeItem) { _, error in
-                            if let error = error {
-                                completion(
-                                    .failure(
-                                        SpotifyErrorMapper.makeError(
-                                            code: SpotifyErrorCode.playContentItemError,
-                                            message: error.localizedDescription
-                                        )
-                                    )
-                                )
-                            } else {
-                                completion(.success(()))
-                            }
-                        }
+                        playerAPI.play(
+                            nativeItem,
+                            callback: RemoteManager.voidCallback(
+                                errorCode: SpotifyErrorCode.playContentItemError,
+                                completion: completion
+                            )
+                        )
                     }
                 }
             }
