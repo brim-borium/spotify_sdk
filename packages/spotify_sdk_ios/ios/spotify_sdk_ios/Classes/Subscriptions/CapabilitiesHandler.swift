@@ -4,8 +4,7 @@ import SpotifyiOS
 /// Lazily subscribes to `SPTAppRemoteUserAPI` capability changes while a Dart
 /// listener is active and unsubscribes on cancel or remote detach/swap.
 class CapabilitiesHandler: NSObject, SPTAppRemoteUserAPIDelegate {
-    private static let log = OSLog(
-        subsystem: "de.minimalme.spotify_sdk",
+    private static let log = RemoteSubscriptionTracker.makeLog(
         category: "CapabilitiesHandler"
     )
 
@@ -48,9 +47,12 @@ class CapabilitiesHandler: NSObject, SPTAppRemoteUserAPIDelegate {
         subscriptionTracker.subscribeIfNeeded(for: currentRemote) { onError in
             shouldFetch = true
             userAPI.delegate = self
-            userAPI.subscribe(toCapabilityChanges: { _, error in
+            userAPI.subscribe(toCapabilityChanges: { [weak self, weak currentRemote] _, error in
                 if let error = error {
                     onError(error)
+                    if let self = self, currentRemote?.userAPI?.delegate === self {
+                        currentRemote?.userAPI?.delegate = nil
+                    }
                     os_log(
                         "Failed to subscribe to capability changes: %{public}@",
                         log: Self.log,
@@ -61,11 +63,11 @@ class CapabilitiesHandler: NSObject, SPTAppRemoteUserAPIDelegate {
             })
         }
         if shouldFetch {
-            userAPI.delegate = self
             userAPI.fetchCapabilities { [weak self, weak currentRemote] capabilitiesResult, error in
                 guard let self = self,
                       let targetRemote = currentRemote,
                       self.subscriptionTracker.appRemote === targetRemote,
+                      self.emitter.isListening,
                       error == nil,
                       let userCapabilities = capabilitiesResult as? SPTAppRemoteUserCapabilities else {
                     return
@@ -79,9 +81,9 @@ class CapabilitiesHandler: NSObject, SPTAppRemoteUserAPIDelegate {
         guard !emitter.isListening else {
             return
         }
-        subscriptionTracker.unsubscribeIfNeeded { [weak self] currentRemote in
+        subscriptionTracker.unsubscribeIfNeeded { [weak self] currentRemote, wasSubscribed in
             guard let self = self else { return }
-            self.teardownSubscription(on: currentRemote, wasSubscribed: true)
+            self.teardownSubscription(on: currentRemote, wasSubscribed: wasSubscribed)
         }
     }
 
