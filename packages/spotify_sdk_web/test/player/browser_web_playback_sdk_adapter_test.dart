@@ -1,7 +1,22 @@
+import 'dart:async';
 import 'dart:js_interop';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:spotify_sdk_platform_interface/logging/logger.dart';
 import 'package:spotify_sdk_web/spotify_sdk_web.dart';
+import 'package:spotify_sdk_web/src/player/web_playback_session.dart';
+import 'package:web/web.dart' as web;
+
+class _RecordingLogger extends Logger {
+  final List<String> infos = [];
+  final List<String> errors = [];
+
+  @override
+  void i(String message) => infos.add(message);
+
+  @override
+  void e(String message) => errors.add(message);
+}
 
 void main() {
   group('BrowserWebPlaybackSdkAdapter', () {
@@ -87,5 +102,31 @@ void main() {
       expect(playerContext.type, equals('playlist'));
       expect(playerContext.uri, equals('spotify:playlist:123'));
     });
+
+    test(
+      'ensureSdkLoaded cleans up pending state and script element on timeout',
+      () async {
+        onSpotifyWebPlaybackSDKReady = null;
+        final logger = _RecordingLogger();
+        // Use a valid data URL that executes nothing so neither `onerror` nor
+        // `onSpotifyWebPlaybackSDKReady` fires, exercising timeout cleanup.
+        const scriptUrl = 'data:application/javascript,//%20noop';
+        final adapter = BrowserWebPlaybackSdkAdapter(
+          scriptUrl: scriptUrl,
+          logger: logger,
+        );
+
+        await expectLater(
+          () => adapter.ensureSdkLoaded(
+            timeout: const Duration(milliseconds: 25),
+          ),
+          throwsA(isA<TimeoutException>()),
+        );
+        expect(adapter.isSdkLoaded, isFalse);
+        expect(onSpotifyWebPlaybackSDKReady, isNull);
+        expect(web.document.querySelector('script[src="$scriptUrl"]'), isNull);
+        expect(logger.infos, contains('Loading Spotify Web SDK script...'));
+      },
+    );
   });
 }

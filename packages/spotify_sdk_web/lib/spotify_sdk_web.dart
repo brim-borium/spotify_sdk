@@ -21,7 +21,6 @@ export 'package:spotify_sdk_platform_interface/extensions/image_dimension_extens
 export 'package:spotify_sdk_web/src/api/spotify_web_api_client.dart';
 export 'package:spotify_sdk_web/src/auth/browser_window_adapter.dart';
 export 'package:spotify_sdk_web/src/interop/web_playback_sdk.dart';
-export 'package:spotify_sdk_web/src/player/web_playback_session.dart';
 
 ///
 /// [SpotifySdkPlugin] is the web implementation of the Spotify SDK plugin.
@@ -47,7 +46,8 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
        _httpClient = httpClient ?? http.Client(),
        _ownsHttpClient = httpClient == null,
        _logger = logger ?? Logger(),
-       _ownsAuthClient = authClient == null {
+       _ownsAuthClient = authClient == null,
+       _ownsWebApiClient = webApiClient == null {
     _authClient = authClient ?? _createAuthClient(tokenStore: tokenStore);
     _tokenProvider = _WebTokenProvider(
       authClientGetter: _syncAndGetAuthClient,
@@ -69,11 +69,13 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
         );
     _playbackSession = WebPlaybackSession(
       tokenProvider: _tokenProvider,
-      playerContextEventController: playerContextEventController,
-      playerStateEventController: playerStateEventController,
-      playerCapabilitiesEventController: playerCapabilitiesEventController,
-      userStateEventController: userStateEventController,
-      connectionStatusEventController: connectionStatusEventController,
+      controllers: WebPlaybackEventControllers(
+        playerContext: playerContextEventController,
+        playerState: playerStateEventController,
+        capabilities: playerCapabilitiesEventController,
+        userStatus: userStateEventController,
+        connectionStatus: connectionStatusEventController,
+      ),
       sdkAdapter: playbackSdkAdapter,
       logger: _logger,
       connectTimeout: playerConnectTimeout,
@@ -86,16 +88,20 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
   final Logger _logger;
   late SpotifyAuthClient _authClient;
   bool _ownsAuthClient;
+  final bool _ownsWebApiClient;
   late final SpotifyAccessTokenProvider _tokenProvider;
   late final SpotifyConnectApiClient _connectApiClient;
   late final SpotifyWebApiClient _webApiClient;
   late final WebPlaybackSession _playbackSession;
   String? _externalAccessToken;
 
-  /// Closes any internal HTTP or auth clients owned by this plugin instance.
+  /// Tears down any active Web Playback player and closes any internal HTTP,
+  /// Web API, or auth clients owned by this plugin instance.
   void close() {
-    _playbackSession.disconnect();
-    _webApiClient.close();
+    _playbackSession.dispose();
+    if (_ownsWebApiClient) {
+      _webApiClient.close();
+    }
     if (_ownsAuthClient) {
       _authClient.close();
     }
@@ -545,43 +551,22 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
       });
 
   @override
-  Future<double?> getVolume() => _guard('getVolume', () async {
-    if (_playbackSession.isLocalPlaybackActive) {
-      final localVolume = await _playbackSession.getLocalVolume();
-      if (localVolume != null) {
-        return localVolume;
-      }
-    }
-    final remoteVolume = await _connectApiClient.getVolume();
-    if (remoteVolume != null) {
-      return remoteVolume;
-    }
-    if (_playbackSession.hasActivePlayer) {
-      return await _playbackSession.getLocalVolume();
-    }
-    return null;
-  });
+  Future<double?> getVolume() => _guard(
+    'getVolume',
+    () => _playbackSession.resolveVolume(
+      getRemoteVolume: _connectApiClient.getVolume,
+    ),
+  );
 
   @override
   Future<void> setVolume(double volume, {String? deviceId}) =>
       _guard('setVolume', () async {
         SpotifyConnectApiClient.validateVolume(volume);
-        final trimmedDeviceId = deviceId?.trim();
-        final hasExplicitDevice =
-            trimmedDeviceId != null && trimmedDeviceId.isNotEmpty;
-        if (hasExplicitDevice) {
-          if (_playbackSession.isLocalDevice(trimmedDeviceId)) {
-            await _playbackSession.setLocalVolume(volume);
-            return;
-          }
-          await _connectApiClient.setVolume(volume, deviceId: trimmedDeviceId);
-          return;
-        }
-        if (_playbackSession.isLocalPlaybackActive) {
-          await _playbackSession.setLocalVolume(volume);
-          return;
-        }
-        await _connectApiClient.setVolume(volume);
+        await _playbackSession.applyVolume(
+          volume,
+          deviceId: deviceId,
+          setRemoteVolume: _connectApiClient.setVolume,
+        );
       });
 
   @override

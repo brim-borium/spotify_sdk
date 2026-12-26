@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:developer' as developer;
 import 'dart:js_interop';
 
 import 'package:spotify_sdk_platform_interface/logging/logger.dart';
@@ -9,6 +8,64 @@ import 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.da
     hide PlayerOptions;
 import 'package:spotify_sdk_web/src/interop/web_playback_sdk.dart';
 import 'package:web/web.dart' as web;
+
+abstract final class _JsPlayerEvent {
+  static const String playerStateChanged = 'player_state_changed';
+  static const String ready = 'ready';
+  static const String notReady = 'not_ready';
+  static const String initializationError = 'initialization_error';
+  static const String authenticationError = 'authentication_error';
+  static const String accountError = 'account_error';
+  static const String playbackError = 'playback_error';
+
+  static const List<String> all = [
+    playerStateChanged,
+    ready,
+    notReady,
+    initializationError,
+    authenticationError,
+    accountError,
+    playbackError,
+  ];
+}
+
+enum _WebPlaybackError {
+  notReady('Spotify SDK not ready'),
+  initialization('Initialization Error'),
+  authentication('Authentication Error'),
+  account('Account Error');
+
+  new(this.code);
+
+  final String code;
+}
+
+/// Bundle of typed event [StreamController]s driven by [WebPlaybackSession].
+final class WebPlaybackEventControllers {
+  /// Creates a [WebPlaybackEventControllers] bundle.
+  const new({
+    required this.playerContext,
+    required this.playerState,
+    required this.capabilities,
+    required this.userStatus,
+    required this.connectionStatus,
+  });
+
+  /// Player context stream controller.
+  final StreamController<PlayerContext> playerContext;
+
+  /// Player state stream controller.
+  final StreamController<PlayerState> playerState;
+
+  /// Capabilities stream controller.
+  final StreamController<Capabilities> capabilities;
+
+  /// User status stream controller.
+  final StreamController<UserStatus> userStatus;
+
+  /// Connection status stream controller.
+  final StreamController<ConnectionStatus> connectionStatus;
+}
 
 /// Typed lifecycle callbacks registered on a [WebPlaybackPlayerHandle].
 final class WebPlaybackPlayerEvents {
@@ -70,14 +127,18 @@ abstract interface class WebPlaybackPlayerHandle {
   Future<void> setName(String name);
 }
 
-/// Minimal JS-interop seam for loading the Spotify Web Playback SDK script and
-/// creating browser player instances.
+/// Minimal internal JS-interop seam for loading the Spotify Web Playback SDK
+/// script and creating browser player instances.
 abstract interface class WebPlaybackSdkAdapter {
   /// Whether the Spotify Web Playback SDK script has already been loaded.
   bool get isSdkLoaded;
 
   /// Ensures the Spotify Web Playback SDK script is injected and ready.
-  Future<void> ensureSdkLoaded();
+  ///
+  /// If [timeout] is supplied and script initialization does not complete
+  /// before it elapses, implementations should clean up pending load state and
+  /// throw a [TimeoutException].
+  Future<void> ensureSdkLoaded({Duration? timeout});
 
   /// Creates a player instance wired to [getOAuthToken] and [events].
   WebPlaybackPlayerHandle createPlayer({
@@ -91,7 +152,8 @@ abstract interface class WebPlaybackSdkAdapter {
 /// `dart:js_interop` and `package:web`.
 class BrowserWebPlaybackSdkAdapter implements WebPlaybackSdkAdapter {
   /// Creates a [BrowserWebPlaybackSdkAdapter].
-  new({this.scriptUrl = defaultSpotifySdkUrl});
+  new({this.scriptUrl = defaultSpotifySdkUrl, Logger? logger})
+    : _logger = logger ?? Logger();
 
   /// Default Spotify Web Playback SDK script URL.
   static const String defaultSpotifySdkUrl =
@@ -100,19 +162,22 @@ class BrowserWebPlaybackSdkAdapter implements WebPlaybackSdkAdapter {
   /// Script URL injected into the document body on first player connection.
   final String scriptUrl;
 
+  final Logger _logger;
   bool _sdkLoaded = false;
   Completer<void>? _loadCompleter;
+  web.HTMLScriptElement? _pendingScript;
 
   @override
   bool get isSdkLoaded => _sdkLoaded;
 
   @override
-  Future<void> ensureSdkLoaded() async {
+  Future<void> ensureSdkLoaded({Duration? timeout}) async {
     if (_sdkLoaded) {
       return;
     }
     if (_loadCompleter != null) {
-      await _loadCompleter!.future;
+      final pending = _loadCompleter!.future;
+      await (timeout != null ? pending.timeout(timeout) : pending);
       return;
     }
 
@@ -120,27 +185,28 @@ class BrowserWebPlaybackSdkAdapter implements WebPlaybackSdkAdapter {
     _loadCompleter = completer;
 
     if (onSpotifyWebPlaybackSDKReady != null) {
-      developer.log('Reusing previously initialized Spotify Web SDK');
+      _logger.i('Reusing previously initialized Spotify Web SDK');
       _sdkLoaded = true;
       completer.complete();
       await completer.future;
       return;
     }
 
-    developer.log('Loading Spotify Web SDK script...');
+    _logger.i('Loading Spotify Web SDK script...');
+    late final web.HTMLScriptElement script;
     onSpotifyWebPlaybackSDKReady = (() {
       _sdkLoaded = true;
+      _pendingScript = null;
       if (!completer.isCompleted) {
         completer.complete();
       }
     }).toJS;
 
-    final script = web.HTMLScriptElement()
+    script = web.HTMLScriptElement()
       ..src = scriptUrl
       ..onerror = ((JSAny? _) {
         if (!completer.isCompleted) {
-          _loadCompleter = null;
-          onSpotifyWebPlaybackSDKReady = null;
+          _resetPendingLoad(script);
           completer.completeError(
             const SpotifyConnectionException(
               'Failed to load Spotify Web Playback SDK script.',
@@ -149,9 +215,28 @@ class BrowserWebPlaybackSdkAdapter implements WebPlaybackSdkAdapter {
           );
         }
       }).toJS;
+    _pendingScript = script;
     web.document.body?.append(script);
 
-    await completer.future;
+    try {
+      await (timeout != null
+          ? completer.future.timeout(timeout)
+          : completer.future);
+    } on TimeoutException {
+      if (!completer.isCompleted) {
+        _resetPendingLoad(script);
+      }
+      rethrow;
+    }
+  }
+
+  void _resetPendingLoad(web.HTMLScriptElement script) {
+    _loadCompleter = null;
+    onSpotifyWebPlaybackSDKReady = null;
+    if (identical(_pendingScript, script)) {
+      _pendingScript = null;
+    }
+    script.remove();
   }
 
   @override
@@ -168,9 +253,7 @@ class BrowserWebPlaybackSdkAdapter implements WebPlaybackSdkAdapter {
             getOAuthToken().then(
               (value) => callback.callAsFunction(null, value.toJS),
               onError: (Object error, StackTrace _) {
-                developer.log(
-                  'Failed to resolve Web Player OAuth token: $error',
-                );
+                _logger.e('Failed to resolve Web Player OAuth token: $error');
               },
             ),
           );
@@ -180,7 +263,7 @@ class BrowserWebPlaybackSdkAdapter implements WebPlaybackSdkAdapter {
 
     player
       ..addListener(
-        'player_state_changed',
+        _JsPlayerEvent.playerStateChanged,
         ((WebPlaybackState? state) {
           if (state == null) {
             events.onPlayerStateChanged(null, null);
@@ -193,40 +276,40 @@ class BrowserWebPlaybackSdkAdapter implements WebPlaybackSdkAdapter {
         }).toJS,
       )
       ..addListener(
-        'ready',
+        _JsPlayerEvent.ready,
         ((WebPlaybackPlayer readyPlayer) {
           final resolvedId = readyPlayer.device_id ?? '';
           player.deviceID = resolvedId;
-          developer.log('Spotify SDK ready!');
+          _logger.i('Spotify SDK ready!');
           events.onReady(resolvedId);
         }).toJS,
       )
       ..addListener(
-        'not_ready',
+        _JsPlayerEvent.notReady,
         ((JSAny? _) {
           events.onNotReady();
         }).toJS,
       )
       ..addListener(
-        'initialization_error',
+        _JsPlayerEvent.initializationError,
         ((WebPlaybackError error) {
           events.onInitializationError(error.message ?? '');
         }).toJS,
       )
       ..addListener(
-        'authentication_error',
+        _JsPlayerEvent.authenticationError,
         ((WebPlaybackError error) {
           events.onAuthenticationError(error.message ?? '');
         }).toJS,
       )
       ..addListener(
-        'account_error',
+        _JsPlayerEvent.accountError,
         ((WebPlaybackError error) {
           events.onAccountError(error.message ?? '');
         }).toJS,
       )
       ..addListener(
-        'playback_error',
+        _JsPlayerEvent.playbackError,
         ((WebPlaybackError error) {
           events.onPlaybackError(error.message ?? '');
         }).toJS,
@@ -323,16 +406,11 @@ final class _BrowserWebPlaybackPlayerHandle implements WebPlaybackPlayerHandle {
 
   @override
   void disconnect() {
-    _player
-      ..removeListener('player_state_changed')
-      ..removeListener('ready')
-      ..removeListener('not_ready')
-      ..removeListener('initialization_error')
-      ..removeListener('authentication_error')
-      ..removeListener('account_error')
-      ..removeListener('playback_error')
-      ..disconnect();
+    _JsPlayerEvent.all.forEach(_removeListener);
+    _player.disconnect();
   }
+
+  void _removeListener(String event) => _player.removeListener(event);
 
   @override
   Future<double?> getVolume() async {
@@ -361,26 +439,19 @@ class WebPlaybackSession {
   /// Creates a [WebPlaybackSession].
   new({
     required this._tokenProvider,
-    required this._playerContextEventController,
-    required this._playerStateEventController,
-    required this._playerCapabilitiesEventController,
-    required this._userStateEventController,
-    required this._connectionStatusEventController,
+    required this._controllers,
     WebPlaybackSdkAdapter? sdkAdapter,
     Logger? logger,
     this._connectTimeout = const Duration(seconds: 10),
-  }) : _sdkAdapter = sdkAdapter ?? BrowserWebPlaybackSdkAdapter(),
-       _logger = logger ?? Logger();
+  }) : _logger = logger ?? Logger() {
+    _sdkAdapter = sdkAdapter ?? BrowserWebPlaybackSdkAdapter(logger: _logger);
+  }
 
   final SpotifyAccessTokenProvider _tokenProvider;
-  final StreamController<PlayerContext> _playerContextEventController;
-  final StreamController<PlayerState> _playerStateEventController;
-  final StreamController<Capabilities> _playerCapabilitiesEventController;
-  final StreamController<UserStatus> _userStateEventController;
-  final StreamController<ConnectionStatus> _connectionStatusEventController;
-  final WebPlaybackSdkAdapter _sdkAdapter;
+  final WebPlaybackEventControllers _controllers;
   final Logger _logger;
   final Duration _connectTimeout;
+  late final WebPlaybackSdkAdapter _sdkAdapter;
 
   WebPlaybackPlayerHandle? _player;
   Completer<String?>? _deviceIdCompleter;
@@ -416,9 +487,21 @@ class WebPlaybackSession {
   bool isLocalDevice(String targetDeviceId) =>
       hasActivePlayer && targetDeviceId.trim() == _deviceId;
 
+  void _emit<T>(StreamController<T> controller, T event) {
+    if (!controller.isClosed) {
+      controller.add(event);
+    }
+  }
+
+  Duration _remainingTimeout(Stopwatch stopwatch) {
+    final remaining = _connectTimeout - stopwatch.elapsed;
+    return remaining.isNegative ? Duration.zero : remaining;
+  }
+
   /// Emits a `connecting` [ConnectionStatus] transition.
   void emitConnecting() {
-    _connectionStatusEventController.add(
+    _emit(
+      _controllers.connectionStatus,
       const ConnectionStatus(
         'Connecting to Spotify...',
         '',
@@ -431,7 +514,8 @@ class WebPlaybackSession {
 
   /// Emits a logged-in [UserStatus] event after OAuth authorization completes.
   void emitAuthorized() {
-    _userStateEventController.add(
+    _emit(
+      _controllers.userStatus,
       UserStatus(0, 'OK', 'User authenticated with Spotify'),
     );
   }
@@ -462,7 +546,21 @@ class WebPlaybackSession {
     }
 
     _teardownPlayer();
-    await _sdkAdapter.ensureSdkLoaded();
+    final stopwatch = Stopwatch()..start();
+
+    try {
+      await _sdkAdapter
+          .ensureSdkLoaded(timeout: _connectTimeout)
+          .timeout(_connectTimeout);
+    } on TimeoutException catch (e) {
+      _logger.e('Timed out loading Spotify Web Playback SDK script: $e');
+      _disconnectWithError(
+        _WebPlaybackError.initialization,
+        'Attempt to connect to the Spotify SDK failed',
+        logError: false,
+      );
+      return false;
+    }
 
     final completer = Completer<String?>();
     _deviceIdCompleter = completer;
@@ -478,9 +576,9 @@ class WebPlaybackSession {
         },
         onNotReady: () {
           if (!identical(_player, player)) return;
-          disconnect(
-            errorCode: 'Spotify SDK not ready',
-            errorDetails: 'Spotify SDK is not ready to take requests',
+          _disconnectWithError(
+            _WebPlaybackError.notReady,
+            'Spotify SDK is not ready to take requests',
           );
         },
         onPlayerStateChanged: (playerState, playerContext) {
@@ -489,23 +587,23 @@ class WebPlaybackSession {
         },
         onInitializationError: (message) {
           if (!identical(_player, player)) return;
-          disconnect(errorCode: 'Initialization Error', errorDetails: message);
+          _disconnectWithError(_WebPlaybackError.initialization, message);
         },
         onAuthenticationError: (message) {
           if (!identical(_player, player)) return;
           if (message.contains('Browser prevented autoplay')) {
-            developer.log('authentication_error: $message');
+            _logger.i('authentication_error: $message');
             return;
           }
-          disconnect(errorCode: 'Authentication Error', errorDetails: message);
+          _disconnectWithError(_WebPlaybackError.authentication, message);
         },
         onAccountError: (message) {
           if (!identical(_player, player)) return;
-          disconnect(errorCode: 'Account Error', errorDetails: message);
+          _disconnectWithError(_WebPlaybackError.account, message);
         },
         onPlaybackError: (message) {
           if (!identical(_player, player)) return;
-          developer.log('playback_error: $message');
+          _logger.e('playback_error: $message');
         },
       ),
     );
@@ -513,7 +611,17 @@ class WebPlaybackSession {
 
     final bool connected;
     try {
-      connected = await player.connect();
+      connected = await player.connect().timeout(_remainingTimeout(stopwatch));
+    } on TimeoutException catch (e) {
+      _logger.e('Timed out connecting Spotify Web Player: $e');
+      if (identical(_player, player)) {
+        _disconnectWithError(
+          _WebPlaybackError.initialization,
+          'Attempt to connect to the Spotify SDK failed',
+          logError: false,
+        );
+      }
+      return false;
     } on Object {
       if (identical(_player, player)) {
         _teardownPlayer();
@@ -523,23 +631,25 @@ class WebPlaybackSession {
 
     if (!connected) {
       if (identical(_player, player)) {
-        disconnect(
-          errorCode: 'Initialization Error',
-          errorDetails: 'Attempt to connect to the Spotify SDK failed',
+        _disconnectWithError(
+          _WebPlaybackError.initialization,
+          'Attempt to connect to the Spotify SDK failed',
         );
       }
       return false;
     }
 
     try {
-      final resolvedDeviceId = await completer.future.timeout(_connectTimeout);
+      final resolvedDeviceId = await completer.future.timeout(
+        _remainingTimeout(stopwatch),
+      );
       return resolvedDeviceId != null && resolvedDeviceId.isNotEmpty;
     } on TimeoutException catch (e) {
       _logger.e('Timed out waiting for Web Player device ID resolution: $e');
       if (identical(_player, player)) {
-        disconnect(
-          errorCode: 'Initialization Error',
-          errorDetails: 'Attempt to connect to the Spotify SDK failed',
+        _disconnectWithError(
+          _WebPlaybackError.initialization,
+          'Attempt to connect to the Spotify SDK failed',
           logError: false,
         );
       }
@@ -554,6 +664,40 @@ class WebPlaybackSession {
     String? errorDetails,
     bool logError = true,
   }) {
+    _disconnectInternal(
+      errorCode: errorCode,
+      errorDetails: errorDetails,
+      logError: logError,
+    );
+  }
+
+  /// Tears down any active player and listeners without emitting stream
+  /// events, safe for plugin disposal even after stream controllers are
+  /// closed.
+  void dispose() {
+    _teardownPlayer();
+    _lastCapabilities = null;
+  }
+
+  void _disconnectWithError(
+    _WebPlaybackError error,
+    String errorDetails, {
+    bool logError = true,
+  }) {
+    _disconnectInternal(
+      playbackError: error,
+      errorCode: error.code,
+      errorDetails: errorDetails,
+      logError: logError,
+    );
+  }
+
+  void _disconnectInternal({
+    _WebPlaybackError? playbackError,
+    String? errorCode,
+    String? errorDetails,
+    bool logError = true,
+  }) {
     final hadPlayer = _player != null;
     _teardownPlayer();
 
@@ -562,7 +706,8 @@ class WebPlaybackSession {
     }
 
     if (hadPlayer || errorCode != null) {
-      _connectionStatusEventController.add(
+      _emit(
+        _controllers.connectionStatus,
         ConnectionStatus(
           'Spotify SDK disconnected',
           errorCode ?? '',
@@ -572,30 +717,86 @@ class WebPlaybackSession {
       );
     }
 
-    if (errorCode == 'Account Error') {
-      _lastCapabilities = Capabilities(canPlayOnDemand: false);
-      _playerCapabilitiesEventController.add(_lastCapabilities!);
-      _userStateEventController.add(
-        UserStatus(
-          1,
-          'Account Error',
-          errorDetails ?? 'Spotify Premium account required',
-        ),
-      );
-    } else if (errorCode == 'Authentication Error') {
-      _userStateEventController.add(
-        UserStatus(
-          1,
-          'Authentication Error',
-          errorDetails ?? 'Spotify authentication failed',
-        ),
-      );
-    } else if (errorCode == null) {
-      _lastCapabilities = null;
-      _userStateEventController.add(
-        UserStatus(1, 'Not Logged In', 'Disconnected from Spotify'),
-      );
+    switch (playbackError) {
+      case _WebPlaybackError.account:
+        _lastCapabilities = Capabilities(canPlayOnDemand: false);
+        _emit(_controllers.capabilities, _lastCapabilities!);
+        _emit(
+          _controllers.userStatus,
+          UserStatus(
+            1,
+            _WebPlaybackError.account.code,
+            errorDetails ?? 'Spotify Premium account required',
+          ),
+        );
+      case _WebPlaybackError.authentication:
+        _emit(
+          _controllers.userStatus,
+          UserStatus(
+            1,
+            _WebPlaybackError.authentication.code,
+            errorDetails ?? 'Spotify authentication failed',
+          ),
+        );
+      case _WebPlaybackError.initialization:
+      case _WebPlaybackError.notReady:
+        break;
+      case null:
+        if (errorCode == null) {
+          _lastCapabilities = null;
+          _emit(
+            _controllers.userStatus,
+            UserStatus(1, 'Not Logged In', 'Disconnected from Spotify'),
+          );
+        }
     }
+  }
+
+  /// Resolves current playback volume by routing between the active local
+  /// browser player and [getRemoteVolume].
+  Future<double?> resolveVolume({
+    required Future<double?> Function() getRemoteVolume,
+  }) async {
+    if (isLocalPlaybackActive) {
+      final localVolume = await getLocalVolume();
+      if (localVolume != null) {
+        return localVolume;
+      }
+    }
+    final remoteVolume = await getRemoteVolume();
+    if (remoteVolume != null) {
+      return remoteVolume;
+    }
+    if (hasActivePlayer) {
+      return await getLocalVolume();
+    }
+    return null;
+  }
+
+  /// Applies [volume] by routing between the local browser player and
+  /// [setRemoteVolume] based on [deviceId] and local playback state.
+  Future<void> applyVolume(
+    double volume, {
+    required Future<void> Function(double volume, {String? deviceId})
+    setRemoteVolume,
+    String? deviceId,
+  }) async {
+    final trimmedDeviceId = deviceId?.trim();
+    final hasExplicitDevice =
+        trimmedDeviceId != null && trimmedDeviceId.isNotEmpty;
+    if (hasExplicitDevice) {
+      if (isLocalDevice(trimmedDeviceId)) {
+        await setLocalVolume(volume);
+        return;
+      }
+      await setRemoteVolume(volume, deviceId: trimmedDeviceId);
+      return;
+    }
+    if (isLocalPlaybackActive) {
+      await setLocalVolume(volume);
+      return;
+    }
+    await setRemoteVolume(volume);
   }
 
   /// Gets the local volume (`0.0`..`1.0`) of the active browser player, or
@@ -664,21 +865,32 @@ class WebPlaybackSession {
   }
 
   void _handleReady(String deviceId) {
-    _deviceId = deviceId;
+    final trimmedDeviceId = deviceId.trim();
+    if (trimmedDeviceId.isEmpty) {
+      _disconnectWithError(
+        _WebPlaybackError.initialization,
+        'Spotify Web Playback SDK ready event returned an empty device ID',
+      );
+      return;
+    }
+
+    _deviceId = trimmedDeviceId;
     if (_deviceIdCompleter != null && !_deviceIdCompleter!.isCompleted) {
-      _deviceIdCompleter!.complete(deviceId);
+      _deviceIdCompleter!.complete(trimmedDeviceId);
     }
     _deviceIdCompleter = null;
 
-    _connectionStatusEventController.add(
+    _emit(
+      _controllers.connectionStatus,
       const ConnectionStatus('Spotify SDK connected', '', '', connected: true),
     );
 
     // Web Playback SDK requires Spotify Premium, so a ready player can play
     // on demand and represents a logged-in user session.
     _lastCapabilities = Capabilities(canPlayOnDemand: true);
-    _playerCapabilitiesEventController.add(_lastCapabilities!);
-    _userStateEventController.add(
+    _emit(_controllers.capabilities, _lastCapabilities!);
+    _emit(
+      _controllers.userStatus,
       UserStatus(0, 'OK', 'Connected to Spotify Web Playback SDK'),
     );
   }
@@ -694,9 +906,9 @@ class WebPlaybackSession {
     }
     _isLocalPlaybackActive = true;
     _lastPlayerState = playerState;
-    _playerStateEventController.add(playerState);
+    _emit(_controllers.playerState, playerState);
     if (playerContext != null) {
-      _playerContextEventController.add(playerContext);
+      _emit(_controllers.playerContext, playerContext);
     }
   }
 

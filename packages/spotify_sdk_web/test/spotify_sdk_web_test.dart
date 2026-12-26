@@ -11,6 +11,7 @@ import 'package:spotify_sdk_platform_interface/models/player_options.dart'
 import 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.dart'
     hide PlayerOptions;
 import 'package:spotify_sdk_web/spotify_sdk_web.dart';
+import 'package:spotify_sdk_web/src/player/web_playback_session.dart';
 
 class _RecordingLogger extends Logger {
   final List<String> errors = [];
@@ -95,6 +96,7 @@ class _FakePlaybackPlayerHandle implements WebPlaybackPlayerHandle {
     this.connectResult = true,
     this.autoEmitReadyDeviceId = 'web_dev_1',
     this.onConnect,
+    this.connectDelay,
     this.volume = 0.6,
   });
 
@@ -104,6 +106,7 @@ class _FakePlaybackPlayerHandle implements WebPlaybackPlayerHandle {
   final bool connectResult;
   final String? autoEmitReadyDeviceId;
   final void Function(_FakePlaybackPlayerHandle handle)? onConnect;
+  final Duration? connectDelay;
 
   double? volume;
   double? lastSetVolume;
@@ -115,6 +118,9 @@ class _FakePlaybackPlayerHandle implements WebPlaybackPlayerHandle {
   Future<bool> connect() async {
     connectCalls++;
     onConnect?.call(this);
+    if (connectDelay != null) {
+      await Future<void>.delayed(connectDelay!);
+    }
     if (connectResult && autoEmitReadyDeviceId != null) {
       events.onReady(autoEmitReadyDeviceId!);
     }
@@ -147,6 +153,8 @@ class _FakePlaybackSdkAdapter implements WebPlaybackSdkAdapter {
   bool connectResult = true;
   String? autoEmitReadyDeviceId;
   void Function(_FakePlaybackPlayerHandle handle)? onConnect;
+  Duration? ensureLoadedDelay;
+  Duration? connectDelay;
   double? initialVolume = 0.6;
 
   bool _loaded = false;
@@ -159,8 +167,11 @@ class _FakePlaybackSdkAdapter implements WebPlaybackSdkAdapter {
   bool get isSdkLoaded => _loaded;
 
   @override
-  Future<void> ensureSdkLoaded() async {
+  Future<void> ensureSdkLoaded({Duration? timeout}) async {
     ensureLoadedCalls++;
+    if (ensureLoadedDelay != null) {
+      await Future<void>.delayed(ensureLoadedDelay!);
+    }
     _loaded = true;
   }
 
@@ -177,6 +188,7 @@ class _FakePlaybackSdkAdapter implements WebPlaybackSdkAdapter {
       connectResult: connectResult,
       autoEmitReadyDeviceId: autoEmitReadyDeviceId,
       onConnect: onConnect,
+      connectDelay: connectDelay,
       volume: initialVolume,
     );
     createdPlayers.add(handle);
@@ -980,11 +992,18 @@ void main() {
       );
       final firstPlayer = sdkAdapter.latestPlayer;
 
-      // Browser autoplay authentication_error is logged without disconnecting.
+      // Browser autoplay authentication_error and playback_error log through
+      // the centralized Logger without disconnecting.
       firstPlayer.events.onAuthenticationError(
         'Browser prevented autoplay of audio',
       );
+      firstPlayer.events.onPlaybackError('Decoder stalled');
       expect(firstPlayer.disconnectCalls, equals(0));
+      expect(
+        logger.infos,
+        contains('authentication_error: Browser prevented autoplay of audio'),
+      );
+      expect(logger.errors, contains('playback_error: Decoder stalled'));
 
       // 2. not_ready disconnects player and emits not-ready status.
       firstPlayer.events.onNotReady();
@@ -1120,5 +1139,161 @@ void main() {
         await connSub.cancel();
       },
     );
+
+    test('connectToSpotifyRemote times out stalled ensureSdkLoaded and '
+        'player.connect(), and tears down on empty ready device_id', () async {
+      final connections = <ConnectionStatus>[];
+      final caps = <Capabilities>[];
+      final statuses = <UserStatus>[];
+      final connSub = plugin.subscribeConnectionStatus().listen(
+        connections.add,
+      );
+      final capSub = plugin.subscribeCapabilities().listen(caps.add);
+      final statusSub = plugin.subscribeUserStatus().listen(statuses.add);
+
+      // 1. Stalled ensureSdkLoaded times out cleanly.
+      final scriptTimeoutAdapter = _FakePlaybackSdkAdapter()
+        ..ensureLoadedDelay = const Duration(milliseconds: 200);
+      final scriptTimeoutPlugin = SpotifySdkPlugin(
+        playerContextController,
+        playerStateController,
+        capabilitiesController,
+        userStatusController,
+        connectionStatusController,
+        playbackSdkAdapter: scriptTimeoutAdapter,
+        playerConnectTimeout: const Duration(milliseconds: 25),
+        logger: logger,
+      );
+      addTearDown(scriptTimeoutPlugin.close);
+
+      expect(
+        await scriptTimeoutPlugin.connectToSpotifyRemote(
+          clientId: 'client_web',
+          redirectUrl: 'https://example.com/callback',
+          accessToken: 'ext_token',
+        ),
+        isFalse,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(scriptTimeoutAdapter.createdPlayers, isEmpty);
+      expect(connections.last.errorCode, equals('Initialization Error'));
+
+      // 2. Stalled player.connect() times out and tears down player.
+      final connectTimeoutAdapter = _FakePlaybackSdkAdapter()
+        ..connectDelay = const Duration(milliseconds: 200);
+      final connectTimeoutPlugin = SpotifySdkPlugin(
+        playerContextController,
+        playerStateController,
+        capabilitiesController,
+        userStatusController,
+        connectionStatusController,
+        playbackSdkAdapter: connectTimeoutAdapter,
+        playerConnectTimeout: const Duration(milliseconds: 25),
+        logger: logger,
+      );
+      addTearDown(connectTimeoutPlugin.close);
+
+      expect(
+        await connectTimeoutPlugin.connectToSpotifyRemote(
+          clientId: 'client_web',
+          redirectUrl: 'https://example.com/callback',
+          accessToken: 'ext_token',
+        ),
+        isFalse,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(connectTimeoutAdapter.latestPlayer.disconnectCalls, equals(1));
+      expect(connections.last.errorCode, equals('Initialization Error'));
+
+      // 3. Empty ready device_id tears down player without emitting
+      // connected/capabilities/OK.
+      final emptyIdAdapter = _FakePlaybackSdkAdapter(
+        autoEmitReadyDeviceId: '   ',
+      );
+      final emptyIdPlugin = SpotifySdkPlugin(
+        playerContextController,
+        playerStateController,
+        capabilitiesController,
+        userStatusController,
+        connectionStatusController,
+        playbackSdkAdapter: emptyIdAdapter,
+        playerConnectTimeout: const Duration(milliseconds: 25),
+        logger: logger,
+      );
+      addTearDown(emptyIdPlugin.close);
+
+      final connStart = connections.length;
+      expect(
+        await emptyIdPlugin.connectToSpotifyRemote(
+          clientId: 'client_web',
+          redirectUrl: 'https://example.com/callback',
+          accessToken: 'ext_token',
+        ),
+        isFalse,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(emptyIdAdapter.latestPlayer.disconnectCalls, equals(1));
+      expect(connections.sublist(connStart).any((c) => c.connected), isFalse);
+      expect(connections.last.errorCode, equals('Initialization Error'));
+      expect(caps, isEmpty);
+      expect(statuses, isEmpty);
+
+      await connSub.cancel();
+      await capSub.cancel();
+      await statusSub.cancel();
+    });
+
+    test(
+      'close() respects injected webApiClient ownership and stays safe after '
+      'stream controllers are closed',
+      () async {
+        final externalWebApi = _TrackingWebApiClient();
+        final localCtx = StreamController<PlayerContext>.broadcast();
+        final localState = StreamController<PlayerState>.broadcast();
+        final localCaps = StreamController<Capabilities>.broadcast();
+        final localUser = StreamController<UserStatus>.broadcast();
+        final localConn = StreamController<ConnectionStatus>.broadcast();
+
+        final emittedUserStatuses = <UserStatus>[];
+        final sub = localUser.stream.listen(emittedUserStatuses.add);
+
+        // Closing a never-connected plugin does not emit UserStatus or close
+        // an externally supplied SpotifyWebApiClient.
+        final customPlugin = SpotifySdkPlugin(
+          localCtx,
+          localState,
+          localCaps,
+          localUser,
+          localConn,
+          webApiClient: externalWebApi,
+          playbackSdkAdapter: sdkAdapter,
+          logger: logger,
+        )..close();
+        await Future<void>.delayed(Duration.zero);
+        expect(externalWebApi.closeCalls, equals(0));
+        expect(emittedUserStatuses, isEmpty);
+        await sub.cancel();
+
+        // Calling close() after stream controllers are already closed must not
+        // throw StateError.
+        await localCtx.close();
+        await localState.close();
+        await localCaps.close();
+        await localUser.close();
+        await localConn.close();
+        expect(customPlugin.close, returnsNormally);
+        expect(externalWebApi.closeCalls, equals(0));
+      },
+    );
   });
+}
+
+class _TrackingWebApiClient extends SpotifyWebApiClient {
+  int closeCalls = 0;
+
+  @override
+  void close() {
+    closeCalls++;
+    super.close();
+  }
 }

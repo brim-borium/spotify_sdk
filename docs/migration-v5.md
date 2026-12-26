@@ -214,7 +214,7 @@ Web PKCE authentication now delegates directly to `spotify_sdk_auth`:
 - Removed `SpotifyAuthSession` (use `SpotifyAuthClient` from `spotify_sdk_auth` or `SpotifySdk.authorize()` / `SpotifySdk.getValidAccessToken()` / `SpotifySdk.clearAuth()`).
 - Removed `AuthSessionStorage`, `BrowserAuthStorage`, and `InMemoryAuthStorage` (use `SpotifyTokenStore`, `BrowserSpotifyTokenStore`, and `InMemorySpotifyTokenStore` from `spotify_sdk_auth`).
 - Removed `OAuthWindowAdapter`, `OAuthWindowAdapterBridge`, and the exported test fake `FakeWindowAdapter` (implement `SpotifyOAuthAdapter` directly; `BrowserWindowAdapter` now implements `SpotifyOAuthAdapter` directly).
-- Removed `WebSdkLoader`, `WebPlayerManager`, and `WebPlayerDispatcher` (consolidated into `WebPlaybackSession` backed by `WebPlaybackSdkAdapter` / `BrowserWebPlaybackSdkAdapter`).
+- Removed `WebSdkLoader`, `WebPlayerManager`, and `WebPlayerDispatcher` (consolidated into internal `WebPlaybackSession` backed by `WebPlaybackSdkAdapter` / `BrowserWebPlaybackSdkAdapter`).
 - `SpotifySdkPlugin` test constructor replaces `authSession:` with `authClient:`, `tokenStore:`, and `oauthAdapter:`, and replaces `sdkLoader:`, `playerDispatcher:`, and `playerManager:` with `playbackSdkAdapter:` and `playerConnectTimeout:`; `SpotifyWebApiClient` renames `authSession:` to `tokenProvider:` and adds `close()`.
 
 ## 9. Deprecations (scheduled for removal in v6.0.0, #328)

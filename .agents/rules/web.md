@@ -34,4 +34,5 @@ Adhere to these rules when working in [packages/spotify_sdk_web/lib/spotify_sdk_
 - Device ID resolution in `WebPlaybackSession` uses an event-driven `Completer<String?>` triggered on player `ready` events with automatic listener/player cleanup on timeout or error.
 
 ### Error and Event Handling
-- Map JS callbacks (`initialization_error`, `authentication_error`, `account_error`) to typed `SpotifyException` domain instances, logging via centralized Logger before rethrowing.
+- Map imperative JS and HTTP failures to typed `SpotifyException` domain instances, logging via the centralized `Logger` before rethrowing.
+- Handle asynchronous JS player callbacks (`initialization_error`, `authentication_error`, `account_error`, `not_ready`, `playback_error`) by logging via the centralized `Logger` and emitting typed `ConnectionStatus`, `Capabilities`, and `UserStatus` stream updates (tearing down the player on fatal errors).
