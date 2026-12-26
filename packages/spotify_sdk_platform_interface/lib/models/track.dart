@@ -24,27 +24,26 @@ class Track {
 
   /// Converts either an App Remote [Track] JSON map (snake_case or camelCase)
   /// or a Spotify Web API `TrackObject`/`EpisodeObject` payload to a [Track].
+  // Hand-written rather than generated (`createFactory: false`) because a
+  // single factory must accept both App Remote snapshots and Spotify Web API
+  // `TrackObject`/`EpisodeObject` schemas.
   factory fromJson(Map<String, dynamic> json) {
     final type = json['type']?.toString();
     final isEpisode =
-        type == 'episode' ||
-        json['isEpisode'] == true ||
-        json['is_episode'] == true;
+        _asBool(json['isEpisode']) ??
+        _asBool(json['is_episode']) ??
+        type == 'episode';
     final isPodcast =
-        isEpisode || json['isPodcast'] == true || json['is_podcast'] == true;
+        _asBool(json['isPodcast']) ?? _asBool(json['is_podcast']) ?? isEpisode;
 
-    final albumMap = json['album'] is Map<String, dynamic>
-        ? json['album'] as Map<String, dynamic>
-        : null;
-    final showMap = json['show'] is Map<String, dynamic>
-        ? json['show'] as Map<String, dynamic>
-        : null;
+    final albumMap = _asMap(json['album']);
+    final showMap = _asMap(json['show']);
 
     final Album album;
     if (albumMap != null) {
-      album = Album(albumMap['name']?.toString(), albumMap['uri']?.toString());
+      album = Album.fromJson(albumMap);
     } else if (showMap != null) {
-      album = Album(showMap['name']?.toString(), showMap['uri']?.toString());
+      album = Album.fromJson(showMap);
     } else {
       album = Album(null, null);
     }
@@ -53,7 +52,7 @@ class Track {
     final dynamic rawArtists = json['artists'];
     if (rawArtists is List) {
       for (final item in rawArtists.whereType<Map<String, dynamic>>()) {
-        artists.add(Artist(item['name']?.toString(), item['uri']?.toString()));
+        artists.add(Artist.fromJson(item));
       }
     }
     if (artists.isEmpty && showMap != null) {
@@ -65,16 +64,12 @@ class Track {
       );
     }
 
-    Artist? explicitArtist;
-    if (json['artist'] is Map<String, dynamic>) {
-      final artistMap = json['artist'] as Map<String, dynamic>;
-      explicitArtist = Artist(
-        artistMap['name']?.toString(),
-        artistMap['uri']?.toString(),
-      );
-      if (artists.isEmpty) {
-        artists.add(explicitArtist);
-      }
+    final artistMap = _asMap(json['artist']);
+    final explicitArtist = artistMap != null
+        ? Artist.fromJson(artistMap)
+        : null;
+    if (explicitArtist != null && artists.isEmpty) {
+      artists.add(explicitArtist);
     }
 
     final primaryArtist =
@@ -96,9 +91,7 @@ class Track {
         (json['durationMs'] as num?)?.toInt() ??
         0;
 
-    final linkedFromMap = json['linked_from'] is Map<String, dynamic>
-        ? json['linked_from'] as Map<String, dynamic>
-        : null;
+    final linkedFromMap = _asMap(json['linked_from']);
     final linkedFromUri =
         linkedFromMap?['uri']?.toString() ??
         json['linked_from_uri']?.toString() ??
@@ -156,12 +149,18 @@ class Track {
   /// Converts a [Track] to a [Map<String, dynamic>].
   Map<String, dynamic> toJson() => _$TrackToJson(this);
 
-  static String? _extractImageUrl(dynamic value) {
+  static Map<String, dynamic>? _asMap(Object? value) =>
+      value is Map<String, dynamic> ? value : null;
+
+  static bool? _asBool(Object? value) => value is bool ? value : null;
+
+  static String? _extractImageUrl(Object? value) {
     if (value is String && value.isNotEmpty) {
       return value;
     }
-    if (value is Map<String, dynamic>) {
-      final raw = value['raw']?.toString();
+    final map = _asMap(value);
+    if (map != null) {
+      final raw = map['raw']?.toString();
       if (raw != null && raw.isNotEmpty) {
         return raw;
       }
@@ -169,7 +168,7 @@ class Track {
     return null;
   }
 
-  static String? _extractFirstImageFromList(dynamic value) {
+  static String? _extractFirstImageFromList(Object? value) {
     if (value is! List) {
       return null;
     }

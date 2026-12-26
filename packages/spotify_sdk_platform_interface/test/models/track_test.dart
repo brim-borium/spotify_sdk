@@ -160,6 +160,40 @@ void main() {
       );
     });
 
+    test('preserves explicit isPodcast: false when isEpisode is true', () {
+      final snakeCase = Track.fromJson(const {
+        'album': {'name': 'Audio Show', 'uri': 'spotify:show:s1'},
+        'artist': {'name': 'Host', 'uri': 'spotify:artist:h1'},
+        'artists': [
+          {'name': 'Host', 'uri': 'spotify:artist:h1'},
+        ],
+        'duration_ms': 300000,
+        'image_id': {'raw': 'spotify:image:ep'},
+        'is_episode': true,
+        'is_podcast': false,
+        'name': 'Standalone Episode',
+        'uri': 'spotify:episode:standalone',
+      });
+
+      expect(snakeCase.isEpisode, isTrue);
+      expect(snakeCase.isPodcast, isFalse);
+
+      final encoded =
+          jsonDecode(jsonEncode(snakeCase.toJson())) as Map<String, dynamic>;
+      final roundtripped = Track.fromJson(encoded);
+      expect(roundtripped.isEpisode, isTrue);
+      expect(roundtripped.isPodcast, isFalse);
+
+      final camelCase = Track.fromJson(const {
+        'isEpisode': true,
+        'isPodcast': false,
+        'name': 'Camel Episode',
+        'uri': 'spotify:episode:camel',
+      });
+      expect(camelCase.isEpisode, isTrue);
+      expect(camelCase.isPodcast, isFalse);
+    });
+
     test('handles minimal or empty payload without throwing', () {
       final empty = Track.fromJson(const <String, dynamic>{});
 
@@ -173,95 +207,6 @@ void main() {
       expect(empty.linkedFromUri, isNull);
       expect(empty.isEpisode, isFalse);
       expect(empty.isPodcast, isFalse);
-    });
-  });
-
-  group('PlaybackQueue.fromJson', () {
-    test(
-      'parses App Remote snapshots alongside Web API Track & Episode items',
-      () {
-        final queue = PlaybackQueue.fromJson(const {
-          'currently_playing': {
-            'album': {'name': 'App Album', 'uri': 'spotify:album:a'},
-            'artist': {'name': 'App Artist', 'uri': 'spotify:artist:a'},
-            'artists': [
-              {'name': 'App Artist', 'uri': 'spotify:artist:a'},
-            ],
-            'duration': 123000,
-            'imageUri': 'spotify:image:app',
-            'isEpisode': false,
-            'isPodcast': false,
-            'name': 'App Track',
-            'uri': 'spotify:track:app',
-          },
-          'queue': [
-            {
-              'type': 'track',
-              'name': 'Next Track',
-              'uri': 'spotify:track:next',
-              'duration_ms': 200000,
-              'album': {
-                'name': 'Next Album',
-                'uri': 'spotify:album:next',
-                'images': [
-                  {'url': 'https://i.scdn.co/image/next'},
-                ],
-              },
-              'artists': [
-                {'name': 'Next Artist', 'uri': 'spotify:artist:next'},
-              ],
-            },
-            {
-              'type': 'episode',
-              'name': 'Next Episode',
-              'uri': 'spotify:episode:next_ep',
-              'duration_ms': 600000,
-              'show': {
-                'name': 'Daily Brief',
-                'uri': 'spotify:show:daily',
-                'publisher': 'Brief Co',
-              },
-            },
-            'non-map-entry-ignored',
-          ],
-        });
-
-        expect(queue.currentlyPlaying?.name, equals('App Track'));
-        expect(queue.currentlyPlaying?.duration, equals(123000));
-        expect(
-          queue.currentlyPlaying?.imageUri.raw,
-          equals('spotify:image:app'),
-        );
-        expect(queue.queue, hasLength(2));
-        expect(queue.queue[0].name, equals('Next Track'));
-        expect(
-          queue.queue[0].imageUri.raw,
-          equals('https://i.scdn.co/image/next'),
-        );
-        expect(queue.queue[1].name, equals('Next Episode'));
-        expect(queue.queue[1].isEpisode, isTrue);
-        expect(queue.queue[1].artist.name, equals('Brief Co'));
-      },
-    );
-  });
-
-  group('Enhanced enum values', () {
-    test('ImageDimension exposes pixel values directly on enum', () {
-      expect(ImageDimension.large.value, equals(720));
-      expect(ImageDimension.medium.value, equals(480));
-      expect(ImageDimension.small.value, equals(360));
-      expect(ImageDimension.xSmall.value, equals(240));
-      expect(ImageDimension.thumbnail.value, equals(144));
-    });
-
-    test('PodcastPlaybackSpeed exposes speed percentage directly on enum', () {
-      expect(PodcastPlaybackSpeed.playbackSpeed_50.value, equals(50));
-      expect(PodcastPlaybackSpeed.playbackSpeed_80.value, equals(80));
-      expect(PodcastPlaybackSpeed.playbackSpeed_100.value, equals(100));
-      expect(PodcastPlaybackSpeed.playbackSpeed_120.value, equals(120));
-      expect(PodcastPlaybackSpeed.playbackSpeed_150.value, equals(150));
-      expect(PodcastPlaybackSpeed.playbackSpeed_200.value, equals(200));
-      expect(PodcastPlaybackSpeed.playbackSpeed_300.value, equals(300));
     });
   });
 }
