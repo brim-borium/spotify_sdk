@@ -1,14 +1,16 @@
 import 'package:json_annotation/json_annotation.dart';
+import 'package:meta/meta.dart';
 import 'package:spotify_sdk_platform_interface/models/image_uri.dart';
 
 part 'content_item.g.dart';
 
 /// A browsable or playable content item returned by Spotify App Remote
 /// `ContentApi` (Android `ListItem` / iOS `SPTAppRemoteContentItem`).
+@immutable
 @JsonSerializable()
 class ContentItem {
   /// Constructs a [ContentItem].
-  new({
+  const new({
     required this.id,
     required this.uri,
     required this.imageUri,
@@ -57,4 +59,36 @@ class ContentItem {
 
   /// Converts this [ContentItem] to a [Map<String, dynamic>].
   Map<String, dynamic> toJson() => _$ContentItemToJson(this);
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ContentItem &&
+          other.id == id &&
+          other.uri == uri &&
+          other.imageUri == imageUri &&
+          other.title == title &&
+          other.subtitle == subtitle &&
+          other.playable == playable &&
+          other.hasChildren == hasChildren &&
+          other.contentDescription == contentDescription &&
+          other.isAvailableOffline == isAvailableOffline;
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    uri,
+    imageUri,
+    title,
+    subtitle,
+    playable,
+    hasChildren,
+    contentDescription,
+    isAvailableOffline,
+  );
+
+  @override
+  String toString() =>
+      'ContentItem(id: $id, uri: $uri, title: $title, '
+      'playable: $playable, hasChildren: $hasChildren)';
 }

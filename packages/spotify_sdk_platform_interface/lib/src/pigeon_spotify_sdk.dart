@@ -49,6 +49,10 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
     return stored != null && stored.accessToken == accessToken;
   }
 
+  /// Default OAuth scopes requested by [authorize] when `scope` is omitted.
+  static const String defaultScopes =
+      'app-remote-control ${SpotifyAuthClient.defaultScopes}';
+
   final SpotifyHostApi _api;
   final Logger _logger;
   final math.Random? _random;
@@ -221,13 +225,15 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
     final validatedRedirectUri = RedirectUriValidator.validate(redirectUrl);
     final pkce = SpotifyPkce.createPair(random: _random);
     final state = SpotifyPkce.createAuthState(random: _random);
-    final normalizedScope = SpotifyPkce.normalizeScopes(scope);
+    final effectiveScope = scope == null
+        ? defaultScopes
+        : SpotifyPkce.normalizeScopes(scope);
 
     final authorizationUri = _authClient.buildAuthorizationUri(
       clientId: trimmedClientId,
       redirectUri: validatedRedirectUri,
       state: state,
-      scopes: normalizedScope ?? '',
+      scopes: effectiveScope ?? '',
       codeChallenge: pkce.codeChallenge,
       showDialog: showDialog,
     );
@@ -240,7 +246,7 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
         codeChallenge: pkce.codeChallenge,
         state: state,
         authorizationUrl: authorizationUri.toString(),
-        scope: normalizedScope,
+        scope: effectiveScope,
         showDialog: showDialog,
         prefersEphemeralSession: prefersEphemeralSession,
       ),
@@ -266,6 +272,9 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
     'getValidAccessToken',
     () => _authClient.getValidAccessToken(forceRefresh: forceRefresh),
   );
+
+  @override
+  Future<void> clearAuth() => _guard('clearAuth', _authClient.clearToken);
 
   @override
   Future<String> getAccessToken({
@@ -430,7 +439,7 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
       _guard('removeFromLibrary', () => _api.removeFromLibrary(spotifyUri));
 
   @override
-  Future<Capabilities?> getCapabilities({required String spotifyUri}) =>
+  Future<Capabilities?> getCapabilities({String spotifyUri = ''}) =>
       _guard('getCapabilities', () async {
         final dto = await _api.getCapabilities();
         return dto != null ? _toCapabilities(dto) : null;
@@ -488,7 +497,7 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
 
   @override
   Future<List<ContentItem>> getRecommendedContentItems([
-    ContentType contentType = ContentType.defaultType,
+    SpotifyContentType contentType = SpotifyContentType.defaultType,
   ]) => _guard('getRecommendedContentItems', () async {
     final dtos = await _api.getRecommendedContentItems(
       _toContentTypeDto(contentType),
@@ -689,21 +698,21 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
   static UserStatus _toUserStatus(UserStatusDto dto) =>
       UserStatus(dto.code, dto.shortMessage, dto.longMessage);
 
-  static ContentTypeDto _toContentTypeDto(ContentType contentType) {
+  static ContentTypeDto _toContentTypeDto(SpotifyContentType contentType) {
     switch (contentType) {
-      case ContentType.defaultType:
+      case SpotifyContentType.defaultType:
         return ContentTypeDto.defaultType;
-      case ContentType.navigation:
+      case SpotifyContentType.navigation:
         return ContentTypeDto.navigation;
-      case ContentType.fitness:
+      case SpotifyContentType.fitness:
         return ContentTypeDto.fitness;
-      case ContentType.automotive:
+      case SpotifyContentType.automotive:
         return ContentTypeDto.automotive;
-      case ContentType.wake:
+      case SpotifyContentType.wake:
         return ContentTypeDto.wake;
-      case ContentType.sleep:
+      case SpotifyContentType.sleep:
         return ContentTypeDto.sleep;
-      case ContentType.gaming:
+      case SpotifyContentType.gaming:
         return ContentTypeDto.gaming;
     }
   }

@@ -15,6 +15,9 @@ class SpotifyToken {
   });
 
   /// Deserializes a [SpotifyToken] from a JSON map.
+  ///
+  /// Throws a [TypeError] if required fields (`client_id`, `access_token`,
+  /// `expiry`) are missing or have unexpected types.
   factory fromJson(Map<String, dynamic> json) => SpotifyToken(
     clientId: json['client_id'] as String,
     accessToken: json['access_token'] as String,

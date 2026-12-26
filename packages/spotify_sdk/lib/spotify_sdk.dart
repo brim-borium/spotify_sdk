@@ -7,18 +7,33 @@ import 'dart:typed_data';
 
 import 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.dart';
 
-export 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.dart';
+export 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.dart'
+    hide PigeonSpotifySdk, SpotifyConnectApiClient;
 
-/// [SpotifySdk] holds the functionality to connect via Spotify Remote or
-/// get an authToken to control the spotify playback.
+/// Main entry point for authenticating with Spotify, connecting to Spotify
+/// App Remote (Android/iOS) or the Web Playback SDK, and controlling playback.
 class SpotifySdk {
   new _();
 
-  /// Connects to Spotify Remote, returning a [bool] for confirmation.
+  /// Connects to Spotify App Remote (Android/iOS) or the Spotify Web Playback
+  /// SDK, returning `true` once connected.
   ///
-  /// Pass an optional [reconnectPolicy] to opt in to automatic reconnection
-  /// with exponential backoff and app-resume recovery on mobile App Remote
-  /// sessions.
+  /// Platform behavior:
+  /// - **Android**: connects via Spotify App Remote IPC using [clientId] and
+  ///   [redirectUrl]. Pass [reconnectPolicy] to opt in to automatic backoff
+  ///   retries and foreground app-resume recovery. Other optional parameters
+  ///   are ignored.
+  /// - **iOS**: connects via `SPTAppRemote`. When [accessToken] is omitted,
+  ///   switches to the Spotify app via `authorizeAndPlayURI` using
+  ///   [spotifyUri], [asRadio], and [scope] (required to wake a suspended or
+  ///   terminated Spotify app). When [accessToken] is supplied, calls
+  ///   `connect()` directly without switching apps (only succeeds while
+  ///   Spotify is already running). Pass [reconnectPolicy] to opt in to
+  ///   automatic reconnection.
+  /// - **Web**: initializes the Web Playback SDK with [playerName]. If
+  ///   [accessToken] is omitted, runs PKCE [authorize] with [scope] (defaulting
+  ///   to Web playback and library scopes). [spotifyUri], [asRadio], and
+  ///   [reconnectPolicy] are ignored on Web.
   static Future<bool> connectToSpotifyRemote({
     required String clientId,
     required String redirectUrl,
@@ -40,15 +55,26 @@ class SpotifySdk {
   );
 
   /// Updates the active [ReconnectPolicy] governing automatic reconnection and
-  /// app-resume recovery.
+  /// app-resume recovery on mobile App Remote sessions.
   ///
   /// Pass [ReconnectPolicy.disabled] to turn off automatic reconnection and
-  /// cancel any pending retry timers.
+  /// cancel any pending retry timers. No-op on Web, where the Web Playback SDK
+  /// manages browser socket recovery internally.
   static void configureReconnectPolicy(ReconnectPolicy policy) =>
       SpotifySdkPlatform.instance.configureReconnectPolicy(policy);
 
   /// Configures the [SpotifyTokenStore] or [SpotifyAuthClient] used for
   /// serverless PKCE authentication and automatic token refresh.
+  ///
+  /// By default, mobile uses an [InMemorySpotifyTokenStore] (tokens live for
+  /// the current process) and Web uses `BrowserAuthStorage` (`localStorage`).
+  /// Call this once at startup with a persistent store (for example,
+  /// [CallbackSpotifyTokenStore] backed by `flutter_secure_storage`) before
+  /// calling [authorize] or [getValidAccessToken].
+  ///
+  /// Passing a custom [authClient] overrides [tokenStore]. On Web, a custom
+  /// [authClient] must include a browser [SpotifyOAuthAdapter] if [authorize]
+  /// will be called.
   static void configureAuth({
     SpotifyTokenStore? tokenStore,
     SpotifyAuthClient? authClient,
@@ -60,13 +86,21 @@ class SpotifySdk {
   /// Authenticates the user with Spotify using serverless OAuth 2.0 PKCE and
   /// returns a refreshable [SpotifyToken].
   ///
-  /// - On **Android**, uses `AuthorizationResponse.Type.CODE` with
-  ///   `PKCEInformation.sha256` (preserving native Spotify app SSO) and
-  ///   exchanges the code client-side via `spotify_sdk_auth`.
-  /// - On **iOS**, presents a silent `ASWebAuthenticationSession` without
-  ///   triggering App Remote playback and exchanges the code client-side via
-  ///   `spotify_sdk_auth`.
-  /// - On **Web**, performs browser popup PKCE via `SpotifyAuthSession`.
+  /// - **Android**: uses `AuthorizationResponse.Type.CODE` with
+  ///   `PKCEInformation.sha256` (native Spotify app SSO with Custom Tabs
+  ///   fallback; requires `RedirectUriReceiverActivity` in
+  ///   `AndroidManifest.xml`) and exchanges the code client-side.
+  /// - **iOS**: presents a silent `ASWebAuthenticationSession` without
+  ///   launching Spotify or starting playback. Custom URL schemes work on
+  ///   iOS 13.0+; `https://` Universal Link callbacks require iOS 17.4+.
+  ///   [prefersEphemeralSession] opts out of sharing Safari cookies on iOS.
+  /// - **Web**: opens an OAuth popup window. `http://localhost` redirect URIs
+  ///   are rejected; use `http://127.0.0.1:<port>/...` for local development.
+  ///
+  /// When [scope] is omitted (`null`), sensible default playback and library
+  /// scopes are requested on all platforms. Pass an empty string (`''`) to
+  /// omit the `scope` parameter. Set [showDialog] to `true` to force the
+  /// Spotify consent screen.
   static Future<SpotifyToken> authorize({
     required String clientId,
     required String redirectUrl,
@@ -84,10 +118,23 @@ class SpotifySdk {
   /// Returns a valid Spotify access token from the active PKCE session,
   /// transparently refreshing an expired token when a refresh token is
   /// available.
+  ///
+  /// Set [forceRefresh] to `true` to refresh immediately even if the cached
+  /// token has not yet expired. Throws [SpotifyAuthenticationException] if no
+  /// session exists or if Spotify rejects the refresh token with
+  /// `invalid_grant` (for example after Spotify's 180-day PKCE refresh-token
+  /// cap), in which case stale tokens are automatically cleared.
   static Future<String> getValidAccessToken({bool forceRefresh = false}) =>
       SpotifySdkPlatform.instance.getValidAccessToken(
         forceRefresh: forceRefresh,
       );
+
+  /// Clears cached and persisted PKCE tokens from the active auth session.
+  ///
+  /// Use this when logging a user out of PKCE authentication on Android, iOS,
+  /// or Web. Unlike [disconnect], this does not tear down an active mobile
+  /// App Remote IPC connection.
+  static Future<void> clearAuth() => SpotifySdkPlatform.instance.clearAuth();
 
   /// Returns an access token as a [String] using serverless OAuth 2.0 PKCE.
   ///
@@ -125,7 +172,14 @@ class SpotifySdk {
     scope: scope,
   );
 
-  /// Returns a swap token for Spotify using token swap authentication.
+  /// Returns an authorization code for confidential backend token-swap flows.
+  ///
+  /// - **Android**: requests a non-PKCE `Type.CODE` authorization code
+  ///   ([tokenSwapUrl] is ignored).
+  /// - **iOS**: initiates `SPTSessionManager` token swap ([tokenSwapUrl] is
+  ///   optional).
+  /// - **Web**: ignores [tokenSwapUrl], performs PKCE [authorize], and returns
+  ///   the resulting access token.
   static Future<String> getSwapToken({
     required String clientId,
     required String redirectUrl,
@@ -138,18 +192,33 @@ class SpotifySdk {
     tokenSwapUrl: tokenSwapUrl,
   );
 
-  /// Checks if Spotify is installed on the device.
+  /// Checks whether Spotify is available on the current platform.
+  ///
+  /// - **Android**: checks whether the Spotify app is installed.
+  /// - **iOS**: checks `canOpenURL("spotify:")` (requires `spotify` in
+  ///   `LSApplicationQueriesSchemes` within Apple's 50-scheme limit; otherwise
+  ///   returns `false`).
+  /// - **Web**: returns whether the Spotify Web Playback SDK script has
+  ///   finished loading.
   static Future<bool> isSpotifyInstalled() =>
       SpotifySdkPlatform.instance.isSpotifyInstalled();
 
-  /// Logs the user out and disconnects the app from the users spotify account.
+  /// Disconnects from Spotify App Remote (Android/iOS) or the Web Playback SDK.
+  ///
+  /// On Android and iOS, this tears down the App Remote IPC connection and
+  /// cancels pending reconnect timers without clearing PKCE tokens (call
+  /// [clearAuth] to sign out of PKCE). On Android, throws
+  /// [SpotifyConnectionException] if not currently connected. On Web, also
+  /// clears the active PKCE token store.
   static Future<bool> disconnect() => SpotifySdkPlatform.instance.disconnect();
 
-  /// Gets the current [CrossfadeState].
+  /// Gets the current [CrossfadeState], or `null` when unavailable.
+  ///
+  /// Always returns `null` on Web.
   static Future<CrossfadeState?> getCrossFadeState() =>
       SpotifySdkPlatform.instance.getCrossFadeState();
 
-  /// Gets the current [PlayerState].
+  /// Gets the current [PlayerState], or `null` if unavailable.
   static Future<PlayerState?> getPlayerState() =>
       SpotifySdkPlatform.instance.getPlayerState();
 
@@ -158,6 +227,9 @@ class SpotifySdk {
       SpotifySdkPlatform.instance.queue(spotifyUri: spotifyUri);
 
   /// Plays the given [spotifyUri].
+  ///
+  /// [asRadio] starts a radio station from [spotifyUri] on iOS and is ignored
+  /// on Android and Web.
   static Future<void> play({
     required String spotifyUri,
     bool asRadio = false,
@@ -166,13 +238,15 @@ class SpotifySdk {
     asRadio: asRadio,
   );
 
-  /// Pauses the current playing track.
+  /// Pauses the currently playing track.
   static Future<void> pause() => SpotifySdkPlatform.instance.pause();
 
-  /// Resumes the current paused track.
+  /// Resumes the currently paused track.
   static Future<void> resume() => SpotifySdkPlatform.instance.resume();
 
-  /// Sets the playbackSpeed of the Podcast.
+  /// Sets the playback speed of the active podcast episode (0.5x to 3.0x).
+  ///
+  /// Supported on Android and iOS; silent no-op on Web.
   static Future<void> setPodcastPlaybackSpeed({
     required PodcastPlaybackSpeed podcastPlaybackSpeed,
   }) => SpotifySdkPlatform.instance.setPodcastPlaybackSpeed(
@@ -208,7 +282,10 @@ class SpotifySdk {
     relativeMilliseconds: relativeMilliseconds,
   );
 
-  /// Switch to local device for playback.
+  /// Switches Spotify playback to the local device.
+  ///
+  /// Supported on Android and Web; throws [SpotifyUnimplementedException] on
+  /// iOS (use [transferPlayback] with [getAvailableDevices] instead).
   static Future<void> switchToLocalDevice() =>
       SpotifySdkPlatform.instance.switchToLocalDevice();
 
@@ -220,23 +297,39 @@ class SpotifySdk {
   static Future<void> toggleRepeat() =>
       SpotifySdkPlatform.instance.toggleRepeat();
 
-  /// Adds the given [spotifyUri] to the users library.
+  /// Adds the given [spotifyUri] to the user's library.
   static Future<void> addToLibrary({required String spotifyUri}) =>
       SpotifySdkPlatform.instance.addToLibrary(spotifyUri: spotifyUri);
 
-  /// Removes the given [spotifyUri] from the users library.
+  /// Removes the given [spotifyUri] from the user's library.
   static Future<void> removeFromLibrary({required String spotifyUri}) =>
       SpotifySdkPlatform.instance.removeFromLibrary(spotifyUri: spotifyUri);
 
   /// Gets the [Capabilities] of the current user.
-  static Future<Capabilities?> getCapabilities({required String spotifyUri}) =>
-      SpotifySdkPlatform.instance.getCapabilities(spotifyUri: spotifyUri);
+  ///
+  /// The optional [spotifyUri] parameter is deprecated and ignored on all
+  /// platforms (tracked for v6.0.0 removal in #328). On Web, optimistically
+  /// reports `canPlayOnDemand: true` unless an `Account Error` has been
+  /// received.
+  static Future<Capabilities?> getCapabilities({
+    // Retained for v5.x compatibility; removal tracked in #328.
+    // ignore: remove_deprecations_in_breaking_versions
+    @Deprecated('Ignored on all platforms. Will be removed in v6.0.0.')
+    String spotifyUri = '',
+  }) => SpotifySdkPlatform.instance.getCapabilities(
+    // Forward deprecated compatibility parameter to platform interface.
+    // ignore: deprecated_member_use
+    spotifyUri: spotifyUri,
+  );
 
   /// Gets the [LibraryState] of the given [spotifyUri].
   static Future<LibraryState?> getLibraryState({required String spotifyUri}) =>
       SpotifySdkPlatform.instance.getLibraryState(spotifyUri: spotifyUri);
 
-  /// Gets an image from a specified [imageUri].
+  /// Fetches artwork image bytes for [imageUri].
+  ///
+  /// [dimension] selects the requested resolution on Android and iOS and is
+  /// ignored on Web.
   static Future<Uint8List?> getImage({
     required ImageUri imageUri,
     ImageDimension dimension = ImageDimension.medium,
@@ -256,7 +349,8 @@ class SpotifySdk {
   /// Gets the user's available Spotify Connect devices via
   /// `GET /v1/me/player/devices`.
   ///
-  /// Requires an active PKCE session with the `user-read-playback-state` scope.
+  /// Requires an active PKCE session from [authorize] (or [getAccessToken])
+  /// with the `user-read-playback-state` scope.
   static Future<List<SpotifyDevice>> getAvailableDevices() =>
       SpotifySdkPlatform.instance.getAvailableDevices();
 
@@ -264,8 +358,8 @@ class SpotifySdk {
   /// `PUT /v1/me/player`.
   ///
   /// When [play] is `true`, playback starts immediately on the target device.
-  /// Requires an active PKCE session with the `user-modify-playback-state`
-  /// scope.
+  /// Requires an active PKCE session from [authorize] with the
+  /// `user-modify-playback-state` scope.
   static Future<void> transferPlayback(String deviceId, {bool play = false}) =>
       SpotifySdkPlatform.instance.transferPlayback(deviceId, play: play);
 
@@ -273,21 +367,22 @@ class SpotifySdk {
   ///
   /// On Web, reads the active Web Playback SDK player volume (falling back to
   /// Spotify Connect). On mobile, reads the active Spotify Connect device
-  /// volume via `GET /v1/me/player/devices`.
+  /// volume via `GET /v1/me/player/devices` (requires an active PKCE session
+  /// from [authorize]).
   static Future<double?> getVolume() => SpotifySdkPlatform.instance.getVolume();
 
   /// Sets the playback volume (`0.0`..`1.0`), optionally targeting [deviceId].
   ///
   /// On Web, uses `Spotify.Player.setVolume` for the local player and falls
   /// back to `PUT /v1/me/player/volume` for remote devices. On mobile, calls
-  /// `PUT /v1/me/player/volume` using the active PKCE session.
+  /// `PUT /v1/me/player/volume` using the active PKCE session from [authorize].
   static Future<void> setVolume(double volume, {String? deviceId}) =>
       SpotifySdkPlatform.instance.setVolume(volume, deviceId: deviceId);
 
   /// Gets the user's current playback queue via `GET /v1/me/player/queue`.
   ///
-  /// Requires an active PKCE session with the `user-read-currently-playing` or
-  /// `user-read-playback-state` scope.
+  /// Requires an active PKCE session from [authorize] with the
+  /// `user-read-currently-playing` or `user-read-playback-state` scope.
   static Future<PlaybackQueue> getQueue() =>
       SpotifySdkPlatform.instance.getQueue();
 
@@ -296,7 +391,7 @@ class SpotifySdk {
   ///
   /// Throws [SpotifyUnimplementedException] on Web.
   static Future<List<ContentItem>> getRecommendedContentItems([
-    ContentType contentType = ContentType.defaultType,
+    SpotifyContentType contentType = SpotifyContentType.defaultType,
   ]) => SpotifySdkPlatform.instance.getRecommendedContentItems(contentType);
 
   /// Gets child items of a container [ContentItem] from the native Spotify App
@@ -328,23 +423,41 @@ class SpotifySdk {
   static Future<void> setName(String name) =>
       SpotifySdkPlatform.instance.setName(name);
 
-  /// Subscribes to the [PlayerContext] and returns it.
+  /// Broadcast stream of [PlayerContext] changes.
+  ///
+  /// Safe to subscribe before calling [connectToSpotifyRemote] on all
+  /// platforms.
   static Stream<PlayerContext> subscribePlayerContext() =>
       SpotifySdkPlatform.instance.subscribePlayerContext();
 
-  /// Subscribes to the [PlayerState] and returns it.
+  /// Broadcast stream of [PlayerState] updates.
+  ///
+  /// Safe to subscribe before calling [connectToSpotifyRemote] on all
+  /// platforms.
   static Stream<PlayerState> subscribePlayerState() =>
       SpotifySdkPlatform.instance.subscribePlayerState();
 
-  /// Subscribes to the [ConnectionStatus] and returns it.
+  /// Broadcast stream of [ConnectionStatus] lifecycle transitions.
+  ///
+  /// Safe to subscribe before calling [connectToSpotifyRemote]. Always attach
+  /// an `onError` handler: on mobile, terminal socket/app failures (such as
+  /// iOS `Socket SO_ERROR` when Spotify is terminated) emit both a
+  /// `disconnected` status and a [SpotifyConnectionException] error event.
   static Stream<ConnectionStatus> subscribeConnectionStatus() =>
       SpotifySdkPlatform.instance.subscribeConnectionStatus();
 
-  /// Subscribes to the [Capabilities] of the current user.
+  /// Broadcast stream of user [Capabilities] updates.
+  ///
+  /// Safe to subscribe before calling [connectToSpotifyRemote]. On Web, emits
+  /// `canPlayOnDemand: true` on connect and `false` on `Account Error`.
   static Stream<Capabilities> subscribeCapabilities() =>
       SpotifySdkPlatform.instance.subscribeCapabilities();
 
-  /// Subscribes to the [UserStatus] and returns it.
+  /// Broadcast stream of [UserStatus] updates.
+  ///
+  /// Safe to subscribe before calling [connectToSpotifyRemote]. Backed by
+  /// native `userApi` on Android and synthesized from session/connection
+  /// lifecycle events on iOS and Web.
   static Stream<UserStatus> subscribeUserStatus() =>
       SpotifySdkPlatform.instance.subscribeUserStatus();
 }

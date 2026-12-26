@@ -23,6 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           submodules: recursive
           persist-credentials: false
 
@@ -32,10 +33,33 @@ jobs:
           setup-java: 'true'
           setup-gradle: 'true'
 
+      - name: Verify README and LICENSE Sync
+        run: |
+          if [ -n "$(git status --porcelain -- README.md packages/spotify_sdk/README.md LICENSE 'packages/*/LICENSE')" ]; then
+            echo "README.md or LICENSE files are out of sync! Run 'melos run sync:readme && melos run sync:license' and commit the changes."
+            git status --short -- README.md packages/spotify_sdk/README.md LICENSE 'packages/*/LICENSE'
+            exit 1
+          fi
+
+      - name: Verify No Manual CHANGELOG Edits
+        if: github.event_name == 'pull_request' && !startsWith(github.event.pull_request.title, 'chore(release)')
+        run: |
+          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          modified_changelogs=$(git diff --name-only --diff-filter=M "origin/${{ github.base_ref }}...HEAD" -- '*CHANGELOG.md' 'CHANGELOG.md')
+          if [ -n "$modified_changelogs" ]; then
+            echo "Manual edits to existing CHANGELOG.md files are not allowed in PRs (melos version generates changelogs from Conventional Commits):"
+            echo "$modified_changelogs"
+            exit 1
+          fi
+
       - name: Verify Generated Code is Up-to-Date
         run: |
           melos run generate:all
-          git diff --exit-code || (echo "Generated files are out of date! Please run 'melos run generate:all' locally and commit changes." && exit 1)
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "Generated files are out of date! Please run 'melos run generate:all' locally and commit changes."
+            git status --short
+            exit 1
+          fi
 
       - name: Format Check
         run: melos run format
@@ -99,6 +123,11 @@ jobs:
           files: packages/*/coverage/lcov.info
           fail_ci_if_error: false
 
+      - name: Prepare iOS Spotify SDK for Publish Dry-Run
+        run: |
+          cd packages/spotify_sdk_ios/ios
+          ./prepare-iOS-SDK.sh
+
       - name: Run Publish Dry-Run Checks
         run: melos run publish:dry-run
 
@@ -115,14 +144,16 @@ jobs:
           cd packages/spotify_sdk/example
           flutter build web
 
-  # macOS Job: Tests iOS compilation (Swift, CocoaPods)
+  # macOS Job: Tests iOS compilation (Swift, CocoaPods) and native XCTests
   build-ios:
     runs-on: macos-latest
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           submodules: recursive
           persist-credentials: false
 
@@ -140,6 +171,9 @@ jobs:
           ./prepare-iOS-SDK.sh
           test -d spotify_sdk_ios/ios-sdk/SpotifyiOS.xcframework || (echo "SpotifyiOS.xcframework missing!" && exit 1)
 
+      - name: Run iOS Native Unit Tests (XCTest)
+        run: melos run test:ios
+
       - name: Build iOS Example App (No Codesign)
         run: |
           cd packages/spotify_sdk/example
@@ -148,13 +182,13 @@ jobs:
 
   # Package Score Job: Verifies pub.dev package compatibility score using pana
   pana:
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           submodules: recursive
           persist-credentials: false
 

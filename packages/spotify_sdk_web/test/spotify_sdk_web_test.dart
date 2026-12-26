@@ -81,6 +81,15 @@ class _FakeWebPlayerManager extends WebPlayerManager {
   String? lastSetName;
 
   @override
+  Future<bool> connectPlayer({
+    String playerName = 'Spotify SDK',
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
+    active = true;
+    return true;
+  }
+
+  @override
   bool get hasActivePlayer => active;
 
   @override
@@ -190,7 +199,7 @@ void main() {
     });
 
     test(
-      'configureAuth and getValidAccessToken use configured store',
+      'configureAuth, getValidAccessToken, and clearAuth use configured store',
       () async {
         final store = InMemorySpotifyTokenStore()
           ..save(
@@ -205,8 +214,99 @@ void main() {
 
         final valid = await plugin.getValidAccessToken();
         expect(valid, equals('web_access_token'));
+
+        await plugin.clearAuth();
+        expect(store.load(), isNull);
+        await expectLater(
+          () => plugin.getValidAccessToken(),
+          throwsA(isA<SpotifyAuthenticationException>()),
+        );
       },
     );
+
+    test('connectToSpotifyRemote uses external accessToken for REST calls and '
+        'preserves PKCE auto-refresh for managed tokens', () async {
+      final store = InMemorySpotifyTokenStore();
+      final authSession = SpotifyAuthSession(tokenStore: store);
+      final dispatcher = WebPlayerDispatcher(
+        playerContextEventController: playerContextController,
+        playerStateEventController: playerStateController,
+        connectionStatusEventController: connectionStatusController,
+        onSpotifyConnected: (_) {},
+        onSpotifyDisconnected: ({errorCode, errorDetails}) {},
+      );
+      final seenAuthHeaders = <String?>[];
+      final mockHttp = MockClient((request) async {
+        seenAuthHeaders.add(request.headers['Authorization']);
+        return http.Response(jsonEncode({'devices': <dynamic>[]}), 200);
+      });
+      final playerManager = _FakeWebPlayerManager(
+        authSession: authSession,
+        playerDispatcher: dispatcher,
+      );
+      final webPlugin = SpotifySdkPlugin(
+        playerContextController,
+        playerStateController,
+        capabilitiesController,
+        userStatusController,
+        connectionStatusController,
+        authSession: authSession,
+        playerDispatcher: dispatcher,
+        playerManager: playerManager,
+        httpClient: mockHttp,
+        sdkLoader: sdkLoader,
+        logger: logger,
+      );
+
+      // 1. Truly external token (no PKCE session) flows into Connect REST
+      // and is cleared on disconnect().
+      expect(
+        await webPlugin.connectToSpotifyRemote(
+          clientId: 'client_web',
+          redirectUrl: 'https://example.com/callback',
+          accessToken: 'external_access_token',
+        ),
+        isTrue,
+      );
+      await webPlugin.getAvailableDevices();
+      expect(seenAuthHeaders.last, equals('Bearer external_access_token'));
+
+      await webPlugin.disconnect();
+      await expectLater(
+        webPlugin.getAvailableDevices,
+        throwsA(isA<SpotifyAuthenticationException>()),
+      );
+
+      // 2. Managed PKCE token passed to connectToSpotifyRemote stays wired to
+      // authSession so subsequent 1h refreshes take effect automatically.
+      store.save(
+        const SpotifyToken(
+          clientId: 'client_web',
+          accessToken: 'managed_v1',
+          refreshToken: 'refresh_1',
+          expiry: 4102444800,
+        ),
+      );
+      expect(
+        await webPlugin.connectToSpotifyRemote(
+          clientId: 'client_web',
+          redirectUrl: 'https://example.com/callback',
+          accessToken: 'managed_v1',
+        ),
+        isTrue,
+      );
+      store.save(
+        const SpotifyToken(
+          clientId: 'client_web',
+          accessToken: 'managed_v2_refreshed',
+          refreshToken: 'refresh_2',
+          expiry: 4102448400,
+        ),
+      );
+      authSession.configureAuth(tokenStore: store);
+      await webPlugin.getAvailableDevices();
+      expect(seenAuthHeaders.last, equals('Bearer managed_v2_refreshed'));
+    });
 
     test(
       'getAccessToken delegates to PKCE authorize without loading Web SDK',
@@ -371,7 +471,7 @@ void main() {
     test(
       'mobile-only ContentApi methods throw SpotifyUnimplementedException',
       () async {
-        final item = ContentItem(
+        const item = ContentItem(
           id: '1',
           uri: 'spotify:playlist:1',
           imageUri: ImageUri(''),
@@ -445,9 +545,7 @@ void main() {
             errorCode: 'Authentication Error',
             errorDetails: 'Token expired',
           );
-        final afterAccountErrCaps = await plugin.getCapabilities(
-          spotifyUri: '',
-        );
+        final afterAccountErrCaps = await plugin.getCapabilities();
         await plugin.disconnect();
         await Future<void>.delayed(Duration.zero);
 

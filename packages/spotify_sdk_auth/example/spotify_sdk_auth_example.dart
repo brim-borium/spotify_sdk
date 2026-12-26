@@ -34,7 +34,11 @@ Future<void> main() async {
     ),
   );
 
-  // Use `authClient` as a `SpotifyAccessTokenProvider` in HTTP clients.
-  final SpotifyAccessTokenProvider tokenProvider = authClient;
-  print('Configured token provider: $tokenProvider');
+  try {
+    // Use `authClient` as a `SpotifyAccessTokenProvider` in HTTP clients.
+    final SpotifyAccessTokenProvider tokenProvider = authClient;
+    print('Configured token provider: $tokenProvider');
+  } finally {
+    authClient.close();
+  }
 }

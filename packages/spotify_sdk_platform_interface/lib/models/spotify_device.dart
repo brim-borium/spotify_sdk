@@ -1,19 +1,21 @@
 import 'package:json_annotation/json_annotation.dart';
+import 'package:meta/meta.dart';
 
 part 'spotify_device.g.dart';
 
 /// A Spotify Connect playback device returned by `GET /v1/me/player/devices`.
+@immutable
 @JsonSerializable()
 class SpotifyDevice {
   /// Constructs a [SpotifyDevice].
-  new({
-    required this.id,
+  const new({
     required this.isActive,
     required this.isPrivateSession,
     required this.isRestricted,
     required this.name,
     required this.type,
-    required this.volumePercent,
+    this.id,
+    this.volumePercent,
     this.supportsVolume = false,
   });
 
@@ -53,4 +55,35 @@ class SpotifyDevice {
 
   /// Converts this [SpotifyDevice] to a [Map<String, dynamic>].
   Map<String, dynamic> toJson() => _$SpotifyDeviceToJson(this);
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SpotifyDevice &&
+          other.id == id &&
+          other.isActive == isActive &&
+          other.isPrivateSession == isPrivateSession &&
+          other.isRestricted == isRestricted &&
+          other.name == name &&
+          other.type == type &&
+          other.volumePercent == volumePercent &&
+          other.supportsVolume == supportsVolume;
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    isActive,
+    isPrivateSession,
+    isRestricted,
+    name,
+    type,
+    volumePercent,
+    supportsVolume,
+  );
+
+  @override
+  String toString() =>
+      'SpotifyDevice(id: $id, name: $name, type: $type, '
+      'isActive: $isActive, volumePercent: $volumePercent, '
+      'supportsVolume: $supportsVolume, isRestricted: $isRestricted)';
 }

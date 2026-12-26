@@ -140,6 +140,12 @@ abstract class SpotifySdkPlatform extends PlatformInterface
     throw UnimplementedError('getValidAccessToken() has not been implemented.');
   }
 
+  /// Clears any cached and persisted PKCE tokens from the active auth session
+  /// without touching the native App Remote connection.
+  Future<void> clearAuth() {
+    throw UnimplementedError('clearAuth() has not been implemented.');
+  }
+
   /// Returns an access token as a [String] using serverless OAuth 2.0 PKCE.
   ///
   /// Delegates to [authorize] across Android, iOS, and Web (silent on iOS;
@@ -283,7 +289,15 @@ abstract class SpotifySdkPlatform extends PlatformInterface
   }
 
   /// Gets the [Capabilities] of the current user.
-  Future<Capabilities?> getCapabilities({required String spotifyUri}) {
+  ///
+  /// The optional [spotifyUri] parameter is deprecated and ignored on all
+  /// platforms (tracked for v6.0.0 removal in #328).
+  Future<Capabilities?> getCapabilities({
+    // Retained for v5.x compatibility; removal tracked in #328.
+    // ignore: remove_deprecations_in_breaking_versions
+    @Deprecated('Ignored on all platforms. Will be removed in v6.0.0.')
+    String spotifyUri = '',
+  }) {
     throw UnimplementedError('getCapabilities() has not been implemented.');
   }
 
@@ -340,7 +354,7 @@ abstract class SpotifySdkPlatform extends PlatformInterface
   /// Gets recommended content items from the native Spotify App Remote
   /// `ContentApi` (Android & iOS).
   Future<List<ContentItem>> getRecommendedContentItems([
-    ContentType contentType = ContentType.defaultType,
+    SpotifyContentType contentType = SpotifyContentType.defaultType,
   ]) {
     throw UnimplementedError(
       'getRecommendedContentItems() has not been implemented.',

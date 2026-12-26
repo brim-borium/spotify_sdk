@@ -33,6 +33,21 @@ updates:
         patterns:
           - "*"
 
+  # Pure-Dart auth package pub dependencies
+  - package-ecosystem: "pub"
+    directory: "/packages/spotify_sdk_auth"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    groups:
+      spotify_sdk_auth:
+        patterns:
+          - "*"
+
   # Android package pub dependencies
   - package-ecosystem: "pub"
     directory: "/packages/spotify_sdk_android"

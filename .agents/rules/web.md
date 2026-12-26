@@ -6,7 +6,7 @@ Adhere to these rules when working in [packages/spotify_sdk_web/lib/spotify_sdk_
 
 ## 1. Context & Architecture
 
-- Web support implements a Dart Web bridge integrating with the official [Spotify Web Playback SDK](https://developer.spotify.com/documentation/web-playback-sdk/) via JS interop.
+- Web support implements a Dart Web bridge integrating with the official [Spotify Web Playback SDK](https://developer.spotify.com/personal/documentation/web-playback-sdk) via JS interop.
 - Directly overrides `SpotifySdkPlatform` methods to interface with JavaScript endpoints and Spotify REST Web API endpoints.
 
 ---

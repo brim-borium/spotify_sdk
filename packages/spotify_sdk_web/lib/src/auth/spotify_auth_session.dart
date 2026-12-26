@@ -47,9 +47,7 @@ class SpotifyAuthSession implements SpotifyAccessTokenProvider {
   late bool _ownsClient;
 
   /// Default scopes required for Web SDK to work.
-  static const String defaultScopes =
-      'streaming user-read-email user-read-private '
-      'user-modify-playback-state user-read-playback-state';
+  static const String defaultScopes = SpotifyAuthClient.defaultScopes;
 
   /// Service URL for token swap.
   static String? tokenSwapURL;
@@ -146,14 +144,27 @@ class SpotifyAuthSession implements SpotifyAccessTokenProvider {
 
   /// Clears the active token from memory and storage.
   void clearToken() {
+    if (!_clearSyncState()) {
+      unawaited(_client.clearToken());
+    }
+  }
+
+  /// Clears the active token from memory and awaits storage removal.
+  Future<void> clearAuth() async {
+    if (!_clearSyncState()) {
+      await _client.clearToken();
+    }
+  }
+
+  bool _clearSyncState() {
     _currentToken = null;
     final syncStorage = _syncStorage;
     if (syncStorage != null) {
       syncStorage.clearToken();
       _client.invalidateCache();
-    } else {
-      unawaited(_client.clearToken());
+      return true;
     }
+    return false;
   }
 
   /// Exchanges auth code for access token via REST call.

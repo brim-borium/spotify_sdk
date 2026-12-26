@@ -3,6 +3,7 @@ description: A common platform interface and data models contract for the spotif
 version: 5.0.0-dev.2
 homepage: https://github.com/brim-borium/spotify_sdk
 repository: https://github.com/brim-borium/spotify_sdk/tree/main/packages/spotify_sdk_platform_interface
+issue_tracker: https://github.com/brim-borium/spotify_sdk/issues
 topics:
   - spotify
   - sdk

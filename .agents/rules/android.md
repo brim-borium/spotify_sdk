@@ -15,7 +15,7 @@ Adhere to these rules when working in [packages/spotify_sdk_android/android/](pa
 - Download Spotify App Remote AAR dynamically; exclude the binary from version control.
 - In `build.gradle.kts`, `ensureSpotifyAarDownloaded()` downloads and unpacks the Spotify App Remote AAR during build execution with clean timeout and redirect handling.
 - Retain `gson` and `jackson-annotations` in `build.gradle.kts` even though plugin code uses Pigeon DTOs, because `spotify-app-remote-0.8.0.aar` relies on them internally at runtime.
-- Resolve dependency errors using the [`android-setup`](.agents/skills/android-setup/SKILL.md) skill (`dart run spotify_sdk:android_setup --cleanup`).
+- Resolve dependency errors using the [`android-setup`](.agents/skills/android-setup/SKILL.md) skill (delete `packages/spotify_sdk_android/android/m2repository/` and re-run `./gradlew :spotify_sdk_android:testDebugUnitTest`).
 
 ---
 
@@ -23,7 +23,7 @@ Adhere to these rules when working in [packages/spotify_sdk_android/android/](pa
 
 ### Pigeon `@HostApi` Communication
 - Implement `SpotifyHostApi` in `SpotifySdkPlugin` and register eagerly via `SpotifyHostApi.setUp(binaryMessenger, this)` in `onAttachedToEngine` (and clear via `setUp(binaryMessenger, null)` + `remoteManager.detachAppRemote()` in `onDetachedFromEngine`).
-- Delegate domain methods to modular handlers (`AuthHandler`, `PlayerHandler`, `LibraryHandler`, `ImageHandler`) using Pigeon `(Result<T>) -> Unit` callbacks (avoid wildcard imports of `com.spotify.protocol.client.*` to prevent `Result` name clashes).
+- Delegate domain methods to modular handlers (`AuthHandler`, `PlayerHandler`, `LibraryHandler`, `ImageHandler`, `ContentHandler`) using Pigeon `(Result<T>) -> Unit` callbacks (avoid wildcard imports of `com.spotify.protocol.client.*` to prevent `Result` name clashes).
 - Map Spotify SDK models to Pigeon `*Dto` classes via `SpotifyDtoMapper`, and report errors via `Result.failure(FlutterError(code, message, details))` using codes from `SpotifyErrorMapper`.
 
 ### Pigeon `Stream<T>` Subscriptions

@@ -1,11 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:spotify_sdk/spotify_sdk.dart';
 import 'package:spotify_sdk_example/controllers/spotify_controller.dart';
 import 'package:spotify_sdk_example/theme/spotify_theme.dart';
 
-/// Card managing Spotify Remote Connection and Auth Token acquisition.
+/// Card managing Spotify Remote Connection, ReconnectPolicy, and PKCE Auth.
 class ConnectionStatusCard extends StatelessWidget {
   /// Creates a [ConnectionStatusCard].
   const new({required this.controller, super.key});
@@ -15,12 +16,34 @@ class ConnectionStatusCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<ConnectionStatus>(
-      stream: controller.connectionStatusStream,
-      builder: (context, snapshot) {
-        final isConnected = snapshot.data?.connected ?? controller.isConnected;
-        final status = snapshot.data ?? controller.lastConnectionStatus;
-        final token = controller.accessToken;
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final status = controller.lastConnectionStatus;
+        final state = controller.connectionState;
+        final isConnected = state == SpotifyConnectionState.connected;
+        final token = controller.token;
+
+        final (badgeLabel, badgeColor) = switch (state) {
+          SpotifyConnectionState.connected => (
+            'CONNECTED',
+            SpotifyTheme.successPastel,
+          ),
+          SpotifyConnectionState.connecting => (
+            'CONNECTING',
+            SpotifyTheme.pastelBlue,
+          ),
+          SpotifyConnectionState.reconnecting => (
+            status != null && status.reconnectAttempt > 0
+                ? 'RECONNECTING (#${status.reconnectAttempt})'
+                : 'RECONNECTING',
+            SpotifyTheme.pastelYellow,
+          ),
+          SpotifyConnectionState.disconnected => (
+            'DISCONNECTED',
+            SpotifyTheme.errorPastel,
+          ),
+        };
 
         return Container(
           padding: const EdgeInsets.all(20),
@@ -35,57 +58,61 @@ class ConnectionStatusCard extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Row(
-                    children: [
-                      Icon(
-                        Icons.settings_remote_rounded,
-                        color: SpotifyTheme.pastelBlue,
-                        size: 20,
-                      ),
-                      SizedBox(width: 8),
-                      Text(
-                        'Remote Connection & Auth',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: SpotifyTheme.textDarkPrimary,
+                  const Expanded(
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.settings_remote_rounded,
+                          color: SpotifyTheme.pastelBlue,
+                          size: 20,
                         ),
-                      ),
-                    ],
+                        SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'Remote Connection & Auth',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: SpotifyTheme.textDarkPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: isConnected
-                          ? SpotifyTheme.successPastel.withValues(alpha: 0.15)
-                          : SpotifyTheme.errorPastel.withValues(alpha: 0.15),
+                      color: badgeColor.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: isConnected
-                            ? SpotifyTheme.successPastel
-                            : SpotifyTheme.errorPastel,
-                      ),
+                      border: Border.all(color: badgeColor),
                     ),
                     child: Row(
                       children: [
-                        CircleAvatar(
-                          radius: 4,
-                          backgroundColor: isConnected
-                              ? SpotifyTheme.successPastel
-                              : SpotifyTheme.errorPastel,
-                        ),
+                        if (state == SpotifyConnectionState.connecting ||
+                            state == SpotifyConnectionState.reconnecting)
+                          SizedBox(
+                            width: 10,
+                            height: 10,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 1.5,
+                              color: badgeColor,
+                            ),
+                          )
+                        else
+                          CircleAvatar(radius: 4, backgroundColor: badgeColor),
                         const SizedBox(width: 6),
                         Text(
-                          isConnected ? 'CONNECTED' : 'DISCONNECTED',
+                          badgeLabel,
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w800,
-                            color: isConnected
-                                ? SpotifyTheme.successPastel
-                                : SpotifyTheme.errorPastel,
+                            color: badgeColor,
                           ),
                         ),
                       ],
@@ -96,7 +123,7 @@ class ConnectionStatusCard extends StatelessWidget {
 
               const SizedBox(height: 16),
 
-              // Connect / Disconnect Buttons
+              // Connect / Disconnect & PKCE Authorize Buttons
               Row(
                 children: [
                   if (!isConnected)
@@ -143,7 +170,41 @@ class ConnectionStatusCard extends StatelessWidget {
                         Icons.key_rounded,
                         color: SpotifyTheme.pastelLavender,
                       ),
-                      label: const Text('Get Auth Token'),
+                      label: const Text('Authorize PKCE'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: controller.isLoading
+                          ? null
+                          : () => unawaited(
+                              controller.getValidAccessToken(
+                                forceRefresh: true,
+                              ),
+                            ),
+                      icon: const Icon(
+                        Icons.refresh_rounded,
+                        color: SpotifyTheme.pastelBlue,
+                      ),
+                      label: const Text('Refresh Token'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: controller.isLoading
+                          ? null
+                          : () => unawaited(controller.clearAuth()),
+                      icon: const Icon(
+                        Icons.logout_rounded,
+                        color: SpotifyTheme.errorPastel,
+                      ),
+                      label: const Text('Clear Auth'),
                     ),
                   ),
                 ],
@@ -180,7 +241,47 @@ class ConnectionStatusCard extends StatelessWidget {
                 ],
               ),
 
-              if (!isConnected && status != null && status.message != null) ...[
+              if (!kIsWeb) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Auto-Reconnect (ReconnectPolicy)',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: SpotifyTheme.textDarkPrimary,
+                            ),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Exponential backoff (max 5 retries) + '
+                            'app-resume recovery',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: SpotifyTheme.textDarkSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Switch.adaptive(
+                      value: controller.autoReconnectEnabled,
+                      onChanged: (enabled) =>
+                          controller.setAutoReconnect(enabled: enabled),
+                    ),
+                  ],
+                ),
+              ],
+
+              if (!isConnected &&
+                  status != null &&
+                  status.message != null &&
+                  status.message!.isNotEmpty) ...[
                 const SizedBox(height: 14),
                 Container(
                   padding: const EdgeInsets.all(12),
@@ -201,7 +302,10 @@ class ConnectionStatusCard extends StatelessWidget {
                           ),
                           const SizedBox(width: 6),
                           Text(
-                            status.errorCode ?? 'Connection Status',
+                            (status.errorCode != null &&
+                                    status.errorCode!.isNotEmpty)
+                                ? status.errorCode!
+                                : 'Connection Status',
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
@@ -223,7 +327,7 @@ class ConnectionStatusCard extends StatelessWidget {
                 ),
               ],
 
-              if (token != null && token.isNotEmpty) ...[
+              if (token != null) ...[
                 const SizedBox(height: 14),
                 Container(
                   padding: const EdgeInsets.all(12),
@@ -235,27 +339,45 @@ class ConnectionStatusCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Row(
+                      Row(
                         children: [
-                          Icon(
+                          const Icon(
                             Icons.lock_open_rounded,
                             size: 14,
                             color: SpotifyTheme.pastelMint,
                           ),
-                          SizedBox(width: 6),
-                          Text(
-                            'Active Access Token:',
+                          const SizedBox(width: 6),
+                          const Text(
+                            'Active PKCE Token',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
                               color: SpotifyTheme.textDarkSecondary,
                             ),
                           ),
+                          const Spacer(),
+                          if (token.hasRefreshToken)
+                            const Text(
+                              'Auto-Refresh Ready',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: SpotifyTheme.successPastel,
+                              ),
+                            ),
                         ],
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        token,
+                        'Expires: ${token.expiresAt.toLocal()}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: SpotifyTheme.textDarkSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        token.accessToken,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(

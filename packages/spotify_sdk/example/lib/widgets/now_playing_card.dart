@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:spotify_sdk/spotify_sdk.dart';
@@ -6,7 +7,7 @@ import 'package:spotify_sdk_example/controllers/spotify_controller.dart';
 import 'package:spotify_sdk_example/theme/spotify_theme.dart';
 
 /// A card displaying current playing track information and album artwork.
-class NowPlayingCard extends StatelessWidget {
+class NowPlayingCard extends StatefulWidget {
   /// Creates a [NowPlayingCard].
   const new({required this.controller, super.key});
 
@@ -14,7 +15,24 @@ class NowPlayingCard extends StatelessWidget {
   final SpotifyController controller;
 
   @override
+  State<NowPlayingCard> createState() => _NowPlayingCardState();
+}
+
+class _NowPlayingCardState extends State<NowPlayingCard> {
+  String? _cachedImageUri;
+  Future<Uint8List?>? _cachedImageFuture;
+
+  Future<Uint8List?> _imageFutureFor(ImageUri uri) {
+    if (_cachedImageUri != uri.raw || _cachedImageFuture == null) {
+      _cachedImageUri = uri.raw;
+      _cachedImageFuture = SpotifySdk.getImage(imageUri: uri);
+    }
+    return _cachedImageFuture!;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
@@ -174,10 +192,8 @@ class NowPlayingCard extends StatelessWidget {
                                 width: 90,
                                 height: 90,
                                 color: SpotifyTheme.backgroundLight,
-                                child: FutureBuilder(
-                                  future: SpotifySdk.getImage(
-                                    imageUri: track.imageUri,
-                                  ),
+                                child: FutureBuilder<Uint8List?>(
+                                  future: _imageFutureFor(track.imageUri),
                                   builder: (context, snapshot) {
                                     if (snapshot.hasData &&
                                         snapshot.data != null) {

@@ -17,10 +17,14 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<ConnectionStatus>(
-      stream: controller.connectionStatusStream,
-      builder: (context, snapshot) {
-        final isConnected = snapshot.data?.connected ?? controller.isConnected;
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final state = controller.connectionState;
+        final isConnected = state == SpotifyConnectionState.connected;
+        final isTransitioning =
+            state == SpotifyConnectionState.connecting ||
+            state == SpotifyConnectionState.reconnecting;
 
         return Scaffold(
           appBar: AppBar(
@@ -44,18 +48,38 @@ class HomeScreen extends StatelessWidget {
             ),
             actions: [
               IconButton(
-                icon: const Icon(Icons.terminal_rounded),
+                icon: Badge(
+                  isLabelVisible: controller.unreadErrorCount > 0,
+                  label: Text('${controller.unreadErrorCount}'),
+                  child: const Icon(Icons.terminal_rounded),
+                ),
                 tooltip: 'SDK Console Logs',
-                onPressed: () => _showLogConsole(context),
+                onPressed: () {
+                  controller.markErrorsRead();
+                  _showLogConsole(context);
+                },
               ),
-              if (isConnected)
+              if (isTransitioning)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12),
+                  child: Center(
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                )
+              else if (isConnected)
                 IconButton(
                   icon: const Icon(
                     Icons.power_settings_new_rounded,
                     color: SpotifyTheme.errorPastel,
                   ),
                   tooltip: 'Disconnect Remote',
-                  onPressed: () => unawaited(controller.disconnect()),
+                  onPressed: controller.isLoading
+                      ? null
+                      : () => unawaited(controller.disconnect()),
                 )
               else
                 IconButton(
@@ -64,13 +88,82 @@ class HomeScreen extends StatelessWidget {
                     color: SpotifyTheme.pastelMint,
                   ),
                   tooltip: 'Connect Remote',
-                  onPressed: () =>
-                      unawaited(controller.connectToSpotifyRemote()),
+                  onPressed: controller.isLoading
+                      ? null
+                      : () => unawaited(controller.connectToSpotifyRemote()),
                 ),
               const SizedBox(width: 8),
             ],
           ),
-          body: PlayerTab(controller: controller),
+          body: Column(
+            children: [
+              if (!controller.isEnvConfigured)
+                Container(
+                  width: double.infinity,
+                  color: SpotifyTheme.pastelYellow.withValues(alpha: 0.25),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        size: 18,
+                        color: SpotifyTheme.textDarkPrimary,
+                      ),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Missing .env configuration. Copy .env.sample to '
+                          '.env and set CLIENT_ID and REDIRECT_URL.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: SpotifyTheme.textDarkPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (controller.lastErrorBanner != null)
+                Container(
+                  width: double.infinity,
+                  color: SpotifyTheme.errorPastel.withValues(alpha: 0.15),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.error_outline_rounded,
+                        size: 18,
+                        color: SpotifyTheme.errorPastel,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          controller.lastErrorBanner!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: SpotifyTheme.textDarkPrimary,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded, size: 16),
+                        tooltip: 'Dismiss error',
+                        onPressed: controller.dismissErrorBanner,
+                      ),
+                    ],
+                  ),
+                ),
+              Expanded(child: PlayerTab(controller: controller)),
+            ],
+          ),
         );
       },
     );

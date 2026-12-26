@@ -1,6 +1,6 @@
 # Deprecation Management Rules for `spotify_sdk`
 
-Apply this lifecycle whenever deprecating, replacing, or retiring any public API, model field, exception, method channel constant, or configuration option across the `spotify_sdk` monorepo.
+Apply this lifecycle whenever deprecating, replacing, or retiring any public API, model field, exception, Pigeon bridge method, or configuration option across the `spotify_sdk` monorepo.
 
 ---
 

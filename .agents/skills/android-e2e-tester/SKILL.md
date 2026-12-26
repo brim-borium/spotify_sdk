@@ -19,7 +19,7 @@ Execute autonomous end-to-end testing on physical Android devices using ADB MCP 
 3. **App Execution**: Launch app via `flutter run -d <device_id>` inside `packages/spotify_sdk/example`.
 
 4. **UI & SSO Automation**:
-   - Inspect UI hierarchy (`get_ui_tree` / `dump_ui_hierarchy`).
+   - Inspect UI hierarchy (`mobile_list_elements_on_screen`).
    - Tap "Connect to Spotify".
    - Authorize Spotify OAuth dialog when presented ("Agree").
    - Test playback controls (Play, Pause, Skip Next, Skip Previous).

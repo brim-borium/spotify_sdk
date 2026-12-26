@@ -69,6 +69,17 @@ class _ConnectControlsCardState extends State<ConnectControlsCard> {
                   ),
                 ],
               ),
+              if (!kIsWeb && widget.controller.token == null) ...[
+                const SizedBox(height: 6),
+                const Text(
+                  'Tip: Tap "Authorize PKCE" above before using Connect '
+                  'devices, remote volume, or queue inspection on mobile.',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: SpotifyTheme.textDarkSecondary,
+                  ),
+                ),
+              ],
               const SizedBox(height: 14),
 
               // Volume Control
@@ -103,14 +114,21 @@ class _ConnectControlsCardState extends State<ConnectControlsCard> {
                   });
                 },
                 onChangeEnd: (value) {
+                  final previous = _fallbackVolume;
                   _fallbackVolume = value;
                   unawaited(
-                    widget.controller.setVolume(value).whenComplete(() {
-                      if (mounted && _dragVolume == value) {
-                        setState(() {
-                          _dragVolume = null;
-                        });
+                    widget.controller.setVolume(value).then((ok) {
+                      if (!mounted) {
+                        return;
                       }
+                      setState(() {
+                        if (!ok) {
+                          _fallbackVolume = previous;
+                        }
+                        if (_dragVolume == value) {
+                          _dragVolume = null;
+                        }
+                      });
                     }),
                   );
                 },
@@ -137,7 +155,7 @@ class _ConnectControlsCardState extends State<ConnectControlsCard> {
                 ],
               ),
 
-              if (devices.isNotEmpty) ...[
+              if (widget.controller.hasFetchedDevices) ...[
                 const SizedBox(height: 12),
                 const Text(
                   'Available Devices',
@@ -148,33 +166,52 @@ class _ConnectControlsCardState extends State<ConnectControlsCard> {
                   ),
                 ),
                 const SizedBox(height: 6),
-                for (final device in devices)
-                  ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      device.isActive
-                          ? Icons.cast_connected_rounded
-                          : Icons.cast_rounded,
-                      color: device.isActive
-                          ? SpotifyTheme.pastelMint
-                          : SpotifyTheme.textDarkSecondary,
+                if (devices.isEmpty)
+                  const Text(
+                    'No active Spotify Connect devices found.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: SpotifyTheme.textDarkSecondary,
                     ),
-                    title: Text(device.name),
-                    subtitle: Text(
-                      '${device.type} • '
-                      '${device.volumePercent ?? 'N/A'}'
-                      '${device.volumePercent != null ? '%' : ''}',
+                  )
+                else
+                  for (final device in devices)
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        device.isActive
+                            ? Icons.cast_connected_rounded
+                            : Icons.cast_rounded,
+                        color: device.isActive
+                            ? SpotifyTheme.pastelMint
+                            : SpotifyTheme.textDarkSecondary,
+                      ),
+                      title: Text(device.name),
+                      subtitle: Text(
+                        '${device.type} • '
+                        '${device.volumePercent ?? 'N/A'}'
+                        '${device.volumePercent != null ? '%' : ''}',
+                      ),
+                      trailing: device.isActive
+                          ? const Chip(
+                              label: Text(
+                                'Active',
+                                style: TextStyle(fontSize: 11),
+                              ),
+                              visualDensity: VisualDensity.compact,
+                            )
+                          : (device.id != null && !device.isRestricted
+                                ? TextButton(
+                                    onPressed: () => unawaited(
+                                      widget.controller.transferPlayback(
+                                        device.id!,
+                                      ),
+                                    ),
+                                    child: const Text('Transfer'),
+                                  )
+                                : null),
                     ),
-                    trailing: device.id != null
-                        ? TextButton(
-                            onPressed: () => unawaited(
-                              widget.controller.transferPlayback(device.id!),
-                            ),
-                            child: const Text('Transfer'),
-                          )
-                        : null,
-                  ),
               ],
 
               if (queue != null) ...[
@@ -197,17 +234,28 @@ class _ConnectControlsCardState extends State<ConnectControlsCard> {
                       color: SpotifyTheme.textDarkPrimary,
                     ),
                   ),
-                for (final track in queue.queue.take(5))
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      '• ${track.name} — ${track.artist.name ?? ""}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: SpotifyTheme.textDarkSecondary,
+                if (queue.queue.isEmpty)
+                  const Text(
+                    'Queue is currently empty.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: SpotifyTheme.textDarkSecondary,
+                    ),
+                  )
+                else
+                  for (final track in queue.queue.take(10))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        (track.artist.name?.isNotEmpty ?? false)
+                            ? '• ${track.name} — ${track.artist.name}'
+                            : '• ${track.name}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: SpotifyTheme.textDarkSecondary,
+                        ),
                       ),
                     ),
-                  ),
               ],
 
               if (kIsWeb) ...[
@@ -230,12 +278,14 @@ class _ConnectControlsCardState extends State<ConnectControlsCard> {
                     ),
                     const SizedBox(width: 8),
                     OutlinedButton(
-                      onPressed: () {
-                        final name = _playerNameController.text.trim();
-                        if (name.isNotEmpty) {
-                          unawaited(widget.controller.setName(name));
-                        }
-                      },
+                      onPressed: widget.controller.isConnected
+                          ? () {
+                              final name = _playerNameController.text.trim();
+                              if (name.isNotEmpty) {
+                                unawaited(widget.controller.setName(name));
+                              }
+                            }
+                          : null,
                       child: const Text('Rename'),
                     ),
                   ],

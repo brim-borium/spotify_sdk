@@ -16,10 +16,13 @@ import 'package:synchronized/synchronized.dart' as synchronized;
 /// persistence and single-flight reentrant token refresh.
 ///
 /// Implements [SpotifyAccessTokenProvider] so it can be passed directly into
-/// `spotify_sdk`, `spotify_sdk_web_api`, `dio` / `http` interceptors, or
-/// `package:spotify`.
+/// `spotify_sdk`, `dio` / `http` interceptors, or `package:spotify`.
 class SpotifyAuthClient implements SpotifyAccessTokenProvider {
   /// Creates a [SpotifyAuthClient].
+  ///
+  /// Defaults to an [InMemorySpotifyTokenStore], [defaultExpiryLeeway] (60s),
+  /// and an internally owned `http.Client`. Call [close] when disposing a
+  /// client that owns its `http.Client`.
   new({
     SpotifyTokenStore? tokenStore,
     this._oauthAdapter,

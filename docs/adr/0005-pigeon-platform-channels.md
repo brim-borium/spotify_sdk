@@ -16,10 +16,10 @@ This manual bridge caused silent cross-platform drift bugs (including Android `g
    - Kotlin: `packages/spotify_sdk_android/android/src/main/kotlin/de/minimalme/spotify_sdk/SpotifySdkApi.g.kt`
    - Swift: `packages/spotify_sdk_ios/ios/spotify_sdk_ios/Classes/SpotifySdkApi.g.swift`
 2. **Unified `@HostApi` with `@asyncCallback` Methods & `Stream<T>`**:
-   - Declare all 27 host methods and all 5 event streams (`subscribePlayerContext`, `subscribePlayerState`, `subscribeConnectionStatus`, `subscribeCapabilities`, `subscribeUserStatus`) directly on `SpotifyHostApi` (following Pigeon `31.0.0`'s removal of `@EventChannelApi`).
+   - Declare all native host methods and all 5 event streams (`subscribePlayerContext`, `subscribePlayerState`, `subscribeConnectionStatus`, `subscribeCapabilities`, `subscribeUserStatus`) directly on `SpotifyHostApi` (following Pigeon `31.0.0`'s removal of `@EventChannelApi`).
    - Annotate async methods and `Stream<T>` methods with `@asyncCallback` so Android (`(Result<T>) -> Unit` + `SpotifySdkApiPigeonEventSink<T>` + `AutoCloseable`) and iOS (`(Result<T, Error>) -> Void` + `SpotifySdkApiPigeonEventSink<T>` + `(() -> Void)`) bridge directly to Spotify's callback-based SDKs without extra coroutine runtimes, while registering all methods and streams eagerly via one `setUp(...)` call on engine attachment.
 3. **Internal Wire DTOs Mapped to Public Domain Models**:
-   - Keep the 13 public Dart models (`PlayerState`, `Track`, `ConnectionStatus`, `UserStatus`, etc.) and 3 public enums untouched in `spotify_sdk_platform_interface` for full Dart/Web compatibility.
+   - Keep the public Dart models (`PlayerState`, `Track`, `ConnectionStatus`, `UserStatus`, `ContentItem`, etc.) and public enums in `spotify_sdk_platform_interface` decoupled from Pigeon wire types for full Dart/Web compatibility.
    - Generate internal `*Dto` wire types and map them cleanly inside `PigeonSpotifySdk` (which replaces `MethodChannelSpotifySdk` and `PlatformChannelGateway` as the default `SpotifySdkPlatform` implementation, extended by `SpotifySdkAndroid` and `SpotifySdkIOS` with `dartPluginClass` registration).
    - Wrap each single-subscription Pigeon `Stream<T>` in a shared ref-counted broadcast stream in `PigeonSpotifySdk` so multiple Dart listeners share one native sink and trigger native cleanup when the last listener cancels.
 4. **Error Mapping Parity**:
@@ -32,4 +32,4 @@ This manual bridge caused silent cross-platform drift bugs (including Android `g
 
 - **Compile-Time Cross-Platform Safety**: Dart, Kotlin, and Swift share one typed wire contract; channel-name typos, parameter-key mismatches, and JSON-key drift become compile errors.
 - **Zero Manual Channel Glue**: Eliminated `platform_channels.dart`, `MethodChannelSpotifySdk`, `PlatformChannelGateway`, `SpotifySdkConstants.kt`, `SpotifySdkConstants.swift`, and `spotify_sdk_web`'s legacy `handleMethodCall` switch.
-- **Faster Feature Delivery**: Upcoming tickets (`#308` mobile PKCE, `#310` controls/ContentApi, `#311` lifecycle resilience) add typed methods/DTOs to one Pigeon schema and regenerate all three targets automatically.
+- **Faster Feature Delivery**: Mobile PKCE (`#308`), native ContentApi (`#310`), and lifecycle resilience (`#311`) all built on this single Pigeon schema, regenerating Dart, Kotlin, and Swift bindings automatically.

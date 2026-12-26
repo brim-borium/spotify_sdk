@@ -24,7 +24,7 @@ public class SpotifySdkPlugin: NSObject, FlutterPlugin, SpotifyHostApi {
         if #available(iOS 13.0, *) {
             let selector = NSSelectorFromString("addSceneDelegate:")
             if (registrar as AnyObject).responds(to: selector) {
-                (registrar as AnyObject).perform(selector, with: instance)
+                _ = (registrar as AnyObject).perform(selector, with: instance)
             }
         }
     }

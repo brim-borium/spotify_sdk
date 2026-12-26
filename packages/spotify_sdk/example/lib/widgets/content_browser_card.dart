@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:spotify_sdk/spotify_sdk.dart';
 import 'package:spotify_sdk_example/controllers/spotify_controller.dart';
@@ -18,7 +19,7 @@ class ContentBrowserCard extends StatefulWidget {
 }
 
 class _ContentBrowserCardState extends State<ContentBrowserCard> {
-  ContentType _selectedType = ContentType.defaultType;
+  SpotifyContentType _selectedType = SpotifyContentType.defaultType;
 
   @override
   Widget build(BuildContext context) {
@@ -37,89 +38,120 @@ class _ContentBrowserCardState extends State<ContentBrowserCard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 children: [
-                  Icon(
+                  const Icon(
                     Icons.explore_rounded,
                     color: SpotifyTheme.pastelLavender,
                     size: 20,
                   ),
-                  SizedBox(width: 8),
-                  Text(
-                    'Native Content Browser (Mobile)',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: SpotifyTheme.textDarkPrimary,
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'Native Content Browser (Mobile)',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: SpotifyTheme.textDarkPrimary,
+                      ),
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  for (final type in [
-                    ContentType.defaultType,
-                    ContentType.fitness,
-                    ContentType.navigation,
-                  ])
-                    ChoiceChip(
-                      label: Text(type.name),
-                      selected: _selectedType == type,
-                      onSelected: (_) {
-                        setState(() {
-                          _selectedType = type;
-                        });
-                      },
+                  if (widget.controller.canNavigateContentBack)
+                    TextButton.icon(
+                      onPressed: widget.controller.navigateContentBack,
+                      icon: const Icon(Icons.arrow_back_rounded, size: 16),
+                      label: const Text('Back'),
                     ),
-                  OutlinedButton.icon(
-                    onPressed: widget.controller.isConnected
-                        ? () => unawaited(
-                            widget.controller.getRecommendedContentItems(
-                              _selectedType,
-                            ),
-                          )
-                        : null,
-                    icon: const Icon(Icons.refresh_rounded, size: 16),
-                    label: const Text('Load'),
-                  ),
                 ],
               ),
-              if (items.isNotEmpty) ...[
+              if (kIsWeb) ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'ContentApi is supported on Android and iOS via native '
+                  'Spotify App Remote (throws SpotifyUnimplementedException on '
+                  'Web).',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: SpotifyTheme.textDarkSecondary,
+                  ),
+                ),
+              ] else ...[
                 const SizedBox(height: 12),
-                for (final item in items.take(8))
-                  ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(item.title),
-                    subtitle: Text(
-                      item.subtitle.isNotEmpty ? item.subtitle : item.uri,
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    for (final type in SpotifyContentType.values)
+                      ChoiceChip(
+                        label: Text(type.name),
+                        selected: _selectedType == type,
+                        onSelected: (_) {
+                          setState(() {
+                            _selectedType = type;
+                          });
+                        },
+                      ),
+                    OutlinedButton.icon(
+                      onPressed: widget.controller.isConnected
+                          ? () => unawaited(
+                              widget.controller.getRecommendedContentItems(
+                                _selectedType,
+                              ),
+                            )
+                          : null,
+                      icon: const Icon(Icons.refresh_rounded, size: 16),
+                      label: const Text('Load'),
                     ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (item.hasChildren)
-                          IconButton(
-                            tooltip: 'Browse children',
-                            icon: const Icon(Icons.chevron_right_rounded),
-                            onPressed: () => unawaited(
-                              widget.controller.getChildrenOfContentItem(item),
-                            ),
-                          ),
-                        if (item.playable)
-                          IconButton(
-                            tooltip: 'Play item',
-                            icon: const Icon(Icons.play_arrow_rounded),
-                            onPressed: () => unawaited(
-                              widget.controller.playContentItem(item),
-                            ),
-                          ),
-                      ],
+                  ],
+                ),
+                if (widget.controller.currentContentTitle != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    'Viewing: ${widget.controller.currentContentTitle} '
+                    '(${items.length} item${items.length == 1 ? '' : 's'})',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: SpotifyTheme.textDarkSecondary,
                     ),
                   ),
+                ],
+                if (items.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  for (final item in items.take(15))
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(item.title),
+                      subtitle: Text(
+                        item.subtitle.isNotEmpty ? item.subtitle : item.uri,
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (item.hasChildren)
+                            IconButton(
+                              tooltip: 'Browse children',
+                              icon: const Icon(Icons.chevron_right_rounded),
+                              onPressed: () => unawaited(
+                                widget.controller.getChildrenOfContentItem(
+                                  item,
+                                ),
+                              ),
+                            ),
+                          if (item.playable)
+                            IconButton(
+                              tooltip: 'Play item',
+                              icon: const Icon(Icons.play_arrow_rounded),
+                              onPressed: () => unawaited(
+                                widget.controller.playContentItem(item),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
               ],
             ],
           ),

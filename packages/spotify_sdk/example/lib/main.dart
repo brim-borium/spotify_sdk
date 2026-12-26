@@ -2,13 +2,33 @@ import 'dart:async';
 
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:spotify_sdk/spotify_sdk.dart';
 import 'package:spotify_sdk_example/controllers/spotify_controller.dart';
 import 'package:spotify_sdk_example/screens/home_screen.dart';
 import 'package:spotify_sdk_example/theme/spotify_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await dotenv.load();
+
+  // Load .env if present; show an in-app setup banner instead of crashing if
+  // the file has not been created yet.
+  try {
+    await dotenv.load();
+  } on Object catch (e) {
+    debugPrint('spotify_sdk_example: .env not loaded ($e)');
+  }
+
+  // Demonstrate zero-backend custom token store wiring via configureAuth().
+  // In production apps, back these callbacks with flutter_secure_storage.
+  SpotifyToken? sessionToken;
+  SpotifySdk.configureAuth(
+    tokenStore: CallbackSpotifyTokenStore(
+      onLoad: () => sessionToken,
+      onSave: (token) => sessionToken = token,
+      onClear: () => sessionToken = null,
+    ),
+  );
+
   runApp(const SpotifySdkApp());
 }
 
@@ -38,16 +58,11 @@ class _SpotifySdkAppState extends State<SpotifySdkApp> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _controller,
-      builder: (context, _) {
-        return MaterialApp(
-          title: 'Spotify SDK Example',
-          debugShowCheckedModeBanner: false,
-          theme: SpotifyTheme.lightTheme,
-          home: HomeScreen(controller: _controller),
-        );
-      },
+    return MaterialApp(
+      title: 'Spotify SDK Example',
+      debugShowCheckedModeBanner: false,
+      theme: SpotifyTheme.lightTheme,
+      home: HomeScreen(controller: _controller),
     );
   }
 }

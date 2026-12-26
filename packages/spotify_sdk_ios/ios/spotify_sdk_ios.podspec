@@ -4,14 +4,14 @@
 #
 Pod::Spec.new do |s|
   s.name             = 'spotify_sdk_ios'
-  s.version          = '0.0.1'
-  s.summary          = 'Unofficial Spotify Flutter SDK.'
+  s.version          = '5.0.0-dev.2'
+  s.summary          = 'iOS implementation of the spotify_sdk Flutter plugin.'
   s.description      = <<-DESC
-Unofficial Spotify Flutter SDK.
+iOS implementation of the spotify_sdk Flutter plugin bridging SpotifyiOS.xcframework and silent ASWebAuthenticationSession PKCE.
                        DESC
   s.homepage         = 'https://github.com/brim-borium/spotify_sdk'
   s.license          = { :file => '../LICENSE' }
-  s.author           = { 'Your Company' => 'fdimanidis@gmail.com' }
+  s.author           = { 'brim-borium' => 'https://github.com/brim-borium/spotify_sdk' }
   s.source           = { :path => '.' }
   s.source_files = 'spotify_sdk_ios/Classes/**/*'
   s.dependency 'Flutter'

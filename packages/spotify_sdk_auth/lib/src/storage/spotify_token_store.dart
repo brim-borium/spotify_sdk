@@ -43,7 +43,8 @@ class InMemorySpotifyTokenStore implements SpotifyTokenStore {
 /// Callback-based [SpotifyTokenStore] for adapting storage backends such as
 /// `flutter_secure_storage` or Hive without writing a dedicated subclass.
 class CallbackSpotifyTokenStore implements SpotifyTokenStore {
-  /// Creates a [CallbackSpotifyTokenStore].
+  /// Creates a [CallbackSpotifyTokenStore] with `onLoad`, `onSave`, and
+  /// `onClear` callbacks.
   const new({
     required this._onLoad,
     required this._onSave,

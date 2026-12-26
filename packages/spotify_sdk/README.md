@@ -2,261 +2,267 @@
 
 <p align="center">
 <a href="https://pub.dev/packages/spotify_sdk"><img src="https://img.shields.io/pub/v/spotify_sdk.svg" alt="pub.dev"></a>
-<a href="https://github.com/brim-borium/spotify_sdk"><img src="https://img.shields.io/github/stars/brim-borium/spotify_sdk?color=deeppink" alt="build"></a>
-<a href="https://github.com/brim-borium/spotify_sdk/blob/main/LICENSE"><img src="https://img.shields.io/github/license/brim-borium/spotify_sdk?color=blue" alt="build"></a>
+<a href="https://github.com/brim-borium/spotify_sdk"><img src="https://img.shields.io/github/stars/brim-borium/spotify_sdk?color=deeppink" alt="GitHub stars"></a>
+<a href="https://github.com/brim-borium/spotify_sdk/blob/main/LICENSE"><img src="https://img.shields.io/github/license/brim-borium/spotify_sdk?color=blue" alt="License"></a>
 </p>
 
 ---
 
-## Description
+Flutter plugin wrapping the native [Spotify iOS SDK](https://github.com/spotify/ios-sdk) and [Spotify Android SDK](https://github.com/spotify/android-sdk) alongside the [Spotify Web Playback SDK](https://developer.spotify.com/personal/documentation/web-playback-sdk) and Spotify Connect REST controls.
 
-This is a flutter package that wraps the native [iOS](https://github.com/spotify/ios-sdk) and [Android](https://github.com/spotify/android-sdk) Spotify "remote" SDKs as well as the [Spotify Web Playback SDK](https://developer.spotify.com/documentation/web-playback-sdk/) for web. Since it wraps the native SDKs it has the same features and limitations.
+Authentication runs on [spotify_sdk_auth](https://pub.dev/packages/spotify_sdk_auth) using serverless OAuth 2.0 PKCE (`S256`) with automatic token refresh. Native Android and iOS channels are generated with Pigeon for compile-time type safety and eager broadcast stream registration.
 
-> [!IMPORTANT]
-> **Upgrading to 5.0.0?** `spotify_sdk` v5.0.0 introduces **serverless OAuth 2.0 PKCE** across Android (`AuthorizationResponse.Type.CODE` + `PKCEInformation.sha256`), iOS (silent `ASWebAuthenticationSession` — no unwanted playback), and Web, powered by `spotify_sdk_auth` and Pigeon-generated native channels. See [Serverless PKCE Authentication](#serverless-pkce-authentication) and [Migration](#migration) below.
+> **Upgrading from v4.x?** See the [Migration guide (v4.x to v5.0.0)](#migration-guide-v4x-to-v500) below for breaking changes, Android `RedirectUriReceiverActivity` rules, iOS silent PKCE behavior, and before/after code snippets.
 
-## Setup
+## Quick start
+
+Add `spotify_sdk` to `pubspec.yaml`, finish the short [platform setup](#platform-setup) for your target, and start playing with no backend token-swap server:
+
+```dart
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:spotify_sdk/spotify_sdk.dart';
+
+final token = await SpotifySdk.authorize(
+  clientId: 'YOUR_CLIENT_ID',
+  redirectUrl: 'spotify-sdk://auth', // Web: 'http://127.0.0.1:8080/callback.html'
+);
+await SpotifySdk.connectToSpotifyRemote(
+  clientId: 'YOUR_CLIENT_ID',
+  redirectUrl: 'spotify-sdk://auth',
+  accessToken: kIsWeb ? token.accessToken : null,
+);
+await SpotifySdk.play(spotifyUri: 'spotify:track:58kNJana4w5BIjlZE2wq5m');
+```
+
+Passing `accessToken: token.accessToken` on Web reuses the PKCE session so the browser does not open a second OAuth popup. Omitting `accessToken` on iOS lets `connectToSpotifyRemote` wake the Spotify app if it is not already running in the background. On Android, `connectToSpotifyRemote` manages App Remote IPC directly.
+
+To persist refresh tokens across app restarts on mobile (Web already persists to `localStorage`), plug in `CallbackSpotifyTokenStore` once at startup in under 10 lines:
+
+```dart
+import 'dart:convert';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:spotify_sdk/spotify_sdk.dart';
+
+const storage = FlutterSecureStorage();
+SpotifySdk.configureAuth(
+  tokenStore: CallbackSpotifyTokenStore(
+    onLoad: () async {
+      final raw = await storage.read(key: 'spotify_token');
+      return raw == null ? null : SpotifyToken.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    },
+    onSave: (token) => storage.write(key: 'spotify_token', value: jsonEncode(token.toJson())),
+    onClear: () => storage.delete(key: 'spotify_token'),
+  ),
+);
+```
+
+See the full runnable demo in the [example app](https://github.com/brim-borium/spotify_sdk/tree/main/packages/spotify_sdk/example).
+
+## Platform setup
+
+> **Spotify access tiers (Developer Policy):** Spotify separates apps into **Personal** and **Business** tiers. Personal-tier apps require the app owner to hold Spotify Premium and allow up to 5 manually allowlisted users (non-allowlisted users receive HTTP `403`). Public or commercial apps require a registered business and KYB verification under the Business tier.
 
 ### Android
 
-This package uses both the Spotify App Remote SDK and the Spotify Authentication Library.
+Requirements: `minSdk 21`, Java/Kotlin 17.
 
-From the [Spotify Android SDK Quick Start](https://developer.spotify.com/documentation/android/quick-start/), you need to do the following:
+1. **Register your app** in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard). Add your Android package name, signing certificate SHA-1 (`cd android && ./gradlew signingReport`), and Redirect URI. See the [Spotify Android Getting Started guide](https://developer.spotify.com/personal/documentation/android/tutorials/getting-started) for dashboard details.
+2. **Declare `RedirectUriReceiverActivity`** inside `<application>` in `android/app/src/main/AndroidManifest.xml`. Spotify Auth SDK `5.0.0` checks for this `<intent-filter>` at runtime before starting login, even when the Spotify app is installed.
 
-1. **Register your app** in the [Spotify Developer Portal](https://developer.spotify.com/dashboard/). Add your package name, a SHA-1 fingerprint of your signing certificate, and a Redirect URI in the app settings on the dashboard.
-2. **Register the Redirect Activity**: Inside the `<application>` tag of your `android/app/src/main/AndroidManifest.xml` file, declare `RedirectUriReceiverActivity` (note the `.browser.` in the package path required by Spotify Auth SDK `5.0.0`). `android-auth:5.0.0` validates this `<intent-filter>` at runtime before starting login — even when the Spotify app is installed:
+Custom URL scheme without a path (for example `spotify-sdk://auth`, omit all `android:path*` attributes):
 
-**Custom URL scheme without a path** (e.g. `spotify-sdk://auth` — omit all `android:path*` attributes):
 ```xml
 <activity
     android:name="com.spotify.sdk.android.auth.browser.RedirectUriReceiverActivity"
     android:exported="true">
     <intent-filter>
-        <action android:name="android.intent.action.VIEW"/>
-        <category android:name="android.intent.category.DEFAULT"/>
-        <category android:name="android.intent.category.BROWSABLE"/>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
         <data
             android:scheme="spotify-sdk"
-            android:host="auth"/>
+            android:host="auth" />
     </intent-filter>
 </activity>
 ```
 
-**Custom URL scheme with a path** (e.g. `spotify-sdk://auth/callback`) or **HTTPS App Link** (e.g. `https://example.com/spotify/callback`):
+HTTPS App Link (for example `https://example.com/spotify/callback`):
+
 ```xml
 <activity
     android:name="com.spotify.sdk.android.auth.browser.RedirectUriReceiverActivity"
     android:exported="true">
-    <!-- Add android:autoVerify="true" ONLY for https:// App Links (never for custom schemes) -->
+    <!-- Use android:autoVerify="true" only for https:// App Links, never custom schemes -->
     <intent-filter android:autoVerify="true">
-        <action android:name="android.intent.action.VIEW"/>
-        <category android:name="android.intent.category.DEFAULT"/>
-        <category android:name="android.intent.category.BROWSABLE"/>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
         <data
             android:scheme="https"
             android:host="example.com"
-            android:path="/spotify/callback"/>
+            android:path="/spotify/callback" />
     </intent-filter>
 </activity>
 ```
 
-> [!WARNING]
-> - You must use the exact class name `com.spotify.sdk.android.auth.browser.RedirectUriReceiverActivity`. The old `manifestPlaceholders` (`redirectSchemeName`, `redirectHostName`, `redirectPathPattern`) in `app/build.gradle` are no longer supported in `android-auth:5.0.0`.
-> - **Path matching (`path` / `pathPrefix` / `pathPattern`)**: If your redirect URI has **no path** (such as `spotify-sdk://auth`), do **not** add `android:path="/"` or `android:pathPattern="/.*"` — Android will fail to match the empty path and `android-auth:5.0.0` will throw an error. When your redirect URI **does** include a path, prefer exact `android:path` or `android:pathPrefix` over `android:pathPattern` (which treats `.` and `*` as glob wildcards).
-> - **HTTPS App Links (`android:autoVerify="true"`)**: For `https://` redirect URIs on Android 12+, set `android:autoVerify="true"` on the `<intent-filter>` and host `https://<host>/.well-known/assetlinks.json` with your package name and SHA-256 signing fingerprint. Do not set `android:autoVerify="true"` on custom URI schemes.
+> **Android manifest rules (`android-auth:5.0.0`):**
+> - Use the exact class name `com.spotify.sdk.android.auth.browser.RedirectUriReceiverActivity` (note `.browser.`). The legacy `manifestPlaceholders` (`redirectSchemeName`, `redirectHostName`, `redirectPathPattern`) in `app/build.gradle` no longer work in `android-auth:5.0.0`.
+> - If your redirect URI has no path (`spotify-sdk://auth`), do not add `android:path="/"` or `android:pathPattern="/.*"`. Android fails to match the empty path and `android-auth:5.0.0` throws an `IllegalStateException`. When your URI has a path, prefer `android:path` or `android:pathPrefix`.
+> - For `https://` App Links on Android 12+, set `android:autoVerify="true"` and host `https://<host>/.well-known/assetlinks.json`. Never set `android:autoVerify="true"` on custom schemes.
 
-3. **No SDK Download Needed**: The plugin automatically resolves, downloads, and configures the `spotify-app-remote` library AAR file during compilation. You do not need to manually download AAR files or edit your `settings.gradle` file.
+3. **No manual AAR download:** The plugin downloads and wires the `spotify-app-remote` (`0.8.0`) AAR and Maven Central `com.spotify.android:auth:5.0.0` automatically during Gradle builds. You do not need to edit `settings.gradle`.
 
 ### iOS
 
-Register your app in the [spotify developer portal](https://developer.spotify.com/dashboard/). You also need to register your Bundle ID as well as a Redirect URI.
+Requirements: **iOS 13.0+** (or **iOS 17.4+** for `https://` Universal Link PKCE callbacks). Both **Swift Package Manager** and **CocoaPods** are supported.
 
-Follow the instructions in the section `Setup the iOS SDK` of [Spotify iOS SDK Quick Start](https://developer.spotify.com/documentation/ios/quick-start/), including declaring `spotify` in `LSApplicationQueriesSchemes` inside your `ios/Runner/Info.plist` so `isSpotifyInstalled()` and installation error detection work accurately:
+1. **Register your app** in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) with your Bundle ID and Redirect URI. See the [Spotify iOS Getting Started guide](https://developer.spotify.com/personal/documentation/ios/getting-started).
+2. **Update `ios/Runner/Info.plist`** with `LSApplicationQueriesSchemes` (for Spotify app detection) and `CFBundleURLTypes` (for custom-scheme callbacks in `connectToSpotifyRemote`, `authorize`, and `getSwapToken`):
 
 ```xml
 <key>LSApplicationQueriesSchemes</key>
 <array>
   <string>spotify</string>
 </array>
+<key>CFBundleURLTypes</key>
+<array>
+  <dict>
+    <key>CFBundleURLName</key>
+    <string>com.example.yourapp</string>
+    <key>CFBundleURLSchemes</key>
+    <array>
+      <string>spotify-sdk</string>
+    </array>
+  </dict>
+</array>
 ```
 
-> [!NOTE]
-> - **Silent PKCE (`authorize` / `getAccessToken`)**: On iOS, `SpotifySdk.authorize(...)` and `SpotifySdk.getAccessToken(...)` use Apple's `ASWebAuthenticationSession` with RFC 7636 PKCE (`S256`) so your app gets refreshable Web API tokens **without launching Spotify or starting audio playback**. Custom URL schemes (e.g. `spotify-sdk://auth`) work on iOS 13.0+; HTTPS Universal Link callbacks (`https://...`) require iOS 17.4+ and an Associated Domains entitlement (`webcredentials:` / `apple-app-site-association`).
-> - **App Remote IPC (`connectToSpotifyRemote`)**: Declare `spotify` in `LSApplicationQueriesSchemes` (within Apple's 50-scheme limit, as an `<array>` of `<string>` entries) so `isSpotifyInstalled()` and `SpotifyNotInstalledException` detection work accurately. If `spotify` is missing, `authorizeAndPlayURI` launch failures report `authorizationFailed` (`SpotifyAuthenticationException`) with `Info.plist` guidance instead of a false-positive `spotifyNotInstalled`.
+3. **No `AppDelegate` or `SceneDelegate` edits needed:** `SpotifySdkPlugin` registers itself as both a Flutter application lifecycle delegate and a `UIWindowSceneDelegate` automatically.
+
+> **iOS notes:**
+> - `SpotifySdk.authorize(...)` and `SpotifySdk.getAccessToken(...)` use `ASWebAuthenticationSession` with PKCE (`S256`). They never launch Spotify or start audio playback. Custom URL schemes work on iOS 13.0+; `https://` Universal Link callbacks require iOS 17.4+ and the Associated Domains entitlement.
+> - Keep `spotify` inside Apple's 50-entry limit for `LSApplicationQueriesSchemes`. If `spotify` is missing, `isSpotifyInstalled()` returns `false` and App Remote launch failures report `authorizationFailed` (`SpotifyAuthenticationException`) instead of `SpotifyNotInstalledException`.
 
 ### Web
 
-1. Register your app in the [spotify developer portal](https://developer.spotify.com/dashboard/). Provide a redirect URI pointing to a dedicated callback page on your domain (for local development, Spotify requires loopback IPs such as `http://127.0.0.1:8080/callback.html` rather than `http://localhost`).
-2. Library operations (`addToLibrary`, `removeFromLibrary`, `getLibraryState`) use Spotify's unified `/v1/me/library` endpoints with full Spotify URIs (`spotify:<type>:<id>`), working out of the box on Spotify Personal-tier apps with zero extra setup.
+Requirements: [Spotify Premium](https://developer.spotify.com/personal/documentation/web-playback-sdk/tutorials/getting-started) for the Web Playback SDK.
 
-3. Paste the following onto the webpage, which you linked to in your redirect URL.  
+1. **Register your redirect URI** in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard). Spotify rejects `http://localhost`; use an explicit loopback IP such as `http://127.0.0.1:8080/callback.html` for local development and `https://` in production.
+2. **Add `web/callback.html`** to receive the OAuth popup redirect and post the query string back to the opener on the same origin:
+
 ```html
 <!DOCTYPE html>
 <html>
   <head>
-    <title>Authenticating Spotify</title>
+    <meta charset="UTF-8" />
+    <title>Spotify OAuth Callback</title>
+    <script>
+      if (
+        window.opener &&
+        (window.location.search.includes('code=') ||
+          window.location.search.includes('error='))
+      ) {
+        window.opener.postMessage(window.location.search, window.location.origin);
+        window.close();
+      } else if (window.opener) {
+        window.close();
+      }
+    </script>
   </head>
   <body>
-	<p>Please wait while we authenticate Spotify...</p>
-	<script type="text/javascript">
-		if(window.opener) {
-			window.opener.postMessage('?' + window.location.href.split('?')[1], "*");
-		} else {
-			window.close();
-		}
-	</script>
+    <p>Completing Spotify authentication... You may close this window.</p>
   </body>
 </html>
 ```
 
-3. Optionally add this to your Flutter app web/index.html to avoid a Javascript `TypeError: r.__extends is not a function` error in development mode.
+3. **Let the plugin load `spotify-player.js`:** `WebSdkLoader` injects `https://sdk.scdn.co/spotify-player.js` automatically on first connection. Do **not** define a stub `window.onSpotifyWebPlaybackSDKReady = () => {}` in `web/index.html`, because doing so makes the loader think the SDK has already finished loading.
 
-```html
-<script src="https://sdk.scdn.co/spotify-player.js"></script>
-<script>
-  window.onSpotifyWebPlaybackSDKReady = (evt) => {};
-</script>
+Run local development on the matching loopback host and port:
+
+```sh
+flutter run -d chrome --web-hostname 127.0.0.1 --web-port 8080
 ```
 
-[You need Spotify Premium to access the Web SDK.](https://developer.spotify.com/documentation/web-playback-sdk/quick-start/)
+Library calls (`addToLibrary`, `removeFromLibrary`, `getLibraryState`) use Spotify's unified `/v1/me/library` endpoints with full Spotify URIs (`spotify:<type>:<id>`), which work on Spotify Personal-tier apps.
 
-## Usage
+## Usage guide
 
-To start using this package first import it in your Dart file.
+### Serverless PKCE authentication
 
-```dart
-import 'package:spotify_sdk/spotify_sdk.dart';
-```
-
-To connect to the Spotify app you can call connectToSpotifyRemote(...) or getAccessToken(...). In both of these methods you need the client id, which you will find in the Spotify developer dashboard and the redirect url you set there for that specific client.
+`SpotifySdk.authorize(...)` performs OAuth 2.0 Authorization Code with PKCE (`S256`) across Android, iOS, and Web without a backend server or Client Secret, returning a refreshable `SpotifyToken`:
 
 ```dart
-await SpotifySdk.connectToSpotifyRemote(clientId: "", redirectUrl: "")
-```
-
-Subscribe to `PlayerState` or `PlayerContext` streams only after connecting successfully
-
-```dart
-SpotifySdk.subscribePlayerState();
-SpotifySdk.subscribePlayerContext();
-```
-
-### Serverless PKCE Authentication
-
-`SpotifySdk.authorize(...)` performs serverless OAuth 2.0 Authorization Code with PKCE (`S256`) across Android, iOS, and Web — no backend server or Client Secret required — and returns a refreshable `SpotifyToken`:
-
-```dart
-// Optional: plug in a persistent SpotifyTokenStore (e.g. backed by flutter_secure_storage)
-// once at startup so refresh tokens survive app restarts.
-SpotifySdk.configureAuth(tokenStore: mySecureTokenStore);
-
 final SpotifyToken token = await SpotifySdk.authorize(
   clientId: 'YOUR_CLIENT_ID',
   redirectUrl: 'spotify-sdk://auth',
-  scope: 'app-remote-control,user-modify-playback-state,playlist-read-private',
-  // Optional: force Spotify consent screen (e.g. for account switching)
+  // Optional: omitting `scope` requests sensible playback + library defaults.
+  // Pass `scope: ''` to omit the OAuth scope parameter completely.
+  scope: 'app-remote-control user-read-playback-state '
+      'user-modify-playback-state user-read-currently-playing',
   showDialog: false,
-  // Optional (iOS): avoid sharing Safari cookies in ASWebAuthenticationSession
-  prefersEphemeralSession: false,
+  prefersEphemeralSession: false, // iOS ASWebAuthenticationSession only
 );
 
-// Later, obtain a valid bearer token (auto-refreshes when expired):
+// Later, get a valid bearer token (auto-refreshes with a 60s safety margin):
 final String bearerToken = await SpotifySdk.getValidAccessToken();
+
+// Sign out of PKCE auth (clears cached and stored tokens on all platforms):
+await SpotifySdk.clearAuth();
 ```
 
-- **Android**: Uses `AuthorizationResponse.Type.CODE` + `PKCEInformation.sha256` in `android-auth:5.0.0`, preserving native one-tap Spotify app SSO when Spotify is installed (falling back to Custom Tabs/browser otherwise), and exchanges the authorization code client-side via `spotify_sdk_auth`.
-- **iOS**: Uses a silent `ASWebAuthenticationSession` without calling `authorizeAndPlayURI`, so obtaining Web API tokens never triggers audio playback.
-- **Web**: Uses browser popup PKCE via `SpotifyAuthSession` and `localStorage` persistence.
-- **6-Month Refresh Token Cap**: Spotify caps third-party PKCE refresh tokens at 180 days from original user authorization (not reset on refresh). If `getValidAccessToken()` encounters an `invalid_grant` response, `spotify_sdk_auth` automatically clears the stale token before throwing `SpotifyAuthenticationException` so your app can prompt `SpotifySdk.authorize(...)` again.
+- **Android:** Uses `AuthorizationResponse.Type.CODE` + `PKCEInformation.sha256` in `android-auth:5.0.0`, keeping one-tap native Spotify app SSO when Spotify is installed (falling back to Custom Tabs/browser otherwise) and exchanging the code client-side.
+- **iOS:** Uses silent `ASWebAuthenticationSession` without calling `authorizeAndPlayURI`.
+- **Web:** Uses a browser popup with origin-checked `postMessage` and `localStorage` persistence.
+- **180-day refresh-token cap:** Spotify caps third-party PKCE refresh tokens at 180 days from initial user authorization (not extended on refresh). If `getValidAccessToken()` receives `invalid_grant`, stale tokens are cleared automatically before throwing `SpotifyAuthenticationException(code: 'invalid_grant')` so your app can prompt `SpotifySdk.authorize(...)` again.
 
-If you only need the bearer token string, `SpotifySdk.getAccessToken(...)` delegates directly to `SpotifySdk.authorize(...)`:
+If you only need the bearer token string, `SpotifySdk.getAccessToken(...)` delegates directly to `SpotifySdk.authorize(...)`.
+
+### App Remote connection vs. PKCE tokens
+
+- **Android:** `connectToSpotifyRemote(...)` manages local App Remote IPC independently from PKCE tokens.
+- **iOS:** `authorize(...)` and `getAccessToken(...)` never connect `SPTAppRemote`. Call `connectToSpotifyRemote(...)` explicitly when you need local App Remote IPC control. Passing a PKCE `accessToken` (with the `app-remote-control` scope) connects without app-switching **only when Spotify is already running in the background**; waking a suspended or terminated Spotify app requires calling `connectToSpotifyRemote(...)` without `accessToken`, which invokes `authorizeAndPlayURI`.
+- **Web:** Passing `accessToken: token.accessToken` from `authorize(...)` skips a second OAuth popup while keeping automatic refresh active. Passing an externally obtained `accessToken` also works directly with the Web Playback SDK.
+
+### Subscribing to streams
+
+All 5 event streams are broadcast streams registered eagerly on engine attach. You can subscribe before calling `connectToSpotifyRemote(...)`:
 
 ```dart
-final accessToken = await SpotifySdk.getAccessToken(
+SpotifySdk.subscribePlayerState().listen((state) { /* ... */ });
+SpotifySdk.subscribePlayerContext().listen((ctx) { /* ... */ });
+SpotifySdk.subscribeCapabilities().listen((caps) { /* ... */ });
+SpotifySdk.subscribeUserStatus().listen((user) { /* ... */ });
+```
+
+### Auto-reconnect and lifecycle resilience (opt-in)
+
+Mobile App Remote sessions can drop after ~10 minutes of inactivity or background suspension. Pass an opt-in `ReconnectPolicy` to `connectToSpotifyRemote(...)` (or call `SpotifySdk.configureReconnectPolicy(...)`) to recover automatically with exponential backoff and foreground resume while failing fast on terminal errors (such as iOS `Socket SO_ERROR` when Spotify is terminated):
+
+```dart
+SpotifySdk.subscribeConnectionStatus().listen(
+  (status) {
+    switch (status.state) {
+      case SpotifyConnectionState.connecting:
+        // Initial handshake in progress
+      case SpotifyConnectionState.connected:
+        // Active session
+      case SpotifyConnectionState.reconnecting:
+        // Retry attempt status.reconnectAttempt in progress
+      case SpotifyConnectionState.disconnected:
+        // Disconnected (inspect status.hasError() / status.errorCode)
+    }
+  },
+  onError: (Object error) {
+    if (error is SpotifyConnectionException &&
+        error.code == 'spotifyConnectionTerminated') {
+      // Terminal socket/app error: retries stopped. Prompt user to reconnect.
+    }
+  },
+);
+
+await SpotifySdk.connectToSpotifyRemote(
   clientId: 'YOUR_CLIENT_ID',
   redirectUrl: 'spotify-sdk://auth',
-  scope: 'app-remote-control,user-modify-playback-state,playlist-read-private',
-);
-```
-
-### App Remote Connection vs. PKCE Tokens
-
-- **Web**: Call `authorize(...)` / `getAccessToken(...)` and pass the token to `connectToSpotifyRemote(...)` to avoid showing two OAuth prompts.
-- **iOS**: `authorize(...)` and `getAccessToken(...)` are completely silent and decoupled from `SPTAppRemote`. When you need local App Remote IPC playback control, call `connectToSpotifyRemote(...)` explicitly. Passing a PKCE token (that includes the `app-remote-control` scope) to `connectToSpotifyRemote(accessToken: ...)` connects without app-switching **only when Spotify is already running in the background**; waking a terminated or suspended Spotify app still requires calling `connectToSpotifyRemote(...)` without `accessToken`, which invokes Spotify's `authorizeAndPlayURI` and starts playback (passing an invalid URI like `"spotify:track:invalid"` remains an undocumented workaround).
-- **Android**: `connectToSpotifyRemote(...)` manages local IPC to the Spotify app independently of PKCE Web API tokens.
-
-Have a look [in the example](example/lib/main.dart) for detailed insights on how you can use this package.
-
-### Token Swap & Utilities
-
-If your application architecture uses an intermediate backend to exchange Spotify authorization codes and protect your Client Secret, you can retrieve the raw authorization code using `getSwapToken(...)` (powered by `AuthorizationResponse.Type.CODE` on Android and `SPTSessionManager` on iOS, without starting playback):
-
-```dart
-final authorizationCode = await SpotifySdk.getSwapToken(
-  clientId: "YOUR_CLIENT_ID",
-  redirectUrl: "YOUR_REDIRECT_URL",
-  scope: "app-remote-control,user-modify-playback-state",
-);
-```
-
-You can also check if the native Spotify application is installed on the user's device:
-
-```dart
-final isInstalled = await SpotifySdk.isSpotifyInstalled();
-```
-
-### Volume, Connect Devices, Transfer & Queue
-
-Once authenticated via `SpotifySdk.authorize(...)` (with `user-read-playback-state` and `user-modify-playback-state` scopes), you can control volume, switch between Spotify Connect devices, and inspect the upcoming queue across Android, iOS, and Web:
-
-```dart
-// List available Spotify Connect devices and transfer playback
-final List<SpotifyDevice> devices = await SpotifySdk.getAvailableDevices();
-if (devices.isNotEmpty && devices.first.id != null) {
-  await SpotifySdk.transferPlayback(devices.first.id!, play: true);
-}
-
-// Read and adjust playback volume (0.0..1.0)
-final double? currentVolume = await SpotifySdk.getVolume();
-await SpotifySdk.setVolume(0.75);
-
-// Inspect the currently playing item and upcoming queue
-final PlaybackQueue queue = await SpotifySdk.getQueue();
-```
-
-On Web, `getVolume()` and `setVolume(...)` use the local `Spotify.Player` JS interop when connected (falling back to Spotify Connect REST for remote devices), and `SpotifySdk.setName('My Web Player')` renames the active Web Playback SDK device.
-
-### Native Mobile ContentApi (Android & iOS)
-
-Browse Spotify's recommended home/browse feeds and drill into container items directly via the native App Remote SDK (`SpotifyAppRemote.contentApi` on Android and `SPTAppRemoteContentAPI` on iOS):
-
-```dart
-final List<ContentItem> recommended =
-    await SpotifySdk.getRecommendedContentItems(ContentType.defaultType);
-
-final ContentItem first = recommended.first;
-if (first.hasChildren) {
-  final List<ContentItem> children =
-      await SpotifySdk.getChildrenOfContentItem(first);
-  if (children.isNotEmpty) {
-    await SpotifySdk.playContentItem(children.first);
-  }
-} else if (first.playable) {
-  await SpotifySdk.playContentItem(first);
-}
-```
-
-Calling `ContentApi` methods on Web throws `SpotifyUnimplementedException`.
-
-### Auto-Reconnect & Lifecycle Resilience (Opt-In)
-
-Native mobile App Remote sessions can disconnect after ~10 minutes of inactivity or background suspension. Pass an opt-in `ReconnectPolicy` to `connectToSpotifyRemote` (or call `SpotifySdk.configureReconnectPolicy(...)`) to automatically recover with exponential backoff and foreground resume while failing fast on terminal errors (such as iOS `Socket SO_ERROR` or a terminated Spotify app):
-
-```dart
-final connected = await SpotifySdk.connectToSpotifyRemote(
-  clientId: 'YOUR_CLIENT_ID',
-  redirectUrl: 'spotify-sdk://auth',
-  accessToken: token.accessToken,
   reconnectPolicy: const ReconnectPolicy(
     maxRetries: 5,
     initialDelay: Duration(seconds: 1),
@@ -265,160 +271,294 @@ final connected = await SpotifySdk.connectToSpotifyRemote(
   ),
 );
 
-SpotifySdk.subscribeConnectionStatus().listen((status) {
-  switch (status.state) {
-    case SpotifyConnectionState.connecting:
-      // Initial handshake in progress
-    case SpotifyConnectionState.connected:
-      // Active session
-    case SpotifyConnectionState.reconnecting:
-      // Retry attempt status.reconnectAttempt in progress
-    case SpotifyConnectionState.disconnected:
-      // Disconnected (check status.hasError() / status.errorCode)
-  }
-});
+// Turn off auto-reconnect at any time:
+SpotifySdk.configureReconnectPolicy(ReconnectPolicy.disabled);
 ```
 
-### Error Handling
+Always attach an `onError` callback to `subscribeConnectionStatus()`: terminal mobile socket/app failures emit both a `disconnected` status and a `SpotifyConnectionException` stream error.
 
-All platforms (Android, iOS, and Web) translate native and HTTP errors into strongly-typed domain exceptions extending `SpotifyException`:
+### Volume, Connect devices, transfer, and queue
+
+Once authorized via `SpotifySdk.authorize(...)` (`user-read-playback-state`, `user-modify-playback-state`, `user-read-currently-playing`), these controls work across Android, iOS, and Web:
 
 ```dart
-try {
-  await SpotifySdk.connectToSpotifyRemote(
-    clientId: 'YOUR_CLIENT_ID',
-    redirectUrl: 'YOUR_REDIRECT_URL',
-  );
-} on SpotifyNotInstalledException catch (e) {
-  // Prompt user to install Spotify
-} on SpotifyUserCancelledException catch (e) {
-  // User dismissed or denied the login prompt
-} on SpotifyPremiumRequiredException catch (e) {
-  // Playback control requires Spotify Premium
-} on SpotifyRateLimitException catch (e) {
-  // Short-term rate limit hit — wait e.retryAfter before retrying
-} on SpotifyQuotaExceededException catch (e) {
-  // Rolling app quota exhausted — back off for e.retryAfter
-} on SpotifyAuthenticationException catch (e) {
-  // Handle invalid credentials, expired tokens, or allowlist/scope errors
-} on SpotifyConnectionException catch (e) {
-  // Handle remote connection errors
-} on SpotifyPlaybackException catch (e) {
-  // Handle playback or track seek errors
-} on SpotifyException catch (e) {
-  // Handle any other Spotify error (e.message, e.code, e.cause)
+final List<SpotifyDevice> devices = await SpotifySdk.getAvailableDevices();
+if (devices.isNotEmpty && devices.first.id != null) {
+  await SpotifySdk.transferPlayback(devices.first.id!, play: true);
+}
+
+final double? currentVolume = await SpotifySdk.getVolume();
+await SpotifySdk.setVolume(0.75);
+
+final PlaybackQueue queue = await SpotifySdk.getQueue();
+```
+
+On Web, `getVolume()` and `setVolume(...)` target the local `Spotify.Player` when local playback is active (falling back to Spotify Connect REST for remote devices), and `SpotifySdk.setName('My Web Player')` renames the active browser device.
+
+### Native mobile ContentApi (Android and iOS)
+
+Browse Spotify's recommended feeds and drill into container items via native App Remote (`SpotifyAppRemote.contentApi` on Android, `SPTAppRemoteContentAPI` on iOS):
+
+```dart
+final List<ContentItem> recommended =
+    await SpotifySdk.getRecommendedContentItems(SpotifyContentType.defaultType);
+
+final ContentItem first = recommended.first;
+if (first.hasChildren) {
+  final List<ContentItem> children =
+      await SpotifySdk.getChildrenOfContentItem(first, limit: 25, offset: 0);
+  if (children.isNotEmpty) {
+    await SpotifySdk.playContentItem(children.first);
+  }
+} else if (first.playable) {
+  await SpotifySdk.playContentItem(first);
 }
 ```
 
-### Api
+Calling ContentApi methods on Web throws `SpotifyUnimplementedException`.
 
-#### Connecting/Authenticating
+### Token swap and utilities
 
-| Function  | Description| Android | iOS | Web |
+If your backend exchanges authorization codes with a Client Secret, call `getSwapToken(...)` (non-PKCE `Type.CODE` on Android, `SPTSessionManager` on iOS):
+
+```dart
+final authorizationCode = await SpotifySdk.getSwapToken(
+  clientId: 'YOUR_CLIENT_ID',
+  redirectUrl: 'YOUR_REDIRECT_URL',
+  scope: 'app-remote-control,user-modify-playback-state',
+);
+
+final isInstalled = await SpotifySdk.isSpotifyInstalled();
+```
+
+### Error handling
+
+Every platform translates native and HTTP errors into typed `SpotifyException` subclasses (preserving `code`, `message`, `details`, and `cause`):
+
+```dart
+try {
+  await SpotifySdk.getAvailableDevices();
+} on SpotifyNotInstalledException catch (e) {
+  // Spotify app is not installed on mobile
+} on SpotifyUserCancelledException catch (e) {
+  // User dismissed or denied login
+} on SpotifyPremiumRequiredException catch (e) {
+  // Playback/Connect control requires Spotify Premium
+} on SpotifyRateLimitException catch (e) {
+  // Short-term HTTP 429 burst limit: wait e.retryAfter before retrying
+} on SpotifyQuotaExceededException catch (e) {
+  // Rolling app quota exhausted (HTTP 429 QUOTA_EXCEEDED): back off e.retryAfter
+} on SpotifyRetryableException catch (e) {
+  // Common base class for rate-limit and quota exceptions exposing e.retryAfter
+} on SpotifyAuthenticationException catch (e) {
+  // Invalid credentials, invalid_redirect_uri, invalid_grant (180-day cap), or 403 allowlist/scope
+} on SpotifyConnectionException catch (e) {
+  // App Remote / Web Playback SDK connection errors (including spotifyConnectionTerminated)
+} on SpotifyPlaybackException catch (e) {
+  // Playback, seek, or volume errors
+} on SpotifyLibraryException catch (e) {
+  // Library add/remove/state errors
+} on SpotifyImageException catch (e) {
+  // Artwork fetch errors
+} on SpotifyUnimplementedException catch (e) {
+  // API not supported on this platform (e.g. ContentApi on Web, setName on mobile)
+} on SpotifyGeneralException catch (e) {
+  // Unclassified Spotify errors
+} on SpotifyException catch (e) {
+  // Catch-all for any Spotify SDK error
+}
+```
+
+## API capability matrix
+
+Legend: `✔` supported, `⚠️` platform caveat (see notes), `➖` no-op / returns `null`, `❌` throws `SpotifyUnimplementedException`.
+
+### Auth, session, and lifecycle
+
+| Method / Stream | Android | iOS | Web | Notes |
 |---|---|---|---|---|
-| authorize | Serverless OAuth 2.0 PKCE login returning a refreshable `SpotifyToken` (native SSO on Android, silent `ASWebAuthenticationSession` on iOS, popup on Web) | ✔ | ✔ | ✔ |
-| getValidAccessToken | Returns a valid access token, transparently refreshing expired PKCE tokens | ✔ | ✔ | ✔ |
-| configureAuth | Configures a custom `SpotifyTokenStore` or `SpotifyAuthClient` for PKCE persistence & refresh | ✔ | ✔ | ✔ |
-| connectToSpotifyRemote  | Connects the App to Spotify (supports optional `ReconnectPolicy` for opt-in auto-reconnect) | ✔ | ✔ | ✔ |
-| configureReconnectPolicy | Updates or disables the active `ReconnectPolicy` at runtime | ✔ | ✔ | ✔ |
-| getAccessToken | Convenience wrapper around `authorize` returning the access token string for the [Web Api](https://developer.spotify.com/documentation/web-api/) | ✔ | ✔ | ✔ |
-| getSwapToken | Gets a non-PKCE OAuth Authorization Code for custom token swap backend servers | ✔ | ✔ | ✔ |
-| isSpotifyInstalled | Checks if the Spotify application is installed on the device | ✔ | ✔ | ✔ |
-| disconnect | Disconnects the app connection | ✔ | ✔ | ✔ |
-| subscribeConnectionStatus | Subscribes to the current connection status. | ✔ | ✔ | ✔ |
+| `configureAuth` | ✔ | ✔ | ✔ | Mobile defaults to `InMemorySpotifyTokenStore`; Web defaults to `BrowserAuthStorage` (`localStorage`). |
+| `authorize` | ✔ | ✔ | ✔ | Serverless PKCE (`S256`). Android uses native SSO + Custom Tabs; iOS uses silent `ASWebAuthenticationSession`; Web uses popup. |
+| `getValidAccessToken` | ✔ | ✔ | ✔ | Single-flight refresh lock (60s leeway). Auto-clears token on `invalid_grant`. |
+| `clearAuth` | ✔ | ✔ | ✔ | Clears cached and persisted PKCE tokens without tearing down mobile App Remote IPC. |
+| `getAccessToken` | ✔ | ✔ | ✔ | Delegates to `authorize` and returns `token.accessToken` (`spotifyUri` and `asRadio` are deprecated and ignored). |
+| `getSwapToken` | ✔ | ✔ | ⚠️ | Returns raw auth code on Android and iOS. On Web, ignores `tokenSwapUrl` and returns a PKCE access token. |
+| `connectToSpotifyRemote` | ✔ | ✔ | ✔ | Supports opt-in `reconnectPolicy` on Android/iOS; `playerName` on Web; `spotifyUri`/`asRadio` on iOS. |
+| `configureReconnectPolicy` | ✔ | ✔ | ➖ | Runtime backoff/resume policy on Android/iOS; no-op on Web. |
+| `isSpotifyInstalled` | ✔ | ✔ | ⚠️ | Checks native app on Android/iOS (requires `LSApplicationQueriesSchemes` on iOS). On Web, returns whether `spotify-player.js` is loaded. |
+| `disconnect` | ✔ | ✔ | ✔ | Tears down remote session. On Android/iOS, keeps PKCE tokens (call `clearAuth()` to sign out); on Web, also clears PKCE tokens. |
+| `subscribeConnectionStatus` | ✔ | ✔ | ✔ | Eager broadcast stream. Mobile emits all 4 `SpotifyConnectionState` phases and terminal `SpotifyConnectionException` stream errors. |
 
-#### Player Api
+### Player API
 
-The playerApi as described [here](https://spotify.github.io/android-sdk/app-remote-lib/docs/com/spotify/android/appremote/api/PlayerApi.html).
+Native reference: [Android PlayerApi](https://spotify.github.io/android-sdk/app-remote-lib/docs/com/spotify/android/appremote/api/PlayerApi.html).
 
-| Function                | Description | Android | iOS | Web |
-|-------------------------|---|--|---|---|
-| getCrossFadeState       | Gets the current crossfade state | ✔ | ✔ | ✔ |
-| getPlayerState          | Gets the current player state |✔ |  ✔ | ✔ |
-| getQueue                | Gets the currently playing item and upcoming playback queue (PKCE / Connect REST) | ✔ | ✔ | ✔ |
-| getVolume               | Gets the current playback volume `0.0`..`1.0` (Web JS interop / Connect REST) | ✔ | ✔ | ✔ |
-| pause                   | Pauses the current track  |✔ | ✔  | ✔ |
-| play                    | Plays the given spotifyUri |✔ |  ✔ | ✔ |
-| queue                   | Queues given spotifyUri |✔ | ✔  | ✔ |
-| resume                  | Resumes the current track |✔ |  ✔ | ✔ |
-| seekTo                  | Seeks the current track to the given position in milliseconds | ✔ | ✔ | ✔ |
-| seekToRelativePosition  | Adds to the current position of the track the given milliseconds | ✔ | ✔ | ✔ |
-| setPodcastPlaybackSpeed | Set playback speed for Podcast  | ✔ | ✔ | ❌ |
-| setRepeatMode           | Set the repeat mode | ✔ |  ✔ | ✔ |
-| setShuffle              | Set the shuffle mode | ✔ |  ✔ | ✔ |
-| setVolume               | Sets the playback volume `0.0`..`1.0` (Web JS interop / Connect REST) | ✔ | ✔ | ✔ |
-| skipNext                | Skips to next track | ✔ | ✔  | ✔ |
-| skipPrevious            | Skips to previous track |✔ |  ✔ | ✔ |
-| skipToIndex             | Skips to track at specified index in album or playlist |✔ |  ✔ | ✔ |
-| subscribePlayerContext  | Subscribes to the current player context | ✔ | ✔ | ✔ |
-| subscribePlayerState    | Subscribes to the current player state | ✔ | ✔ | ✔ |
-| toggleRepeat            | Cycles through the repeat modes | ✔ |  ✔ | ✔ |
-| toggleShuffle           | Cycles through the shuffle modes | ✔ | ✔ | ✔ |
-
-On Web, an automatic call to play may not work due to media activation policies which send an error: "Authentication Error: Browser prevented autoplay due to lack of interaction". This error is ignored by the SDK so you can still present a button for the user to click to `play` or `resume` to start playback. See the [Web SDK Troubleshooting guide](https://developer.spotify.com/documentation/web-playback-sdk/reference/#troubleshooting) for more details.
-
-#### Images Api
-
-The imagesApi as described [here](https://spotify.github.io/android-sdk/app-remote-lib/docs/com/spotify/android/appremote/api/ImagesApi.html).
-
-| Function  | Description| Android | iOS | Web |
+| Method / Stream | Android | iOS | Web | Notes |
 |---|---|---|---|---|
-|  getImage | Get the image from the given spotifyUri | ✔ |  ✔ | ✔ |
+| `getCrossFadeState` | ✔ | ✔ | ➖ | Always returns `null` on Web. |
+| `getPlayerState` | ✔ | ✔ | ✔ | Returns cached player state on Web. |
+| `getQueue` | ✔ | ✔ | ✔ | Connect REST `GET /v1/me/player/queue` (requires PKCE session). |
+| `getVolume` | ✔ | ✔ | ✔ | Local Web Playback SDK on Web (with Connect fallback); Connect REST on mobile (requires PKCE session). |
+| `setVolume` | ✔ | ✔ | ✔ | `0.0`..`1.0`. Local JS interop on Web or Connect REST `PUT /v1/me/player/volume` (requires PKCE session on mobile). |
+| `play` | ✔ | ✔ | ✔ | `asRadio` is iOS-only (ignored on Android and Web). |
+| `pause` / `resume` | ✔ | ✔ | ✔ | Native `playerApi` on mobile; Connect REST on Web. |
+| `queue` | ✔ | ✔ | ✔ | Native `playerApi` on mobile; `POST /v1/me/player/queue` on Web. |
+| `skipNext` / `skipPrevious` | ✔ | ✔ | ✔ | Native `playerApi` on mobile; Connect REST on Web. |
+| `skipToIndex` | ✔ | ✔ | ✔ | Native `playerApi` on mobile; `PUT /v1/me/player/play` with offset on Web. |
+| `seekTo` / `seekToRelativePosition` | ✔ | ✔ | ✔ | Native on Android; relative seek calculated from `PlayerState` on iOS/Web. |
+| `setPodcastPlaybackSpeed` | ✔ | ✔ | ➖ | 0.5x to 3.0x on Android/iOS; silent no-op on Web. |
+| `setShuffle` / `toggleShuffle` | ✔ | ✔ | ✔ | Native on mobile; Connect REST on Web. |
+| `setRepeatMode` / `toggleRepeat` | ✔ | ✔ | ✔ | Native on mobile; Connect REST on Web. |
+| `subscribePlayerState` | ✔ | ✔ | ✔ | Eager broadcast stream on all platforms. |
+| `subscribePlayerContext` | ✔ | ✔ | ✔ | Eager broadcast stream on all platforms (`subtitle` mirrors `title` on iOS). |
 
-#### User Api
+On Web, calling `play` before user interaction can trigger browser autoplay restrictions. The SDK ignores the initial autoplay error so you can bind `play` or `resume` to a button tap. See the [Web Playback SDK autoplay reference](https://developer.spotify.com/personal/documentation/web-playback-sdk/reference#autoplay_failed).
 
-The userApi as described [here](https://spotify.github.io/android-sdk/app-remote-lib/docs/com/spotify/android/appremote/api/UserApi.html).
+### Connect, user, images, and content APIs
 
-| Function  | Description| Android | iOS | Web |
+Native references: [ConnectApi](https://spotify.github.io/android-sdk/app-remote-lib/docs/com/spotify/android/appremote/api/ConnectApi.html), [UserApi](https://spotify.github.io/android-sdk/app-remote-lib/docs/com/spotify/android/appremote/api/UserApi.html), [ImagesApi](https://spotify.github.io/android-sdk/app-remote-lib/docs/com/spotify/android/appremote/api/ImagesApi.html), [ContentApi](https://spotify.github.io/android-sdk/app-remote-lib/docs/com/spotify/android/appremote/api/ContentApi.html).
+
+| Method / Stream | Android | iOS | Web | Notes |
 |---|---|---|---|---|
-|  addToLibrary | Adds the given spotifyUri to the users library | ✔ | ✔ | ✔ |
-|  getCapabilities | Gets the current users capabilities | ✔ | ✔ | ✔ |
-|  getLibraryState | Gets the current library state | ✔ | ✔ | ✔ |
-|  removeFromLibrary | Removes the given spotifyUri to the users library | ✔ | ✔ | ✔ |
-|  subscribeCapabilities |  Subscribes to the current users capabilities | ✔ | ✔ | ✔ |
-|  subscribeUserStatus |  Subscribes to the current users status | ✔ | ✔ | ✔ |
+| `getAvailableDevices` | ✔ | ✔ | ✔ | Connect REST `GET /v1/me/player/devices` (requires PKCE session). |
+| `transferPlayback` | ✔ | ✔ | ✔ | Connect REST `PUT /v1/me/player` (requires PKCE session). |
+| `switchToLocalDevice` | ✔ | ❌ | ✔ | Throws `SpotifyUnimplementedException` on iOS; use `transferPlayback` instead. |
+| `setName` | ❌ | ❌ | ✔ | Renames active Web Playback SDK device; throws `SpotifyUnimplementedException` on mobile. |
+| `addToLibrary` / `removeFromLibrary` / `getLibraryState` | ✔ | ✔ | ✔ | Native `userApi` on mobile; unified `/v1/me/library` endpoints on Web. |
+| `getCapabilities` | ✔ | ✔ | ⚠️ | `spotifyUri` parameter is deprecated and ignored. Web returns optimistic `true` until `Account Error`. |
+| `subscribeCapabilities` | ✔ | ✔ | ⚠️ | Eager broadcast stream. Web emits `true` on connect and `false` on `Account Error`. |
+| `subscribeUserStatus` | ✔ | ⚠️ | ⚠️ | Native `userApi` on Android; synthesized from connection/auth events on iOS and Web. |
+| `getImage` | ✔ | ✔ | ✔ | `dimension` applies on Android/iOS and is ignored on Web. |
+| `getRecommendedContentItems` | ✔ | ✔ | ❌ | Accepts `SpotifyContentType`. Throws `SpotifyUnimplementedException` on Web. |
+| `getChildrenOfContentItem` | ✔ | ✔ | ❌ | Paginated via `limit`/`offset`. Throws `SpotifyUnimplementedException` on Web. |
+| `playContentItem` | ✔ | ✔ | ❌ | Plays native `ContentItem`. Throws `SpotifyUnimplementedException` on Web. |
 
-#### Connect Api
+## Troubleshooting
 
-The connectApi as described [here](https://spotify.github.io/android-sdk/app-remote-lib/docs/com/spotify/android/appremote/api/ConnectApi.html), extended with Spotify Connect REST endpoints (`GET /v1/me/player/devices`, `PUT /v1/me/player`) and Web Playback SDK device naming.
+| Symptom | Cause | Fix |
+|---|---|---|
+| Android `IllegalStateException` mentioning `RedirectUriReceiverActivity` | Missing `.browser.` package segment or `android:path="/"` set on an empty-path URI | Declare `com.spotify.sdk.android.auth.browser.RedirectUriReceiverActivity` and omit `android:path*` when the redirect URI has no path. |
+| `SpotifyAuthenticationException(code: 'invalid_redirect_uri')` | Using `http://localhost` or non-loopback `http://` | Switch to `http://127.0.0.1:<port>/...`, `http://[::1]:<port>/...`, `https://`, or a custom app scheme. |
+| iOS reports `authorizationFailed` instead of `SpotifyNotInstalledException` | `spotify` missing from `LSApplicationQueriesSchemes` (or past Apple's 50-scheme limit) | Add `<string>spotify</string>` near the top of `LSApplicationQueriesSchemes` in `Info.plist`. |
+| iOS `Socket SO_ERROR` / `spotifyConnectionTerminated` | Spotify app was terminated or suspended in the background | Reconnect via `connectToSpotifyRemote(...)` without `accessToken` so iOS wakes Spotify via `authorizeAndPlayURI`. |
+| HTTP `403` on `getAvailableDevices`, `getVolume`, `setVolume`, `transferPlayback`, or `getQueue` | Missing PKCE session/scopes, Free account, or user not allowlisted in Personal tier | Call `SpotifySdk.authorize(...)` first, verify the user is allowlisted in the Spotify Dashboard, and check for Spotify Premium. |
+| `SpotifyAuthenticationException(code: 'invalid_grant')` from `getValidAccessToken()` | Spotify's 180-day refresh-token cap expired or user revoked access | Stale tokens were already cleared; call `SpotifySdk.authorize(...)` to re-authenticate. |
+| Web `SpotifyAuthenticationException(code: 'popup_blocked')` | Browser blocked `window.open` | Call `SpotifySdk.authorize(...)` directly inside a user click/tap handler. |
+| Web playback does not start automatically | Browser media autoplay policy | Trigger `play()` or `resume()` from a button click after connecting. |
 
-| Function                   | Description                                | Android | iOS | Web |
-|----------------------------|--------------------------------------------|---|---|---|
-| getAvailableDevices        | Lists available Spotify Connect devices (PKCE / Connect REST) | ✔ | ✔ | ✔ |
-| setName                    | Renames the active Spotify Web Playback SDK player device | ❌ | ❌ | ✔ |
-| switchToLocalDevice        | Switch to play music on this (local) device | ✔ | ❌ | ✔ |
-| transferPlayback           | Transfers playback to another Spotify Connect device (PKCE / Connect REST) | ✔ | ✔ | ✔ |
+## Migration guide (v4.x to v5.0.0)
 
-#### Content Api
+Minimum requirements: **Dart `^3.14.0`**, **Flutter `>=3.50.0`**, **Android `minSdk 21`**, **iOS `13.0+`** (`17.4+` for HTTPS Universal Links).
 
-The native mobile contentApi as described for [Android](https://spotify.github.io/android-sdk/app-remote-lib/docs/com/spotify/android/appremote/api/ContentApi.html) and iOS (`SPTAppRemoteContentAPI`).
+### 1. Authentication (PKCE) and iOS App Remote decoupling
 
-| Function                   | Description                                | Android | iOS | Web |
-|----------------------------|--------------------------------------------|---|---|---|
-| getChildrenOfContentItem   | Fetches child items of a container `ContentItem` | ✔ | ✔ | ❌ |
-| getRecommendedContentItems | Fetches recommended `ContentItem` entries for a `ContentType` | ✔ | ✔ | ❌ |
-| playContentItem            | Plays a native `ContentItem` | ✔ | ✔ | ❌ |
+In v4.x, `getAccessToken` used implicit grant (`Type.TOKEN`) on Android and `SPTAppRemote.authorizeAndPlayURI` on iOS (launching Spotify and starting playback). In v5.0.0, `authorize` and `getAccessToken` run serverless PKCE (`S256`) and never connect App Remote. `spotifyUri` and `asRadio` on `getAccessToken` are deprecated and ignored.
 
-## Migration 
+Before (v4.x):
 
-### Upgrading from v4.x to v5.0.0 (Mobile Serverless PKCE)
-- **Android (`AuthorizationResponse.Type.TOKEN` → `Type.CODE` + `PKCEInformation.sha256`)**:
-  - `getAccessToken` and `authorize` now use `AuthorizationResponse.Type.CODE` with `PKCEInformation.sha256` and perform client-side token exchange via `spotify_sdk_auth`.
-  - Ensure `com.spotify.sdk.android.auth.browser.RedirectUriReceiverActivity` is declared in `AndroidManifest.xml` with a matching `<intent-filter>` (omit `android:path*` for empty-path URIs like `spotify-sdk://auth`; use `android:autoVerify="true"` only for `https://` App Links).
-  - Ensure your Redirect URI matches byte-for-byte across the Spotify Developer Dashboard, `AndroidManifest.xml`, and Dart calls (no `http://localhost`; use custom schemes, HTTPS App Links, or explicit `127.0.0.1` loopback on desktop/web).
-- **iOS (`authorizeAndPlayURI` → silent `ASWebAuthenticationSession` PKCE)**:
-  - `getAccessToken` no longer triggers `SPTAppRemote.authorizeAndPlayURI(...)` or starts audio playback. If your app previously relied on `getAccessToken` to also establish an App Remote IPC connection, call `SpotifySdk.connectToSpotifyRemote(...)` explicitly.
-  - Use `SpotifySdk.authorize(...)` + `SpotifySdk.getValidAccessToken()` (with optional `SpotifySdk.configureAuth(tokenStore: ...)`) to receive and auto-refresh `SpotifyToken` bundles.
+```dart
+final token = await SpotifySdk.getAccessToken(
+  clientId: clientId,
+  redirectUrl: redirectUrl,
+  spotifyUri: 'spotify:track:...', // launched Spotify on iOS
+  asRadio: false,
+  scope: 'app-remote-control,user-read-playback-state',
+);
+```
 
-### spotify-auth: moving from locally sourced aar to maven central
-`spotify-auth` SDK is now retrieved via Maven Central instead of being sourced from an AAR file
-* Steps to remove the locally sourced `spotify-auth` SDK:
-   * android/settings.gradle -> remove `':spotify-auth'`
-   * android/spotify-auth/build.gradle -> remove file
-   * android/spotify-auth/spotify-auth-release-x.x.x.aar -> remove file
+After (v5.0.0):
 
-## Official Spotify Docs
+```dart
+final SpotifyToken token = await SpotifySdk.authorize(
+  clientId: clientId,
+  redirectUrl: redirectUrl,
+  scope: 'app-remote-control user-read-playback-state '
+      'user-modify-playback-state user-read-currently-playing',
+);
+final String validAccessToken = await SpotifySdk.getValidAccessToken();
 
-- [Auth](https://spotify.github.io/android-sdk/auth-lib/docs/index.html)
-- [App Remote](https://spotify.github.io/android-sdk/app-remote-lib/docs/index.html)
-- [Web Playback SDK](https://developer.spotify.com/documentation/web-playback-sdk/)
+// Connect App Remote explicitly when local mobile playback IPC is needed:
+await SpotifySdk.connectToSpotifyRemote(
+  clientId: clientId,
+  redirectUrl: redirectUrl,
+  reconnectPolicy: const ReconnectPolicy(),
+);
+```
+
+### 2. Android `RedirectUriReceiverActivity` and redirect URI validation
+
+- `android-auth:5.0.0` validates `com.spotify.sdk.android.auth.browser.RedirectUriReceiverActivity` at runtime on every `authorize()` / `getAccessToken()` call. Remove legacy `manifestPlaceholders` from `app/build.gradle` and add the `<activity>` entry shown in [Android setup](#android).
+- `http://localhost` redirect URIs are rejected across all platforms with `SpotifyAuthenticationException(code: 'invalid_redirect_uri')`. Replace `http://localhost:8080/...` with `http://127.0.0.1:8080/...` in both your Dashboard and code.
+
+### 3. `ConnectionStatus` lifecycle and stream `onError`
+
+In v5.0.0, `connectToSpotifyRemote` emits `SpotifyConnectionState.connecting` before the handshake finishes, and terminal mobile socket/app failures emit a `SpotifyConnectionException(code: 'spotifyConnectionTerminated')` error on `subscribeConnectionStatus()`.
+
+Before (v4.x):
+
+```dart
+SpotifySdk.subscribeConnectionStatus().listen((status) {
+  setConnected(status.connected);
+});
+```
+
+After (v5.0.0):
+
+```dart
+SpotifySdk.subscribeConnectionStatus().listen(
+  (status) {
+    switch (status.state) {
+      case SpotifyConnectionState.connecting:
+        showConnecting();
+      case SpotifyConnectionState.connected:
+        showConnected();
+      case SpotifyConnectionState.reconnecting:
+        showReconnecting(attempt: status.reconnectAttempt);
+      case SpotifyConnectionState.disconnected:
+        showDisconnected(status.errorCode);
+    }
+  },
+  onError: (Object error) {
+    if (error is SpotifyConnectionException &&
+        error.code == 'spotifyConnectionTerminated') {
+      promptManualReconnect();
+    }
+  },
+);
+```
+
+### 4. Custom `SpotifySdkPlatform` mocks and Pigeon bridge removals
+
+PR #329 migrated Android and iOS channels to Pigeon and removed `MethodChannelSpotifySdk`, `PlatformChannelGateway`, `platform_channels.dart`, and `SpotifySdkPlugin.handleMethodCall`.
+
+If your tests mock `SpotifySdkPlatform`:
+
+- Extend `SpotifySdkPlatform` with `MockPlatformInterfaceMixin` (or inject fakes into `PigeonSpotifySdk` from `spotify_sdk_platform_interface`).
+- Add the new optional `ReconnectPolicy? reconnectPolicy` parameter to any `connectToSpotifyRemote` override.
+- Implement any of the new v5.0.0 methods exercised by your tests (`configureAuth`, `authorize`, `getValidAccessToken`, `clearAuth`, `configureReconnectPolicy`, `getAvailableDevices`, `transferPlayback`, `getVolume`, `setVolume`, `getQueue`, `getRecommendedContentItems`, `getChildrenOfContentItem`, `playContentItem`, `setName`).
+- If you imported `SpotifyAuthSession` directly from `spotify_sdk_web`, `authorize(...)` now returns `Future<SpotifyToken>` instead of `Future<String>` and `getValidToken()` is deprecated in favor of `getValidAccessToken()`.
+
+### 5. Pre-v4.x `spotify-auth` local AAR cleanup
+
+If you are upgrading from an older v3.x/v4.x checkout that vendored `spotify-auth` locally, remove `':spotify-auth'` from `android/settings.gradle` and delete `android/spotify-auth/`.
+
+## Federated packages
+
+`spotify_sdk` is organized as a federated monorepo. Flutter apps normally depend only on `spotify_sdk` (which re-exports `spotify_sdk_auth` types such as `SpotifyToken`, `SpotifyTokenStore`, `CallbackSpotifyTokenStore`, and `SpotifyException`):
+
+| Package | Purpose | pub.dev |
+|---|---|---|
+| `spotify_sdk` | App-facing Flutter plugin (Android, iOS, Web) | [pub.dev/packages/spotify_sdk](https://pub.dev/packages/spotify_sdk) |
+| `spotify_sdk_auth` | Pure-Dart, WASM-compatible OAuth 2.0 PKCE engine (also usable standalone in CLI, desktop, or `http`/`dio` apps) | [pub.dev/packages/spotify_sdk_auth](https://pub.dev/packages/spotify_sdk_auth) |
+| `spotify_sdk_platform_interface` | Shared platform interface, Pigeon bridge, Connect REST client, models, and exceptions | [pub.dev/packages/spotify_sdk_platform_interface](https://pub.dev/packages/spotify_sdk_platform_interface) |
+| `spotify_sdk_android` | Endorsed Android implementation | [pub.dev/packages/spotify_sdk_android](https://pub.dev/packages/spotify_sdk_android) |
+| `spotify_sdk_ios` | Endorsed iOS implementation | [pub.dev/packages/spotify_sdk_ios](https://pub.dev/packages/spotify_sdk_ios) |
+| `spotify_sdk_web` | Endorsed Web implementation | [pub.dev/packages/spotify_sdk_web](https://pub.dev/packages/spotify_sdk_web) |
+
+## Official Spotify docs
+
+- [Spotify Android Auth Library](https://github.com/spotify/android-auth) and [Android Authorization Guide](https://developer.spotify.com/personal/documentation/android/tutorials/authorization)
+- [Spotify Android App Remote Reference](https://spotify.github.io/android-sdk/app-remote-lib/docs/index.html)
+- [Spotify iOS SDK](https://developer.spotify.com/personal/documentation/ios/getting-started)
+- [Spotify Web Playback SDK](https://developer.spotify.com/personal/documentation/web-playback-sdk)
+- [Spotify Web API](https://developer.spotify.com/personal/documentation/web-api)

@@ -21,7 +21,7 @@ Unify OAuth 2.0 PKCE token acquisition and refresh across Android, iOS, and Web 
 1. **Pure-Dart PKCE Core (`spotify_sdk_auth`)**:
    - All cryptographic PKCE generation (`SpotifyPkce.createPair`, `S256`), CSRF `state` verification, redirect URI validation (`RedirectUriValidator`), direct client-side `/api/token` code exchange (`SpotifyAuthClient.exchangeAuthCode`), refresh-token rotation persistence, single-flight token refresh (`SpotifyAuthClient.getValidAccessToken`), and pluggable persistence (`SpotifyTokenStore`) live in `spotify_sdk_auth`.
    - When a refresh attempt fails with `SpotifyAuthenticationException(code: 'invalid_grant')` (e.g., after Spotify's 6-month absolute refresh token lifetime or user revocation), `SpotifyAuthClient.getValidAccessToken` automatically clears the cached and persisted token before rethrowing so host apps avoid retry loops and can prompt interactive re-authorization.
-   - When no scopes are requested (`scopes: ''`), `buildAuthorizationUri` omits the `scope` query parameter rather than sending an empty `scope=`.
+   - When `scope` is omitted (`null`), `SpotifySdk.authorize` requests sensible default playback and library scopes (`app-remote-control` plus `SpotifyAuthClient.defaultScopes` on mobile; `SpotifyAuthClient.defaultScopes` on Web). Passing an explicit empty string (`scope: ''`) omits the `scope` query parameter rather than sending an empty `scope=`.
 
 2. **Unified Pigeon Native Auth Primitive (`SpotifyHostApi.authorizePkce`)**:
    - Replace the legacy native `getAccessToken` Pigeon method with `authorizePkce(PkceAuthRequestDto) -> PkceAuthResultDto`.
@@ -42,9 +42,10 @@ Unify OAuth 2.0 PKCE token acquisition and refresh across Android, iOS, and Web 
      - `SpotifySdk.authorize(...) -> Future<SpotifyToken>` (full refreshable token bundle with `accessToken`, `refreshToken`, `expiry`, `scope`, optional `showDialog` and iOS `prefersEphemeralSession`).
      - `SpotifySdk.getValidAccessToken({bool forceRefresh = false}) -> Future<String>` (returns a valid bearer token with automatic single-flight refresh).
      - `SpotifySdk.configureAuth({SpotifyTokenStore? tokenStore, SpotifyAuthClient? authClient})` (plugs in persistent storage such as `flutter_secure_storage` once at app startup).
+     - `SpotifySdk.clearAuth() -> Future<void>` (clears cached and persisted PKCE tokens across Android, iOS, and Web without tearing down a mobile App Remote IPC session).
    - `SpotifySdk.getAccessToken(...) -> Future<String>` now delegates to `authorize(...)` across Android, iOS, and Web, returning `token.accessToken` silently on iOS and via `Type.CODE` + PKCE on Android (`spotifyUri` and `asRadio` are retained for backwards compatibility and ignored).
    - **App Remote IPC remains separate**: `SpotifySdk.connectToSpotifyRemote(...)` continues to manage local IPC to the installed Spotify mobile app. On iOS, passing a PKCE-obtained access token (with the `app-remote-control` scope) to `connectToSpotifyRemote(accessToken: ...)` connects without app-switching **only when Spotify is already running in the background**; waking a terminated or suspended Spotify app still requires calling `connectToSpotifyRemote` without `accessToken` (`authorizeAndPlayURI`).
-   - **Backend Token Swap remains separate**: `SpotifySdk.getSwapToken(...)` continues to return a raw non-PKCE authorization code (via `Type.CODE` without `PKCEInformation` on Android and `SPTSessionManager` on iOS) for architectures that exchange codes on a confidential backend using a `client_secret`.
+   - **Backend Token Swap remains separate**: `SpotifySdk.getSwapToken(...)` continues to return a raw non-PKCE authorization code on Android (`Type.CODE` without `PKCEInformation`) and iOS (`SPTSessionManager`) for architectures that exchange codes on a confidential backend using a `client_secret` (on Web, `getSwapToken` delegates to PKCE `authorize` and returns the access token).
 
 ## Consequences
 

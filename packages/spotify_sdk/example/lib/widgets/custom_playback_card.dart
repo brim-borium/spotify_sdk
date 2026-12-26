@@ -44,127 +44,140 @@ class _CustomPlaybackCardState extends State<CustomPlaybackCard> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: SpotifyTheme.surfaceWhite,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: SpotifyTheme.borderLight),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        return Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: SpotifyTheme.surfaceWhite,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: SpotifyTheme.borderLight),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                Icons.play_circle_outline_rounded,
-                color: SpotifyTheme.pastelMint,
-                size: 20,
+              const Row(
+                children: [
+                  Icon(
+                    Icons.play_circle_outline_rounded,
+                    color: SpotifyTheme.pastelMint,
+                    size: 20,
+                  ),
+                  SizedBox(width: 8),
+                  Text(
+                    'Play & Queue Custom Spotify URIs',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: SpotifyTheme.textDarkPrimary,
+                    ),
+                  ),
+                ],
               ),
-              SizedBox(width: 8),
-              Text(
-                'Play & Queue Custom Spotify URIs',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: SpotifyTheme.textDarkPrimary,
-                ),
+              const SizedBox(height: 14),
+
+              // Presets
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: _presets.map((preset) {
+                  return ActionChip(
+                    avatar: const Icon(
+                      Icons.music_note,
+                      size: 14,
+                      color: SpotifyTheme.pastelMint,
+                    ),
+                    label: Text(preset['label']!),
+                    backgroundColor: SpotifyTheme.backgroundLight,
+                    onPressed: () {
+                      setState(() {
+                        _uriTextController.text = preset['uri']!;
+                      });
+                    },
+                  );
+                }).toList(),
               ),
-            ],
-          ),
-          const SizedBox(height: 14),
 
-          // Presets
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: _presets.map((preset) {
-              return ActionChip(
-                avatar: const Icon(
-                  Icons.music_note,
-                  size: 14,
-                  color: SpotifyTheme.pastelMint,
-                ),
-                label: Text(preset['label']!),
-                backgroundColor: SpotifyTheme.backgroundLight,
-                onPressed: () {
-                  setState(() {
-                    _uriTextController.text = preset['uri']!;
-                  });
-                },
-              );
-            }).toList(),
-          ),
+              const SizedBox(height: 14),
 
-          const SizedBox(height: 14),
-
-          // TextField for Spotify URI
-          TextField(
-            controller: _uriTextController,
-            decoration: InputDecoration(
-              labelText: 'Spotify URI (track / album / playlist)',
-              hintText: 'spotify:track:...',
-              filled: true,
-              fillColor: SpotifyTheme.backgroundLight,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: SpotifyTheme.borderLight),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: SpotifyTheme.pastelMint),
-              ),
-              prefixIcon: const Icon(
-                Icons.link,
-                color: SpotifyTheme.textDarkSecondary,
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 14),
-
-          // Action Buttons: Play & Queue
-          Row(
-            children: [
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: widget.controller.isConnected
-                      ? () {
-                          final uri = _uriTextController.text.trim();
-                          if (uri.isNotEmpty) {
-                            unawaited(widget.controller.play(spotifyUri: uri));
-                          }
-                        }
-                      : null,
-                  icon: const Icon(Icons.play_arrow_rounded),
-                  label: const Text('Play URI'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: SpotifyTheme.pastelMint,
+              // TextField for Spotify URI
+              TextField(
+                controller: _uriTextController,
+                decoration: InputDecoration(
+                  labelText: 'Spotify URI (track / album / playlist)',
+                  hintText: 'spotify:track:...',
+                  filled: true,
+                  fillColor: SpotifyTheme.backgroundLight,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(
+                      color: SpotifyTheme.borderLight,
+                    ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(
+                      color: SpotifyTheme.pastelMint,
+                    ),
+                  ),
+                  prefixIcon: const Icon(
+                    Icons.link,
+                    color: SpotifyTheme.textDarkSecondary,
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: widget.controller.isConnected
-                      ? () {
-                          final uri = _uriTextController.text.trim();
-                          if (uri.isNotEmpty) {
-                            unawaited(widget.controller.queue(spotifyUri: uri));
-                          }
-                        }
-                      : null,
-                  icon: const Icon(
-                    Icons.queue_music_rounded,
-                    color: SpotifyTheme.pastelLavender,
+
+              const SizedBox(height: 14),
+
+              // Action Buttons: Play & Queue
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: widget.controller.isConnected
+                          ? () {
+                              final uri = _uriTextController.text.trim();
+                              if (uri.isNotEmpty) {
+                                unawaited(
+                                  widget.controller.play(spotifyUri: uri),
+                                );
+                              }
+                            }
+                          : null,
+                      icon: const Icon(Icons.play_arrow_rounded),
+                      label: const Text('Play URI'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: SpotifyTheme.pastelMint,
+                      ),
+                    ),
                   ),
-                  label: const Text('Add to Queue'),
-                ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: widget.controller.isConnected
+                          ? () {
+                              final uri = _uriTextController.text.trim();
+                              if (uri.isNotEmpty) {
+                                unawaited(
+                                  widget.controller.queue(spotifyUri: uri),
+                                );
+                              }
+                            }
+                          : null,
+                      icon: const Icon(
+                        Icons.queue_music_rounded,
+                        color: SpotifyTheme.pastelLavender,
+                      ),
+                      label: const Text('Add to Queue'),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

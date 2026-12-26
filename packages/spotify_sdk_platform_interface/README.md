@@ -1,3 +1,7 @@
 # spotify_sdk_platform_interface
 
-A common platform interface package for the `spotify_sdk` plugin. This package defines the platform contract, data models, and domain exceptions.
+Common platform interface, Pigeon bridge (`PigeonSpotifySdk`), Spotify Connect REST client (`SpotifyConnectApiClient`), mobile lifecycle manager, data models, enums, and Flutter exception mapping shared across the [`spotify_sdk`](https://pub.dev/packages/spotify_sdk) federated plugin suite ([GitHub](https://github.com/brim-borium/spotify_sdk)).
+
+App developers should depend on [`spotify_sdk`](https://pub.dev/packages/spotify_sdk) directly rather than this package. Platform plugin authors extend `SpotifySdkPlatform` and register their implementation via `SpotifySdkPlatform.instance`.
+
+This package re-exports [`spotify_sdk_auth`](https://pub.dev/packages/spotify_sdk_auth) so all federated implementations share the same `SpotifyToken`, `SpotifyTokenStore`, `SpotifyAuthClient`, and `SpotifyException` types.

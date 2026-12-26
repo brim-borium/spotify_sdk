@@ -37,23 +37,12 @@ Guidelines and standards enforced during code review (via `/code-review`).
 
 - **Dart APIs**: Use `camelCase` for methods, parameters, and variables.
 - **Pigeon Schema**: Prefix wire DTOs/enums with `*Dto` (never `Pigeon*`) and declare `Stream<T>` methods with `subscribe*` names on `SpotifyHostApi`.
-- **Formatting**: Adhere to standard `dart format` across all Dart code.
 
 ---
 
 ## 5. Deprecation Management Policy
 
-Follow a strict, predictable deprecation lifecycle before removing or breaking any public API across the monorepo:
-
-- **Dart Annotation Format**: Always annotate deprecated public symbols with `@Deprecated('<actionable replacement>. Will be removed in v<MAJOR>.0.0.')`, naming the exact replacement API and target removal major version (e.g., `@Deprecated('Use SpotifySdkAuth.authorize() instead. Will be removed in v6.0.0.')`).
-- **SemVer Lifecycle**:
-  - Introduce deprecations in a **minor** release (`vX.Y.0`) only once the replacement API is available.
-  - Keep deprecated APIs functioning and covered by unit tests through at least one minor/major cycle; remove them only in the announced **major** release (`v(X+1).0.0`) unless an upstream Spotify SDK or Web API removal forces an immediate break.
-- **Cross-Platform Parity**: Mirror native deprecations with Kotlin `@Deprecated(message = "...", replaceWith = ReplaceWith("..."))` and Swift `@available(*, deprecated, message: "...")` when deprecating native bridge symbols.
-- **Docs, Example & Melos Changelog**:
-  - Do **not** edit existing packages' `CHANGELOG.md` manually in PRs; `melos version` auto-generates changelogs from conventional commit titles (for minor deprecations, use `feat(<scope>): deprecate <old> in favor of <new> (removal in v<MAJOR>.0.0)`) and `BREAKING CHANGE:` commit bodies (for major removals, enabled via `changelogCommitBodies`). Brand-new workspace packages introduced in a PR may include a minimal seed `CHANGELOG.md` matching their initial `pubspec.yaml` version for `pana` / pub.dev compliance.
-  - Update `packages/spotify_sdk/example/` immediately to use the non-deprecated replacement so the example app stays warning-free under `melos run analyze`.
-  - Document upcoming removals in `README.md` migration notes when a downstream Spotify platform change affects users ahead of a major version.
+Follow the canonical deprecation lifecycle in [.agents/rules/deprecation.md](.agents/rules/deprecation.md) (SemVer sunset window, `@Deprecated(...)` format naming replacement + removal major version, native Kotlin/Swift parity, example-app migration, and Conventional Commit changelog conventions — never edit existing packages' `CHANGELOG.md` manually in PRs).
 
 ---
 

@@ -44,7 +44,7 @@ void main() {
     });
 
     test('ContentItem roundtrips JSON with snake_case keys', () {
-      final item = ContentItem(
+      const item = ContentItem(
         id: 'item_1',
         uri: 'spotify:playlist:abc',
         imageUri: ImageUri('spotify:image:xyz'),
@@ -79,7 +79,7 @@ void main() {
         Artist('Artist', 'spotify:artist:1'),
         [Artist('Artist', 'spotify:artist:1')],
         180000,
-        ImageUri('https://i.scdn.co/image/1'),
+        const ImageUri('https://i.scdn.co/image/1'),
         'Song',
         'spotify:track:1',
         null,
@@ -96,7 +96,7 @@ void main() {
     });
 
     test('PlaybackQueue.fromJson parses Spotify Web API queue payloads', () {
-      final decoded = PlaybackQueue.fromJson({
+      final decoded = PlaybackQueue.fromJson(const {
         'currently_playing': {
           'type': 'track',
           'name': 'Web API Track',

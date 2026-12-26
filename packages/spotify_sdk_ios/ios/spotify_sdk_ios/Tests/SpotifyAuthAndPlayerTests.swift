@@ -27,6 +27,19 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         )
     }
 
+    func testParseAdditionalScopesSplitsCommasAndWhitespace() {
+        XCTAssertNil(AuthHandler.parseAdditionalScopes(nil))
+        XCTAssertNil(AuthHandler.parseAdditionalScopes("  , \n\t "))
+        XCTAssertEqual(
+            AuthHandler.parseAdditionalScopes("app-remote-control, user-modify-playback-state"),
+            ["app-remote-control", "user-modify-playback-state"]
+        )
+        XCTAssertEqual(
+            AuthHandler.parseAdditionalScopes("app-remote-control user-read-playback-state\nuser-library-read"),
+            ["app-remote-control", "user-read-playback-state", "user-library-read"]
+        )
+    }
+
     func testValidatePkceAuthRequestRejectsInvalidInputs() {
         let blankClient = AuthHandler.validatePkceAuthRequest(makePkceRequest(clientId: "   "))
         guard case .invalid(let blankClientErr) = blankClient else {

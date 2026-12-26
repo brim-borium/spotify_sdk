@@ -3,6 +3,7 @@ description: The Web platform implementation of the spotify_sdk plugin.
 version: 5.0.0-dev.2
 homepage: https://github.com/brim-borium/spotify_sdk
 repository: https://github.com/brim-borium/spotify_sdk/tree/main/packages/spotify_sdk_web
+issue_tracker: https://github.com/brim-borium/spotify_sdk/issues
 topics:
   - spotify
   - sdk
