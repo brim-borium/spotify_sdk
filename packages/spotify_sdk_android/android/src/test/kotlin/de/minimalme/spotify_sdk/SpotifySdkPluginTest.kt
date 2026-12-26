@@ -1,20 +1,39 @@
 package de.minimalme.spotify_sdk
 
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import com.spotify.android.appremote.api.AppRemote
+import com.spotify.android.appremote.api.ConnectApi
+import com.spotify.android.appremote.api.ConnectionParams
 import com.spotify.android.appremote.api.ContentApi
+import com.spotify.android.appremote.api.ImagesApi
+import com.spotify.android.appremote.api.PlayerApi
+import com.spotify.android.appremote.api.UserApi
+import com.spotify.android.appremote.api.error.CouldNotFindSpotifyApp
+import com.spotify.android.appremote.api.error.OfflineModeException
+import com.spotify.android.appremote.api.error.SpotifyDisconnectedException
+import com.spotify.protocol.client.CallResult
 import com.spotify.protocol.client.ErrorCallback
 import com.spotify.protocol.client.PendingResult
 import com.spotify.protocol.client.Subscription
+import com.spotify.protocol.types.Capabilities
 import com.spotify.protocol.types.Image
 import com.spotify.protocol.types.ImageUri
+import com.spotify.protocol.types.Item
 import com.spotify.protocol.types.ListItem
 import com.spotify.protocol.types.PlaybackSpeed
+import com.spotify.protocol.types.PlayerContext
+import com.spotify.protocol.types.PlayerState
 import com.spotify.protocol.types.Repeat
+import com.spotify.protocol.types.UserStatus
+import com.spotify.sdk.android.auth.AuthorizationRequest
 import com.spotify.sdk.android.auth.AuthorizationResponse
 import com.spotify.sdk.android.auth.PKCEInformation
 import de.minimalme.spotify_sdk.handlers.AuthHandler
 import de.minimalme.spotify_sdk.handlers.ContentHandler
-import de.minimalme.spotify_sdk.subscriptions.BaseSubscriptionChannel
+import de.minimalme.spotify_sdk.subscriptions.AppRemoteSubscriptionChannel
+import de.minimalme.spotify_sdk.subscriptions.ConnectionStatusChannel
 import io.flutter.plugin.common.BasicMessageChannel
 import io.flutter.plugin.common.BinaryMessenger
 import org.junit.Assert.assertArrayEquals
@@ -22,8 +41,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.lang.reflect.Proxy
 import java.nio.ByteBuffer
 
 class SpotifySdkPluginTest {
@@ -69,6 +90,174 @@ class SpotifySdkPluginTest {
         }
     }
 
+    private class FakeSubscription<T> : Subscription<T>(null, null) {
+        var cancelled = false
+        var eventCallback: EventCallback<T>? = null
+        var errorCallback: ErrorCallback? = null
+
+        override fun cancel() {
+            cancelled = true
+        }
+
+        override fun setEventCallback(callback: EventCallback<T>?): Subscription<T> {
+            eventCallback = callback
+            return this
+        }
+
+        override fun setErrorCallback(callback: ErrorCallback?): PendingResult<T> {
+            errorCallback = callback
+            return this
+        }
+    }
+
+    private class FakeAppRemote(var connected: Boolean = true) : AppRemote {
+        val createdPlayerContextSubs = mutableListOf<FakeSubscription<PlayerContext>>()
+        val createdPlayerStateSubs = mutableListOf<FakeSubscription<PlayerState>>()
+        val createdCapabilitiesSubs = mutableListOf<FakeSubscription<Capabilities>>()
+        val createdUserStatusSubs = mutableListOf<FakeSubscription<UserStatus>>()
+
+        private val fakePlayerApi: PlayerApi = Proxy.newProxyInstance(
+            PlayerApi::class.java.classLoader,
+            arrayOf(PlayerApi::class.java),
+        ) { _, method, _ ->
+            when (method.name) {
+                "subscribeToPlayerContext" -> FakeSubscription<PlayerContext>().also {
+                    createdPlayerContextSubs.add(it)
+                }
+                "subscribeToPlayerState" -> FakeSubscription<PlayerState>().also {
+                    createdPlayerStateSubs.add(it)
+                }
+                else -> throw UnsupportedOperationException("Unexpected PlayerApi call: ${method.name}")
+            }
+        } as PlayerApi
+
+        private val fakeUserApi: UserApi = Proxy.newProxyInstance(
+            UserApi::class.java.classLoader,
+            arrayOf(UserApi::class.java),
+        ) { _, method, _ ->
+            when (method.name) {
+                "subscribeToCapabilities" -> FakeSubscription<Capabilities>().also {
+                    createdCapabilitiesSubs.add(it)
+                }
+                "subscribeToUserStatus" -> FakeSubscription<UserStatus>().also {
+                    createdUserStatusSubs.add(it)
+                }
+                else -> throw UnsupportedOperationException("Unexpected UserApi call: ${method.name}")
+            }
+        } as UserApi
+
+        private val fakeImagesApi: ImagesApi = Proxy.newProxyInstance(
+            ImagesApi::class.java.classLoader,
+            arrayOf(ImagesApi::class.java),
+        ) { _, method, _ ->
+            throw UnsupportedOperationException("Unexpected ImagesApi call: ${method.name}")
+        } as ImagesApi
+
+        private val fakeContentApi: ContentApi = Proxy.newProxyInstance(
+            ContentApi::class.java.classLoader,
+            arrayOf(ContentApi::class.java),
+        ) { _, method, _ ->
+            throw UnsupportedOperationException("Unexpected ContentApi call: ${method.name}")
+        } as ContentApi
+
+        private val fakeConnectApi: ConnectApi = Proxy.newProxyInstance(
+            ConnectApi::class.java.classLoader,
+            arrayOf(ConnectApi::class.java),
+        ) { _, method, _ ->
+            throw UnsupportedOperationException("Unexpected ConnectApi call: ${method.name}")
+        } as ConnectApi
+
+        override fun getImagesApi(): ImagesApi = fakeImagesApi
+        override fun getPlayerApi(): PlayerApi = fakePlayerApi
+        override fun getUserApi(): UserApi = fakeUserApi
+        override fun getContentApi(): ContentApi = fakeContentApi
+        override fun getConnectApi(): ConnectApi = fakeConnectApi
+        override fun isConnected(): Boolean = connected
+
+        override fun <T : Item?, S : Item?> call(
+            uri: String?,
+            payload: S?,
+            responseType: Class<T>?,
+        ): CallResult<T> = throw UnsupportedOperationException()
+
+        override fun <T : Item?> subscribe(
+            uri: String?,
+            eventType: Class<T>?,
+        ): Subscription<T> = throw UnsupportedOperationException()
+    }
+
+    private class FakeConnector : AppRemoteConnector {
+        data class ConnectCall(
+            val context: Context?,
+            val params: ConnectionParams,
+            val onConnected: (AppRemote) -> Unit,
+            val onFailure: (Throwable) -> Unit,
+        )
+
+        val connectCalls = mutableListOf<ConnectCall>()
+        val disconnectedRemotes = mutableListOf<AppRemote?>()
+        var spotifyInstalled: Boolean = true
+
+        override fun connect(
+            context: Context?,
+            params: ConnectionParams,
+            onConnected: (AppRemote) -> Unit,
+            onFailure: (Throwable) -> Unit,
+        ) {
+            connectCalls.add(ConnectCall(context, params, onConnected, onFailure))
+        }
+
+        override fun disconnect(appRemote: AppRemote?) {
+            disconnectedRemotes.add(appRemote)
+            if (appRemote is FakeAppRemote) {
+                appRemote.connected = false
+            }
+        }
+
+        override fun isSpotifyInstalled(context: Context): Boolean = spotifyInstalled
+    }
+
+    private fun sampleConnectRequest(
+        clientId: String = "client_123",
+        redirectUrl: String = "spotify-sdk://auth",
+    ) = ConnectRequestDto(
+        clientId = clientId,
+        redirectUrl = redirectUrl,
+        spotifyUri = "",
+        asRadio = false,
+        playerName = "Spotify SDK",
+    )
+
+    private fun samplePkceRequest(
+        clientId: String = "client_pkce",
+        redirectUrl: String = "spotify-sdk://auth",
+        scope: String? = "app-remote-control, user-read-email , playlist-read-private",
+    ) = PkceAuthRequestDto(
+        clientId = clientId,
+        redirectUrl = redirectUrl,
+        codeVerifier = "verifier_0123456789abcdefghijklmnopqrstuvwxyz",
+        codeChallenge = "challenge_sha256_base64url",
+        state = "csrf_state_123",
+        authorizationUrl = "https://accounts.spotify.com/authorize?client_id=$clientId",
+        scope = scope,
+        showDialog = true,
+        prefersEphemeralSession = false,
+    )
+
+    private fun createConnectionStatusSink(
+        messenger: FakeBinaryMessenger,
+        id: Long = 1L,
+    ): SpotifySdkApiPigeonEventSink<ConnectionStatusDto> {
+        val channel = BasicMessageChannel<Any?>(messenger, "test.connectionStatus", SpotifyHostApi.codec)
+        return SpotifySdkApiPigeonEventSink(id, channel)
+    }
+
+    private fun sentConnectionStatuses(messenger: FakeBinaryMessenger): List<ConnectionStatusDto> =
+        messenger.sentMessages.mapNotNull { (_, payload) ->
+            val frame = payload as? List<*> ?: return@mapNotNull null
+            frame.getOrNull(2) as? ConnectionStatusDto
+        }
+
     @Test
     fun pigeonHostApiRegistersAllMethodsAndStreamsBeforeSpotifyConnected() {
         val messenger = FakeBinaryMessenger()
@@ -99,40 +288,15 @@ class SpotifySdkPluginTest {
         }
     }
 
-    private class FakeSubscription : Subscription<String>(null, null) {
-        var cancelled = false
-        var eventCallback: EventCallback<String>? = null
-        var errorCallback: ErrorCallback? = null
-
-        override fun cancel() {
-            cancelled = true
-        }
-
-        override fun setEventCallback(callback: EventCallback<String>?): Subscription<String> {
-            eventCallback = callback
-            return this
-        }
-
-        override fun setErrorCallback(callback: ErrorCallback?): PendingResult<String> {
-            errorCallback = callback
-            return this
-        }
-    }
-
     @Test
-    fun baseSubscriptionChannelSubscribesOnAttachAndCancelsOnDetachAndClose() {
-        var latestSub: FakeSubscription? = null
-        val handler = object : BaseSubscriptionChannel<String, String, CapabilitiesDto>(
+    fun appRemoteSubscriptionChannelSubscribesOnAttachAndCancelsOnDetachAndClose() {
+        var latestSub: FakeSubscription<String>? = null
+        val handler = AppRemoteSubscriptionChannel<String, String, CapabilitiesDto>(
             errorCode = "testError",
             errorMessage = "test message",
-        ) {
-            override fun createSubscription(api: String): Subscription<String> {
-                return FakeSubscription().also { latestSub = it }
-            }
-
-            override fun mapEvent(event: String): CapabilitiesDto =
-                CapabilitiesDto(canPlayOnDemand = event == "premium")
-        }
+            createSubscription = { FakeSubscription<String>().also { latestSub = it } },
+            mapEvent = { event -> CapabilitiesDto(canPlayOnDemand = event == "premium") },
+        )
 
         val messenger = FakeBinaryMessenger()
         val channel = BasicMessageChannel<Any?>(messenger, "test.stream", SpotifyHostApi.codec)
@@ -167,21 +331,18 @@ class SpotifySdkPluginTest {
     }
 
     @Test
-    fun baseSubscriptionChannelRecoversOnNewApiAfterErrorWithoutLoopingOnFailedApi() {
+    fun appRemoteSubscriptionChannelRecoversOnNewApiAfterErrorWithoutLoopingOnFailedApi() {
         var subscribeCount = 0
-        var latestSub: FakeSubscription? = null
-        val handler = object : BaseSubscriptionChannel<Any, String, CapabilitiesDto>(
+        var latestSub: FakeSubscription<String>? = null
+        val handler = AppRemoteSubscriptionChannel<Any, String, CapabilitiesDto>(
             errorCode = "testError",
             errorMessage = "test message",
-        ) {
-            override fun createSubscription(api: Any): Subscription<String> {
+            createSubscription = {
                 subscribeCount++
-                return FakeSubscription().also { latestSub = it }
-            }
-
-            override fun mapEvent(event: String): CapabilitiesDto =
-                CapabilitiesDto(canPlayOnDemand = event == "premium")
-        }
+                FakeSubscription<String>().also { latestSub = it }
+            },
+            mapEvent = { event -> CapabilitiesDto(canPlayOnDemand = event == "premium") },
+        )
 
         val messenger = FakeBinaryMessenger()
         val channel = BasicMessageChannel<Any?>(messenger, "test.stream", SpotifyHostApi.codec)
@@ -210,7 +371,7 @@ class SpotifySdkPluginTest {
         // Reconnecting with a fresh API automatically subscribes using secondSink.
         handler.attachApi(Any())
         assertEquals(2, subscribeCount)
-        latestSub.eventCallback?.onEvent("premium")
+        latestSub!!.eventCallback?.onEvent("premium")
         assertEquals(2, messenger.sentMessages.size)
         val dataFrame = messenger.sentMessages.last().second as List<*>
         assertEquals(CapabilitiesDto(canPlayOnDemand = true), dataFrame[2])
@@ -219,21 +380,346 @@ class SpotifySdkPluginTest {
     }
 
     @Test
-    fun authHandlerBuildsCodeAuthorizationRequestWithPkceInformation() {
-        val remoteManager = RemoteManager()
-        val authHandler = AuthHandler(remoteManager)
+    fun connectionStatusChannelEmitsDirectlyAndPreservesNewerListenerOnOldClose() {
+        val channel = ConnectionStatusChannel()
+        val messenger = FakeBinaryMessenger()
 
-        val request = PkceAuthRequestDto(
-            clientId = "client_pkce",
-            redirectUrl = "spotify-sdk://auth",
-            codeVerifier = "verifier_0123456789abcdefghijklmnopqrstuvwxyz",
-            codeChallenge = "challenge_sha256_base64url",
-            state = "csrf_state_123",
-            authorizationUrl = "https://accounts.spotify.com/authorize?client_id=client_pkce",
-            scope = "app-remote-control, user-read-email , playlist-read-private",
-            showDialog = true,
-            prefersEphemeralSession = false,
+        val firstHandle = channel.listen(createConnectionStatusSink(messenger, 1L))
+        val secondHandle = channel.listen(createConnectionStatusSink(messenger, 2L))
+
+        // Closing the superseded handle must not clear the active second sink.
+        firstHandle.close()
+
+        val connectedDto = ConnectionStatusDto(
+            connected = true,
+            message = "Connected",
+            errorCode = null,
+            errorDetails = null,
         )
+        channel.emit(connectedDto)
+        assertEquals(listOf(connectedDto), sentConnectionStatuses(messenger))
+
+        secondHandle.close()
+        channel.emit(connectedDto)
+        assertEquals(1, sentConnectionStatuses(messenger).size)
+    }
+
+    @Test
+    fun remoteManagerConnectOnConnectedAttachesRemoteStreamsAndEmitsConnectedStatus() {
+        val connector = FakeConnector()
+        val remoteManager = RemoteManager(connector)
+        val messenger = FakeBinaryMessenger()
+        val statusHandle = remoteManager.connectionStatusStreamHandler.listen(
+            createConnectionStatusSink(messenger, 1L),
+        )
+        val capChannel = BasicMessageChannel<Any?>(messenger, "test.capabilities", SpotifyHostApi.codec)
+        val capHandle = remoteManager.capabilitiesStreamHandler.listen(
+            SpotifySdkApiPigeonEventSink(2L, capChannel),
+        )
+
+        var connectResult: Result<Boolean>? = null
+        remoteManager.connect(sampleConnectRequest()) { connectResult = it }
+        assertEquals(1, connector.connectCalls.size)
+        assertNull(connectResult)
+
+        val fakeRemote = FakeAppRemote(connected = true)
+        connector.connectCalls.single().onConnected(fakeRemote)
+
+        assertEquals(true, connectResult?.getOrNull())
+        assertSame(fakeRemote, remoteManager.spotifyAppRemote)
+        assertEquals(1, fakeRemote.createdCapabilitiesSubs.size)
+        assertFalse(fakeRemote.createdCapabilitiesSubs.single().cancelled)
+
+        // Stream event flows through attached AppRemoteSubscriptionChannel
+        fakeRemote.createdCapabilitiesSubs.single().eventCallback?.onEvent(Capabilities(true))
+
+        val statuses = sentConnectionStatuses(messenger)
+        assertEquals(1, statuses.size)
+        assertTrue(statuses.single().connected)
+        assertEquals("Successfully connected to Spotify.", statuses.single().message)
+        assertNull(statuses.single().errorCode)
+
+        statusHandle.close()
+        capHandle.close()
+    }
+
+    @Test
+    fun remoteManagerConnectOnFailureBeforeConnectionReturnsMappedFlutterErrorWithoutStatusEvent() {
+        val connector = FakeConnector()
+        val remoteManager = RemoteManager(connector)
+        val messenger = FakeBinaryMessenger()
+        val statusHandle = remoteManager.connectionStatusStreamHandler.listen(
+            createConnectionStatusSink(messenger, 1L),
+        )
+
+        var connectResult: Result<Boolean>? = null
+        remoteManager.connect(sampleConnectRequest()) { connectResult = it }
+        connector.connectCalls.single().onFailure(CouldNotFindSpotifyApp())
+
+        val err = connectResult?.exceptionOrNull() as? FlutterError
+        assertNotNull(err)
+        assertEquals("CouldNotFindSpotifyApp", err?.code)
+        assertNull(remoteManager.spotifyAppRemote)
+        assertTrue(sentConnectionStatuses(messenger).isEmpty())
+
+        statusHandle.close()
+    }
+
+    @Test
+    fun remoteManagerConnectOnFailureAfterConnectionDetachesOnlyWhenDisconnected() {
+        val connector = FakeConnector()
+        val remoteManager = RemoteManager(connector)
+        val messenger = FakeBinaryMessenger()
+        val statusHandle = remoteManager.connectionStatusStreamHandler.listen(
+            createConnectionStatusSink(messenger, 1L),
+        )
+        val capChannel = BasicMessageChannel<Any?>(messenger, "test.capabilities", SpotifyHostApi.codec)
+        val capHandle = remoteManager.capabilitiesStreamHandler.listen(
+            SpotifySdkApiPigeonEventSink(2L, capChannel),
+        )
+
+        var connectCallbackCount = 0
+        remoteManager.connect(sampleConnectRequest()) { connectCallbackCount++ }
+        val fakeRemote = FakeAppRemote(connected = true)
+        val call = connector.connectCalls.single()
+        call.onConnected(fakeRemote)
+        assertEquals(1, connectCallbackCount)
+
+        // Non-disconnecting warning (isConnected = true) keeps remote attached and emits status.
+        call.onFailure(OfflineModeException("offline", null))
+        assertEquals(1, connectCallbackCount)
+        assertSame(fakeRemote, remoteManager.spotifyAppRemote)
+        assertFalse(fakeRemote.createdCapabilitiesSubs.single().cancelled)
+        val afterOffline = sentConnectionStatuses(messenger).last()
+        assertTrue(afterOffline.connected)
+        assertEquals("OfflineModeException", afterOffline.errorCode)
+
+        // Disconnecting failure (isConnected = false) detaches remote, cancels subs, emits status.
+        call.onFailure(SpotifyDisconnectedException())
+        assertEquals(1, connectCallbackCount)
+        assertNull(remoteManager.spotifyAppRemote)
+        assertTrue(fakeRemote.createdCapabilitiesSubs.single().cancelled)
+        val afterDisconnect = sentConnectionStatuses(messenger).last()
+        assertFalse(afterDisconnect.connected)
+        assertEquals("SpotifyDisconnectedException", afterDisconnect.errorCode)
+
+        statusHandle.close()
+        capHandle.close()
+    }
+
+    @Test
+    fun remoteManagerStaleGenerationCallbacksAreDisconnectedAndIgnored() {
+        val connector = FakeConnector()
+        val remoteManager = RemoteManager(connector)
+        val messenger = FakeBinaryMessenger()
+        val statusHandle = remoteManager.connectionStatusStreamHandler.listen(
+            createConnectionStatusSink(messenger, 1L),
+        )
+
+        var firstResult: Result<Boolean>? = null
+        var secondResult: Result<Boolean>? = null
+        remoteManager.connect(sampleConnectRequest(clientId = "first")) { firstResult = it }
+        remoteManager.connect(sampleConnectRequest(clientId = "second")) { secondResult = it }
+        assertEquals(2, connector.connectCalls.size)
+
+        val firstCall = connector.connectCalls[0]
+        val secondCall = connector.connectCalls[1]
+
+        // Late onConnected from superseded attempt must disconnect immediately and be ignored.
+        val staleRemote = FakeAppRemote(connected = true)
+        firstCall.onConnected(staleRemote)
+        assertNull(firstResult)
+        assertNull(remoteManager.spotifyAppRemote)
+        assertEquals(listOf<AppRemote?>(staleRemote), connector.disconnectedRemotes)
+        assertTrue(sentConnectionStatuses(messenger).isEmpty())
+
+        // Late onFailure from superseded attempt must also be ignored.
+        firstCall.onFailure(CouldNotFindSpotifyApp())
+        assertNull(firstResult)
+        assertTrue(sentConnectionStatuses(messenger).isEmpty())
+
+        // Current attempt succeeds normally.
+        val activeRemote = FakeAppRemote(connected = true)
+        secondCall.onConnected(activeRemote)
+        assertEquals(true, secondResult?.getOrNull())
+        assertSame(activeRemote, remoteManager.spotifyAppRemote)
+        assertEquals(1, sentConnectionStatuses(messenger).size)
+
+        statusHandle.close()
+    }
+
+    @Test
+    fun remoteManagerDisconnectHandlesConnectedDisconnectedAndNullStates() {
+        val connector = FakeConnector()
+        val remoteManager = RemoteManager(connector)
+        val messenger = FakeBinaryMessenger()
+        val statusHandle = remoteManager.connectionStatusStreamHandler.listen(
+            createConnectionStatusSink(messenger, 1L),
+        )
+
+        // 1. Null remote -> ERROR_DISCONNECTING
+        var nullResult: Result<Boolean>? = null
+        remoteManager.disconnect { nullResult = it }
+        val nullErr = nullResult?.exceptionOrNull() as? FlutterError
+        assertEquals(SpotifyErrorMapper.ERROR_DISCONNECTING, nullErr?.code)
+        assertEquals("spotifyAppRemote is not set", nullErr?.details)
+
+        // 2. Connect, then disconnect -> disconnects remote, detaches, emits false status, succeeds.
+        remoteManager.connect(sampleConnectRequest()) {}
+        val activeRemote = FakeAppRemote(connected = true)
+        connector.connectCalls.single().onConnected(activeRemote)
+
+        var connectedDisconnectResult: Result<Boolean>? = null
+        remoteManager.disconnect { connectedDisconnectResult = it }
+        assertEquals(true, connectedDisconnectResult?.getOrNull())
+        assertNull(remoteManager.spotifyAppRemote)
+        assertEquals(listOf<AppRemote?>(activeRemote), connector.disconnectedRemotes)
+        val lastStatus = sentConnectionStatuses(messenger).last()
+        assertFalse(lastStatus.connected)
+        assertEquals("Successfully disconnected from Spotify.", lastStatus.message)
+
+        // 3. Attached but already disconnected remote -> ERROR_DISCONNECTING
+        val alreadyDisconnected = FakeAppRemote(connected = false)
+        remoteManager.attachAppRemote(alreadyDisconnected)
+        var alreadyDisconnectedResult: Result<Boolean>? = null
+        remoteManager.disconnect { alreadyDisconnectedResult = it }
+        val alreadyErr = alreadyDisconnectedResult?.exceptionOrNull() as? FlutterError
+        assertEquals(SpotifyErrorMapper.ERROR_DISCONNECTING, alreadyErr?.code)
+        assertEquals("you are not connected, no need to disconnect", alreadyErr?.details)
+
+        statusHandle.close()
+    }
+
+    @Test
+    fun pluginUnregisterApiAndTeardownDisconnectActiveRemoteAndIgnoreInFlightConnect() {
+        val connector = FakeConnector()
+        val remoteManager = RemoteManager(connector)
+        val plugin = SpotifySdkPlugin(remoteManager)
+        val messenger = FakeBinaryMessenger()
+        val context = ContextWrapper(null)
+
+        plugin.registerApi(messenger, context)
+        assertTrue(messenger.handlers.isNotEmpty())
+        assertTrue(plugin.isSpotifyInstalled())
+
+        // Subscribe to capabilities before connecting.
+        val capChannel = BasicMessageChannel<Any?>(messenger, "test.capabilities", SpotifyHostApi.codec)
+        plugin.subscribeCapabilities(SpotifySdkApiPigeonEventSink(1L, capChannel))
+
+        // Connect an active remote.
+        plugin.connectToSpotifyRemote(sampleConnectRequest()) {}
+        val activeRemote = FakeAppRemote(connected = true)
+        connector.connectCalls[0].onConnected(activeRemote)
+        assertSame(activeRemote, remoteManager.spotifyAppRemote)
+        val activeCapSub = activeRemote.createdCapabilitiesSubs.single()
+        assertFalse(activeCapSub.cancelled)
+
+        // Start a second in-flight connect attempt, which disconnects activeRemote.
+        var inFlightResult: Result<Boolean>? = null
+        plugin.connectToSpotifyRemote(sampleConnectRequest()) { inFlightResult = it }
+        assertEquals(listOf<AppRemote?>(activeRemote), connector.disconnectedRemotes)
+        assertTrue(activeCapSub.cancelled)
+
+        // Simulate a connected remote right before engine detach to verify teardown disconnects it.
+        val connectedBeforeDetach = FakeAppRemote(connected = true)
+        connector.connectCalls[1].onConnected(connectedBeforeDetach)
+        assertEquals(true, inFlightResult?.getOrNull())
+
+        // Start one more in-flight connect attempt without completing it, then detach engine.
+        var postDetachResult: Result<Boolean>? = null
+        plugin.connectToSpotifyRemote(sampleConnectRequest()) { postDetachResult = it }
+        assertEquals(2, connector.disconnectedRemotes.size)
+
+        // Re-attach another remote and detach engine (mimics onDetachedFromEngine).
+        val detachedTarget = FakeAppRemote(connected = true)
+        remoteManager.attachAppRemote(detachedTarget)
+        val detachedSub = detachedTarget.createdCapabilitiesSubs.single()
+        plugin.authHandler.pendingOperation = AuthHandler.PendingOperation.SwapToken {}
+
+        plugin.unregisterApi(messenger)
+
+        assertTrue(messenger.handlers.isEmpty())
+        assertNull(remoteManager.spotifyAppRemote)
+        assertNull(remoteManager.applicationContext)
+        assertFalse(plugin.isSpotifyInstalled())
+        assertTrue(detachedSub.cancelled)
+        assertTrue(connector.disconnectedRemotes.contains(detachedTarget))
+        assertNull(plugin.authHandler.pendingOperation)
+
+        // Late onConnected from the pre-detach in-flight attempt must disconnect immediately and not attach.
+        val lateRemote = FakeAppRemote(connected = true)
+        connector.connectCalls[2].onConnected(lateRemote)
+        assertNull(postDetachResult)
+        assertNull(remoteManager.spotifyAppRemote)
+        assertTrue(connector.disconnectedRemotes.contains(lateRemote))
+    }
+
+    @Test
+    fun remoteManagerIsSpotifyInstalledUsesContextAndConnector() {
+        val connector = FakeConnector()
+        val remoteManager = RemoteManager(connector)
+
+        assertFalse(remoteManager.isSpotifyInstalled())
+
+        remoteManager.applicationContext = ContextWrapper(null)
+        connector.spotifyInstalled = true
+        assertTrue(remoteManager.isSpotifyInstalled())
+
+        connector.spotifyInstalled = false
+        assertFalse(remoteManager.isSpotifyInstalled())
+    }
+
+    @Test
+    fun remoteManagerRejectsBlankClientIdOrRedirectUrlWithAuthenticationError() {
+        val connector = FakeConnector()
+        val remoteManager = RemoteManager(connector)
+
+        var connectResult: Result<Boolean>? = null
+        remoteManager.connect(sampleConnectRequest(clientId = "")) { connectResult = it }
+        assertEquals(
+            SpotifyErrorMapper.ERROR_AUTHENTICATION,
+            (connectResult?.exceptionOrNull() as? FlutterError)?.code,
+        )
+        assertTrue(connector.connectCalls.isEmpty())
+
+        var blankRedirectResult: Result<Boolean>? = null
+        remoteManager.connect(sampleConnectRequest(redirectUrl = "   ")) { blankRedirectResult = it }
+        assertEquals(
+            SpotifyErrorMapper.ERROR_AUTHENTICATION,
+            (blankRedirectResult?.exceptionOrNull() as? FlutterError)?.code,
+        )
+        assertTrue(connector.connectCalls.isEmpty())
+    }
+
+    @Test
+    fun remoteManagerConnectionGenerationInvalidatesSupersededAttempts() {
+        val connector = FakeConnector()
+        val remoteManager = RemoteManager(connector)
+
+        val gen1 = remoteManager.nextConnectionGeneration()
+        assertTrue(remoteManager.isCurrentConnectionGeneration(gen1))
+
+        val gen2 = remoteManager.nextConnectionGeneration()
+        assertFalse(remoteManager.isCurrentConnectionGeneration(gen1))
+        assertTrue(remoteManager.isCurrentConnectionGeneration(gen2))
+
+        // disconnect advances generation so late callbacks are ignored.
+        var disconnectResult: Result<Boolean>? = null
+        remoteManager.disconnect { disconnectResult = it }
+        assertTrue(disconnectResult?.isFailure == true)
+        assertFalse(remoteManager.isCurrentConnectionGeneration(gen2))
+
+        // teardown also advances generation.
+        val gen3 = remoteManager.nextConnectionGeneration()
+        assertTrue(remoteManager.isCurrentConnectionGeneration(gen3))
+        remoteManager.teardown()
+        assertFalse(remoteManager.isCurrentConnectionGeneration(gen3))
+    }
+
+    @Test
+    fun authHandlerBuildsCodeAuthorizationRequestWithPkceInformation() {
+        val authHandler = AuthHandler(activityProvider = { null })
+        val request = samplePkceRequest()
 
         val authRequest = authHandler.buildPkceAuthorizationRequest(request)
 
@@ -255,22 +741,10 @@ class SpotifySdkPluginTest {
 
     @Test
     fun authHandlerValidatesAuthorizePkceArgumentsAndActivity() {
-        val remoteManager = RemoteManager()
-        val authHandler = AuthHandler(remoteManager)
+        val authHandler = AuthHandler(activityProvider = { null })
 
         var missingActivityResult: Result<PkceAuthResultDto>? = null
-        authHandler.authorizePkce(
-            PkceAuthRequestDto(
-                clientId = "client_123",
-                redirectUrl = "spotify-sdk://auth",
-                codeVerifier = "verifier",
-                codeChallenge = "challenge",
-                state = "state",
-                authorizationUrl = "https://accounts.spotify.com/authorize",
-                showDialog = false,
-                prefersEphemeralSession = false,
-            ),
-        ) { missingActivityResult = it }
+        authHandler.authorizePkce(samplePkceRequest()) { missingActivityResult = it }
         assertEquals(
             SpotifyErrorMapper.ERROR_CONNECTING,
             (missingActivityResult?.exceptionOrNull() as? FlutterError)?.code,
@@ -281,13 +755,105 @@ class SpotifySdkPluginTest {
     }
 
     @Test
+    fun authHandlerRecoversFromIllegalStateExceptionManifestError() {
+        val dummyActivity = Activity()
+        var shouldThrow = true
+        val launchedRequests = mutableListOf<AuthorizationRequest>()
+
+        val authHandler = AuthHandler(
+            activityProvider = { dummyActivity },
+            loginActivityLauncher = { _, requestCode, request ->
+                assertEquals(1337, requestCode)
+                if (shouldThrow) {
+                    throw IllegalStateException("RedirectUriReceiverActivity missing in manifest")
+                }
+                launchedRequests.add(request)
+            },
+        )
+
+        // First call fails with IllegalStateException -> returns actionable ERROR_AUTHENTICATION
+        // and clears pendingOperation so caller can retry without ERROR_PENDING_OPERATION.
+        var firstResult: Result<PkceAuthResultDto>? = null
+        authHandler.authorizePkce(samplePkceRequest()) { firstResult = it }
+        val err = firstResult?.exceptionOrNull() as? FlutterError
+        assertNotNull(err)
+        assertEquals(SpotifyErrorMapper.ERROR_AUTHENTICATION, err?.code)
+        assertEquals("RedirectUriReceiverActivity missing in manifest", err?.message)
+        assertTrue(err?.details.toString().contains("RedirectUriReceiverActivity"))
+        assertNull(authHandler.pendingOperation)
+
+        // Subsequent call succeeds after manifest error recovery.
+        shouldThrow = false
+        var secondResult: Result<PkceAuthResultDto>? = null
+        authHandler.authorizePkce(samplePkceRequest()) { secondResult = it }
+        assertEquals(1, launchedRequests.size)
+        assertNotNull(authHandler.pendingOperation)
+
+        authHandler.handleAuthorizationResponse(
+            AuthorizationResponse.Builder()
+                .setType(AuthorizationResponse.Type.CODE)
+                .setCode("recovered_code")
+                .setState("csrf_state_123")
+                .build(),
+        )
+        assertEquals(
+            PkceAuthResultDto(code = "recovered_code", state = "csrf_state_123", callbackUrl = null),
+            secondResult?.getOrNull(),
+        )
+        assertNull(authHandler.pendingOperation)
+    }
+
+    @Test
+    fun authHandlerRoutesOnActivityResultAndGuardsConcurrentOperations() {
+        val dummyActivity = Activity()
+        val launched = mutableListOf<AuthorizationRequest>()
+        val authHandler = AuthHandler(
+            activityProvider = { dummyActivity },
+            loginActivityLauncher = { _, _, req -> launched.add(req) },
+            responseParser = { _, _ ->
+                AuthorizationResponse.Builder()
+                    .setType(AuthorizationResponse.Type.CODE)
+                    .setCode("swap_code_789")
+                    .build()
+            },
+        )
+
+        var firstResult: Result<String>? = null
+        authHandler.getSwapToken(
+            SwapTokenRequestDto(
+                clientId = "client_123",
+                redirectUrl = "spotify-sdk://auth",
+                scope = "app-remote-control",
+            ),
+        ) { firstResult = it }
+        assertEquals(1, launched.size)
+
+        // Concurrent auth call fails immediately with ERROR_PENDING_OPERATION.
+        var concurrentResult: Result<PkceAuthResultDto>? = null
+        authHandler.authorizePkce(samplePkceRequest()) { concurrentResult = it }
+        val concurrentErr = concurrentResult?.exceptionOrNull() as? FlutterError
+        assertNotNull(concurrentErr)
+        assertEquals(SpotifyErrorMapper.ERROR_PENDING_OPERATION, concurrentErr?.code)
+        assertTrue(concurrentErr?.message?.contains("authorizePkce") == true)
+        assertTrue(concurrentErr?.message?.contains("getSwapToken") == true)
+
+        // Unrelated request code is ignored.
+        assertFalse(authHandler.onActivityResult(9999, Activity.RESULT_OK, null))
+        assertNull(firstResult)
+
+        // Matching request code resolves pending operation.
+        assertTrue(authHandler.onActivityResult(authHandler.requestCodeAuthentication, Activity.RESULT_OK, null))
+        assertEquals("swap_code_789", firstResult?.getOrNull())
+        assertNull(authHandler.pendingOperation)
+    }
+
+    @Test
     fun authHandlerMapsCancelledAndResultCanceledEmptyToCancelledErrorCode() {
-        val remoteManager = RemoteManager()
-        val authHandler = AuthHandler(remoteManager)
+        val authHandler = AuthHandler(activityProvider = { null })
 
         // Direct Type.CANCELLED
         var captured: Result<PkceAuthResultDto>? = null
-        remoteManager.pendingOperation = PendingOperation.PkceAuth { captured = it }
+        authHandler.pendingOperation = AuthHandler.PendingOperation.PkceAuth { captured = it }
         authHandler.handleAuthorizationResponse(
             AuthorizationResponse.Builder()
                 .setType(AuthorizationResponse.Type.CANCELLED)
@@ -297,11 +863,11 @@ class SpotifySdkPluginTest {
         assertNotNull(err)
         assertEquals(SpotifyErrorMapper.ERROR_AUTHENTICATION_CANCELLED, err?.code)
         assertEquals("User cancelled Spotify authentication", err?.message)
-        assertNull(remoteManager.pendingOperation)
+        assertNull(authHandler.pendingOperation)
 
         // android-auth 5.0.0 getResponse(RESULT_CANCELED, data) quirk -> Type.EMPTY
         var emptyCanceled: Result<PkceAuthResultDto>? = null
-        remoteManager.pendingOperation = PendingOperation.PkceAuth { emptyCanceled = it }
+        authHandler.pendingOperation = AuthHandler.PendingOperation.PkceAuth { emptyCanceled = it }
         authHandler.handleAuthorizationResponse(
             AuthorizationResponse.Builder()
                 .setType(AuthorizationResponse.Type.EMPTY)
@@ -311,16 +877,15 @@ class SpotifySdkPluginTest {
         val emptyCanceledErr = emptyCanceled?.exceptionOrNull() as? FlutterError
         assertNotNull(emptyCanceledErr)
         assertEquals(SpotifyErrorMapper.ERROR_AUTHENTICATION_CANCELLED, emptyCanceledErr?.code)
-        assertNull(remoteManager.pendingOperation)
+        assertNull(authHandler.pendingOperation)
     }
 
     @Test
     fun authHandlerMapsPkceCodeSwapCodeAndErrorResponses() {
-        val remoteManager = RemoteManager()
-        val authHandler = AuthHandler(remoteManager)
+        val authHandler = AuthHandler(activityProvider = { null })
 
         var pkceResult: Result<PkceAuthResultDto>? = null
-        remoteManager.pendingOperation = PendingOperation.PkceAuth { pkceResult = it }
+        authHandler.pendingOperation = AuthHandler.PendingOperation.PkceAuth { pkceResult = it }
         authHandler.handleAuthorizationResponse(
             AuthorizationResponse.Builder()
                 .setType(AuthorizationResponse.Type.CODE)
@@ -334,7 +899,7 @@ class SpotifySdkPluginTest {
         )
 
         var emptyCodeResult: Result<PkceAuthResultDto>? = null
-        remoteManager.pendingOperation = PendingOperation.PkceAuth { emptyCodeResult = it }
+        authHandler.pendingOperation = AuthHandler.PendingOperation.PkceAuth { emptyCodeResult = it }
         authHandler.handleAuthorizationResponse(
             AuthorizationResponse.Builder()
                 .setType(AuthorizationResponse.Type.CODE)
@@ -347,7 +912,7 @@ class SpotifySdkPluginTest {
         )
 
         var codeResult: Result<String>? = null
-        remoteManager.pendingOperation = PendingOperation.SwapToken { codeResult = it }
+        authHandler.pendingOperation = AuthHandler.PendingOperation.SwapToken { codeResult = it }
         authHandler.handleAuthorizationResponse(
             AuthorizationResponse.Builder()
                 .setType(AuthorizationResponse.Type.CODE)
@@ -357,7 +922,7 @@ class SpotifySdkPluginTest {
         assertEquals("code_456", codeResult?.getOrNull())
 
         var errResult: Result<PkceAuthResultDto>? = null
-        remoteManager.pendingOperation = PendingOperation.PkceAuth { errResult = it }
+        authHandler.pendingOperation = AuthHandler.PendingOperation.PkceAuth { errResult = it }
         authHandler.handleAuthorizationResponse(
             AuthorizationResponse.Builder()
                 .setType(AuthorizationResponse.Type.ERROR)
@@ -370,39 +935,20 @@ class SpotifySdkPluginTest {
     }
 
     @Test
-    fun authHandlerRejectsBlankClientIdOrRedirectUrlWithAuthenticationError() {
-        val remoteManager = RemoteManager()
-        val authHandler = AuthHandler(remoteManager)
+    fun authHandlerCheckAndSetPendingOperationFailsConcurrentOperationViaPendingOperationFail() {
+        val authHandler = AuthHandler(activityProvider = { null })
+        var firstResult: Result<PkceAuthResultDto>? = null
+        var secondResult: Result<String>? = null
 
-        var connectResult: Result<Boolean>? = null
-        authHandler.connectToSpotify(
-            ConnectRequestDto(
-                clientId = "",
-                redirectUrl = "spotify-sdk://auth",
-                spotifyUri = "",
-                asRadio = false,
-                playerName = "Spotify SDK",
-            ),
-        ) { connectResult = it }
-        assertEquals(
-            SpotifyErrorMapper.ERROR_AUTHENTICATION,
-            (connectResult?.exceptionOrNull() as? FlutterError)?.code,
-        )
+        assertTrue(authHandler.checkAndSetPendingOperation(AuthHandler.PendingOperation.PkceAuth { firstResult = it }))
+        assertFalse(authHandler.checkAndSetPendingOperation(AuthHandler.PendingOperation.SwapToken { secondResult = it }))
 
-        var blankRedirectResult: Result<Boolean>? = null
-        authHandler.connectToSpotify(
-            ConnectRequestDto(
-                clientId = "client_123",
-                redirectUrl = "   ",
-                spotifyUri = "",
-                asRadio = false,
-                playerName = "Spotify SDK",
-            ),
-        ) { blankRedirectResult = it }
-        assertEquals(
-            SpotifyErrorMapper.ERROR_AUTHENTICATION,
-            (blankRedirectResult?.exceptionOrNull() as? FlutterError)?.code,
-        )
+        assertNull(firstResult)
+        val err = secondResult?.exceptionOrNull() as? FlutterError
+        assertNotNull(err)
+        assertEquals(SpotifyErrorMapper.ERROR_PENDING_OPERATION, err?.code)
+        assertTrue(err?.message?.contains("getSwapToken") == true)
+        assertTrue(err?.message?.contains("authorizePkce") == true)
     }
 
     @Test
@@ -432,23 +978,6 @@ class SpotifySdkPluginTest {
         assertEquals(RepeatModeDto.OFF, SpotifyDtoMapper.toRepeatModeDto(Repeat.OFF))
         assertEquals(RepeatModeDto.TRACK, SpotifyDtoMapper.toRepeatModeDto(Repeat.ONE))
         assertEquals(RepeatModeDto.CONTEXT, SpotifyDtoMapper.toRepeatModeDto(Repeat.ALL))
-    }
-
-    @Test
-    fun remoteManagerCheckAndSetPendingOperationFailsConcurrentOperationViaPendingOperationFail() {
-        val remoteManager = RemoteManager()
-        var firstResult: Result<PkceAuthResultDto>? = null
-        var secondResult: Result<String>? = null
-
-        assertTrue(remoteManager.checkAndSetPendingOperation(PendingOperation.PkceAuth { firstResult = it }))
-        assertFalse(remoteManager.checkAndSetPendingOperation(PendingOperation.SwapToken { secondResult = it }))
-
-        assertNull(firstResult)
-        val err = secondResult?.exceptionOrNull() as? FlutterError
-        assertNotNull(err)
-        assertEquals(SpotifyErrorMapper.ERROR_PENDING_OPERATION, err?.code)
-        assertTrue(err?.message?.contains("getSwapToken") == true)
-        assertTrue(err?.message?.contains("authorizePkce") == true)
     }
 
     @Test
@@ -563,24 +1092,5 @@ class SpotifySdkPluginTest {
             SpotifyErrorMapper.ERROR_SPOTIFY_APP_REMOTE_NULL,
             (playDisconnected?.exceptionOrNull() as? FlutterError)?.code,
         )
-    }
-
-    @Test
-    fun authHandlerConnectionGenerationInvalidatesSupersededAttempts() {
-        val remoteManager = RemoteManager()
-        val authHandler = AuthHandler(remoteManager)
-
-        val gen1 = authHandler.nextConnectionGeneration()
-        assertTrue(authHandler.isCurrentConnectionGeneration(gen1))
-
-        val gen2 = authHandler.nextConnectionGeneration()
-        assertFalse(authHandler.isCurrentConnectionGeneration(gen1))
-        assertTrue(authHandler.isCurrentConnectionGeneration(gen2))
-
-        // disconnectFromSpotify advances generation so late callbacks are ignored.
-        var disconnectResult: Result<Boolean>? = null
-        authHandler.disconnectFromSpotify { disconnectResult = it }
-        assertTrue(disconnectResult?.isFailure == true)
-        assertFalse(authHandler.isCurrentConnectionGeneration(gen2))
     }
 }

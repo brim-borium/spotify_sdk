@@ -2,16 +2,17 @@ package de.minimalme.spotify_sdk.subscriptions
 
 import de.minimalme.spotify_sdk.ConnectionStatusDto
 import de.minimalme.spotify_sdk.SpotifySdkApiPigeonEventSink
-import kotlinx.event.SetEvent
 
-class ConnectionStatusChannel(connStatusStream: SetEvent<ConnectionStatusDto>) {
+class ConnectionStatusChannel {
 
     private var eventSink: SpotifySdkApiPigeonEventSink<ConnectionStatusDto>? = null
 
-    init {
-        connStatusStream += { event ->
-            eventSink?.success(event)
-        }
+    fun emit(status: ConnectionStatusDto) {
+        eventSink?.success(status)
+    }
+
+    fun clearSink() {
+        eventSink = null
     }
 
     fun listen(sink: SpotifySdkApiPigeonEventSink<ConnectionStatusDto>): AutoCloseable {

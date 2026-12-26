@@ -22,10 +22,10 @@ Adhere to these rules when working in [packages/spotify_sdk_android/android/](pa
 ## 3. Implementation Patterns
 
 ### Pigeon `@HostApi` Communication
-- Implement `SpotifyHostApi` in `SpotifySdkPlugin` and register eagerly via `SpotifyHostApi.setUp(binaryMessenger, this)` in `onAttachedToEngine` (and clear via `setUp(binaryMessenger, null)` + `remoteManager.detachAppRemote()` in `onDetachedFromEngine`).
-- Delegate domain methods to modular handlers (`AuthHandler`, `PlayerHandler`, `LibraryHandler`, `ImageHandler`, `ContentHandler`) using Pigeon `(Result<T>) -> Unit` callbacks (avoid wildcard imports of `com.spotify.protocol.client.*` to prevent `Result` name clashes).
+- Implement `SpotifyHostApi` in `SpotifySdkPlugin` and register eagerly via `SpotifyHostApi.setUp(binaryMessenger, this)` in `onAttachedToEngine` (and clear via `setUp(binaryMessenger, null)` + `remoteManager.teardown()` + `authHandler.clearPendingOperation()` in `onDetachedFromEngine`).
+- Own the complete Android App Remote lifecycle (`connect`, `disconnect`, `teardown`, `isSpotifyInstalled`, `withAppRemote`, and direct `ConnectionStatusDto` emission) in `RemoteManager`, keep OAuth (`authorizePkce`, `getSwapToken`, `PendingOperation`) isolated in `AuthHandler` behind an `Activity` provider, and delegate domain commands to modular handlers (`PlayerHandler`, `LibraryHandler`, `ImageHandler`, `ContentHandler`) using Pigeon `(Result<T>) -> Unit` callbacks (avoid wildcard imports of `com.spotify.protocol.client.*` to prevent `Result` name clashes).
 - Map Spotify SDK models to Pigeon `*Dto` classes via `SpotifyDtoMapper`, and report errors via `Result.failure(FlutterError(code, message, details))` using codes from `SpotifyErrorMapper`.
 
 ### Pigeon `Stream<T>` Subscriptions
-- Implement typed stream handlers extending `BaseSubscriptionChannel<Api, SdkEvent, Dto>` (and `ConnectionStatusChannel`) using `SpotifySdkApiPigeonEventSink<Dto>` and returning an `AutoCloseable` cleanup handle.
-- Attach and detach `SpotifyAppRemote` APIs via `RemoteManager.attachAppRemote` / `detachAppRemote` so pre-connect subscriptions activate on connect and cancel cleanly on disconnect or Dart cancel.
+- Implement typed App Remote stream handlers using `AppRemoteSubscriptionChannel<Api, SdkEvent, Dto>` and direct-sink `ConnectionStatusChannel` (without `kotlin-events` or JitPack) using `SpotifySdkApiPigeonEventSink<Dto>` and returning an `AutoCloseable` cleanup handle.
+- Attach and detach `AppRemote` APIs via `RemoteManager.attachAppRemote` / `detachAppRemote` (and full `teardown` on engine detach) so pre-connect subscriptions activate on connect and cancel cleanly on disconnect, engine detach, or Dart cancel.

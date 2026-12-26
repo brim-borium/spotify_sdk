@@ -2,121 +2,70 @@ package de.minimalme.spotify_sdk.handlers
 
 import android.app.Activity
 import android.content.Intent
-import android.util.Log
-import com.spotify.android.appremote.api.ConnectionParams
-import com.spotify.android.appremote.api.Connector.ConnectionListener
-import com.spotify.android.appremote.api.SpotifyAppRemote
 import com.spotify.sdk.android.auth.AuthorizationClient
 import com.spotify.sdk.android.auth.AuthorizationRequest
 import com.spotify.sdk.android.auth.AuthorizationResponse
 import com.spotify.sdk.android.auth.PKCEInformation
-import de.minimalme.spotify_sdk.ConnectRequestDto
-import de.minimalme.spotify_sdk.ConnectionStatusDto
 import de.minimalme.spotify_sdk.FlutterError
-import de.minimalme.spotify_sdk.PendingOperation
 import de.minimalme.spotify_sdk.PkceAuthRequestDto
 import de.minimalme.spotify_sdk.PkceAuthResultDto
-import de.minimalme.spotify_sdk.RemoteManager
 import de.minimalme.spotify_sdk.SpotifyErrorMapper
 import de.minimalme.spotify_sdk.SwapTokenRequestDto
 
-class AuthHandler(private val remoteManager: RemoteManager) {
+class AuthHandler internal constructor(
+    private val activityProvider: () -> Activity?,
+    private val loginActivityLauncher: (Activity, Int, AuthorizationRequest) -> Unit =
+        AuthorizationClient::openLoginActivity,
+    private val responseParser: (Int, Intent?) -> AuthorizationResponse =
+        AuthorizationClient::getResponse,
+) {
+    constructor(activityProvider: () -> Activity?) : this(
+        activityProvider = activityProvider,
+        loginActivityLauncher = AuthorizationClient::openLoginActivity,
+        responseParser = AuthorizationClient::getResponse,
+    )
 
-    private val loggingTag = "spotify_sdk"
-    val requestCodeAuthentication = 1337
-    private var connectionGeneration: Long = 0
+    internal sealed class PendingOperation(val methodName: String) {
+        abstract fun fail(error: FlutterError)
 
-    internal fun nextConnectionGeneration(): Long {
-        connectionGeneration += 1
-        return connectionGeneration
+        class SwapToken(
+            val callback: (Result<String>) -> Unit,
+        ) : PendingOperation("getSwapToken") {
+            override fun fail(error: FlutterError) {
+                callback(Result.failure(error))
+            }
+        }
+
+        class PkceAuth(
+            val callback: (Result<PkceAuthResultDto>) -> Unit,
+        ) : PendingOperation("authorizePkce") {
+            override fun fail(error: FlutterError) {
+                callback(Result.failure(error))
+            }
+        }
     }
 
-    internal fun isCurrentConnectionGeneration(generation: Long): Boolean =
-        generation == connectionGeneration
+    val requestCodeAuthentication = 1337
+    internal var pendingOperation: PendingOperation? = null
 
-    fun connectToSpotify(
-        request: ConnectRequestDto,
-        callback: (Result<Boolean>) -> Unit,
-    ) {
-        if (request.clientId.isBlank() || request.redirectUrl.isBlank()) {
-            callback(
-                Result.failure(
-                    FlutterError(
-                        SpotifyErrorMapper.ERROR_AUTHENTICATION,
-                        "Client id or redirectUrl are not set or have invalid format",
-                        "",
-                    ),
-                ),
-            )
-            return
+    internal fun checkAndSetPendingOperation(operation: PendingOperation): Boolean {
+        val current = pendingOperation
+        if (current == null) {
+            pendingOperation = operation
+            return true
         }
-        val attemptGeneration = nextConnectionGeneration()
-        val connectionParams = ConnectionParams.Builder(request.clientId)
-            .setRedirectUri(request.redirectUrl)
-            .showAuthView(true)
-            .build()
-        val previousRemote = remoteManager.spotifyAppRemote
-        remoteManager.detachAppRemote()
-        SpotifyAppRemote.disconnect(previousRemote)
-        var initiallyConnected = false
-        var connectedRemote: SpotifyAppRemote? = null
-        SpotifyAppRemote.connect(
-            remoteManager.applicationContext,
-            connectionParams,
-            object : ConnectionListener {
-                override fun onConnected(appRemote: SpotifyAppRemote) {
-                    if (!isCurrentConnectionGeneration(attemptGeneration)) {
-                        SpotifyAppRemote.disconnect(appRemote)
-                        return
-                    }
-                    connectedRemote = appRemote
-                    remoteManager.attachAppRemote(appRemote)
-                    initiallyConnected = true
-
-                    Log.i(loggingTag, "App Remote successfully connected")
-                    remoteManager.connStatusEventChannel(
-                        ConnectionStatusDto(
-                            connected = true,
-                            message = "Successfully connected to Spotify.",
-                            errorCode = null,
-                            errorDetails = null,
-                        ),
-                    )
-                    callback(Result.success(true))
-                }
-
-                override fun onFailure(throwable: Throwable) {
-                    if (!isCurrentConnectionGeneration(attemptGeneration)) {
-                        return
-                    }
-                    val info = SpotifyErrorMapper.mapConnectionFailure(throwable)
-                    Log.e(loggingTag, info.errorMessage)
-                    if (initiallyConnected) {
-                        if (!info.isConnected && remoteManager.spotifyAppRemote === connectedRemote) {
-                            remoteManager.detachAppRemote()
-                        }
-                        remoteManager.connStatusEventChannel(
-                            ConnectionStatusDto(
-                                connected = info.isConnected,
-                                message = info.errorMessage,
-                                errorCode = info.errorCode,
-                                errorDetails = info.errorDetails,
-                            ),
-                        )
-                    } else {
-                        callback(
-                            Result.failure(
-                                FlutterError(
-                                    info.errorCode,
-                                    info.errorMessage,
-                                    info.errorDetails,
-                                ),
-                            ),
-                        )
-                    }
-                }
-            },
+        operation.fail(
+            FlutterError(
+                SpotifyErrorMapper.ERROR_PENDING_OPERATION,
+                "Operation ${operation.methodName} cannot be started because another operation is pending: ${current.methodName}",
+                "",
+            ),
         )
+        return false
+    }
+
+    internal fun clearPendingOperation() {
+        pendingOperation = null
     }
 
     /**
@@ -130,7 +79,7 @@ class AuthHandler(private val remoteManager: RemoteManager) {
         request: PkceAuthRequestDto,
         callback: (Result<PkceAuthResultDto>) -> Unit,
     ) {
-        val activity = remoteManager.applicationActivity
+        val activity = activityProvider()
         if (activity == null) {
             callback(
                 Result.failure(
@@ -167,7 +116,7 @@ class AuthHandler(private val remoteManager: RemoteManager) {
             )
             return
         }
-        if (!remoteManager.checkAndSetPendingOperation(PendingOperation.PkceAuth(callback))) {
+        if (!checkAndSetPendingOperation(PendingOperation.PkceAuth(callback))) {
             return
         }
 
@@ -179,7 +128,7 @@ class AuthHandler(private val remoteManager: RemoteManager) {
         request: SwapTokenRequestDto,
         callback: (Result<String>) -> Unit,
     ) {
-        val activity = remoteManager.applicationActivity
+        val activity = activityProvider()
         if (activity == null) {
             callback(
                 Result.failure(
@@ -204,7 +153,7 @@ class AuthHandler(private val remoteManager: RemoteManager) {
             )
             return
         }
-        if (!remoteManager.checkAndSetPendingOperation(PendingOperation.SwapToken(callback))) {
+        if (!checkAndSetPendingOperation(PendingOperation.SwapToken(callback))) {
             return
         }
 
@@ -256,9 +205,9 @@ class AuthHandler(private val remoteManager: RemoteManager) {
         callback: (Result<T>) -> Unit,
     ) {
         try {
-            AuthorizationClient.openLoginActivity(activity, requestCodeAuthentication, authRequest)
+            loginActivityLauncher(activity, requestCodeAuthentication, authRequest)
         } catch (e: IllegalStateException) {
-            remoteManager.pendingOperation = null
+            pendingOperation = null
             callback(
                 Result.failure(
                     FlutterError(
@@ -271,52 +220,9 @@ class AuthHandler(private val remoteManager: RemoteManager) {
         }
     }
 
-    fun isSpotifyInstalled(): Boolean {
-        val context = remoteManager.applicationContext ?: return false
-        return SpotifyAppRemote.isSpotifyInstalled(context)
-    }
-
-    fun disconnectFromSpotify(callback: (Result<Boolean>) -> Unit) {
-        nextConnectionGeneration()
-        val remote = remoteManager.spotifyAppRemote
-        if (remote != null && remote.isConnected) {
-            SpotifyAppRemote.disconnect(remote)
-            remoteManager.detachAppRemote()
-            remoteManager.connStatusEventChannel(
-                ConnectionStatusDto(
-                    connected = false,
-                    message = "Successfully disconnected from Spotify.",
-                    errorCode = null,
-                    errorDetails = null,
-                ),
-            )
-            callback(Result.success(true))
-        } else if (remote != null && !remote.isConnected) {
-            callback(
-                Result.failure(
-                    FlutterError(
-                        SpotifyErrorMapper.ERROR_DISCONNECTING,
-                        "could not disconnect spotify remote",
-                        "you are not connected, no need to disconnect",
-                    ),
-                ),
-            )
-        } else {
-            callback(
-                Result.failure(
-                    FlutterError(
-                        SpotifyErrorMapper.ERROR_DISCONNECTING,
-                        "could not disconnect spotify remote",
-                        "spotifyAppRemote is not set",
-                    ),
-                ),
-            )
-        }
-    }
-
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
         if (requestCode == requestCodeAuthentication) {
-            val response = AuthorizationClient.getResponse(resultCode, data)
+            val response = responseParser(resultCode, data)
             handleAuthorizationResponse(response, resultCode)
             return true
         }
@@ -327,8 +233,8 @@ class AuthHandler(private val remoteManager: RemoteManager) {
         response: AuthorizationResponse,
         resultCode: Int = Activity.RESULT_OK,
     ) {
-        val pending = remoteManager.pendingOperation ?: return
-        remoteManager.pendingOperation = null
+        val pending = pendingOperation ?: return
+        pendingOperation = null
 
         // In android-auth 5.0.0, LoginActivity delivers Type.CANCELLED with
         // RESULT_CANCELED, but AuthorizationClient.getResponse() converts any
