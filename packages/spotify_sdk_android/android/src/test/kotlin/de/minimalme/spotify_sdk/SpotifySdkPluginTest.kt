@@ -146,26 +146,16 @@ class SpotifySdkPluginTest {
             }
         } as UserApi
 
-        private val fakeImagesApi: ImagesApi = Proxy.newProxyInstance(
-            ImagesApi::class.java.classLoader,
-            arrayOf(ImagesApi::class.java),
+        private inline fun <reified T> unsupportedProxy(): T = Proxy.newProxyInstance(
+            T::class.java.classLoader,
+            arrayOf(T::class.java),
         ) { _, method, _ ->
-            throw UnsupportedOperationException("Unexpected ImagesApi call: ${method.name}")
-        } as ImagesApi
+            throw UnsupportedOperationException("Unexpected ${T::class.java.simpleName} call: ${method.name}")
+        } as T
 
-        private val fakeContentApi: ContentApi = Proxy.newProxyInstance(
-            ContentApi::class.java.classLoader,
-            arrayOf(ContentApi::class.java),
-        ) { _, method, _ ->
-            throw UnsupportedOperationException("Unexpected ContentApi call: ${method.name}")
-        } as ContentApi
-
-        private val fakeConnectApi: ConnectApi = Proxy.newProxyInstance(
-            ConnectApi::class.java.classLoader,
-            arrayOf(ConnectApi::class.java),
-        ) { _, method, _ ->
-            throw UnsupportedOperationException("Unexpected ConnectApi call: ${method.name}")
-        } as ConnectApi
+        private val fakeImagesApi: ImagesApi = unsupportedProxy()
+        private val fakeContentApi: ContentApi = unsupportedProxy()
+        private val fakeConnectApi: ConnectApi = unsupportedProxy()
 
         override fun getImagesApi(): ImagesApi = fakeImagesApi
         override fun getPlayerApi(): PlayerApi = fakePlayerApi
@@ -432,6 +422,10 @@ class SpotifySdkPluginTest {
 
         // Stream event flows through attached AppRemoteSubscriptionChannel
         fakeRemote.createdCapabilitiesSubs.single().eventCallback?.onEvent(Capabilities(true))
+        val capabilityFrames = messenger.sentMessages.filter { it.first == "test.capabilities" }
+        assertEquals(1, capabilityFrames.size)
+        val capabilityFrame = capabilityFrames.single().second as List<*>
+        assertEquals(CapabilitiesDto(canPlayOnDemand = true), capabilityFrame[2])
 
         val statuses = sentConnectionStatuses(messenger)
         assertEquals(1, statuses.size)

@@ -101,10 +101,6 @@ class RemoteManager internal constructor(
     internal fun isCurrentConnectionGeneration(generation: Long): Boolean =
         generation == connectionGeneration
 
-    fun emitConnectionStatus(status: ConnectionStatusDto) {
-        connectionStatusStreamHandler.emit(status)
-    }
-
     fun attachAppRemote(appRemote: AppRemote) {
         spotifyAppRemote = appRemote
         playerContextStreamHandler.attachApi(appRemote.playerApi)
@@ -161,8 +157,8 @@ class RemoteManager internal constructor(
                 attachAppRemote(appRemote)
                 initiallyConnected = true
 
-                logInfo("App Remote successfully connected")
-                emitConnectionStatus(
+                Log.i(loggingTag, "App Remote successfully connected")
+                connectionStatusStreamHandler.emit(
                     ConnectionStatusDto(
                         connected = true,
                         message = "Successfully connected to Spotify.",
@@ -177,12 +173,12 @@ class RemoteManager internal constructor(
                     return@connect
                 }
                 val info = SpotifyErrorMapper.mapConnectionFailure(throwable)
-                logError(info.errorMessage)
+                Log.e(loggingTag, info.errorMessage)
                 if (initiallyConnected) {
                     if (!info.isConnected && spotifyAppRemote === connectedRemote) {
                         detachAppRemote()
                     }
-                    emitConnectionStatus(
+                    connectionStatusStreamHandler.emit(
                         ConnectionStatusDto(
                             connected = info.isConnected,
                             message = info.errorMessage,
@@ -211,7 +207,7 @@ class RemoteManager internal constructor(
         if (remote != null && remote.isConnected) {
             connector.disconnect(remote)
             detachAppRemote()
-            emitConnectionStatus(
+            connectionStatusStreamHandler.emit(
                 ConnectionStatusDto(
                     connected = false,
                     message = "Successfully disconnected from Spotify.",
@@ -280,22 +276,6 @@ class RemoteManager internal constructor(
                     ),
                 ),
             )
-        }
-    }
-
-    private fun logInfo(message: String) {
-        try {
-            Log.i(loggingTag, message)
-        } catch (_: RuntimeException) {
-            // Unmocked android.util.Log in pure JVM unit tests.
-        }
-    }
-
-    private fun logError(message: String) {
-        try {
-            Log.e(loggingTag, message)
-        } catch (_: RuntimeException) {
-            // Unmocked android.util.Log in pure JVM unit tests.
         }
     }
 }

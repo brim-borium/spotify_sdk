@@ -1,6 +1,5 @@
 package de.minimalme.spotify_sdk
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import de.minimalme.spotify_sdk.handlers.AuthHandler
@@ -16,7 +15,6 @@ import io.flutter.plugin.common.PluginRegistry
 
 class SpotifySdkPlugin internal constructor(
     val remoteManager: RemoteManager = RemoteManager(),
-    authHandlerFactory: (() -> Activity?) -> AuthHandler = { AuthHandler(it) },
 ) : SpotifyHostApi,
     FlutterPlugin,
     ActivityAware,
@@ -25,7 +23,7 @@ class SpotifySdkPlugin internal constructor(
     constructor() : this(RemoteManager())
 
     private var activityBinding: ActivityPluginBinding? = null
-    val authHandler: AuthHandler = authHandlerFactory { activityBinding?.activity }
+    val authHandler: AuthHandler = AuthHandler { activityBinding?.activity }
     val playerHandler = PlayerHandler(remoteManager)
     val libraryHandler = LibraryHandler(remoteManager)
     val imageHandler = ImageHandler(remoteManager)
