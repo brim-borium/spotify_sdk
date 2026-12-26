@@ -31,7 +31,7 @@ Unify OAuth 2.0 PKCE token acquisition and refresh across Android, iOS, and Web 
      - Maps both `AuthorizationResponse.Type.CANCELLED` and `Activity.RESULT_CANCELED` with `Type.EMPTY` (working around `AuthorizationClient.getResponse` converting non-`RESULT_OK` intents to `Type.EMPTY`) to `SpotifyUserCancelledException`.
      - Catches `IllegalStateException` from `android-auth:5.0.0`'s fail-fast `RedirectUriReceiverActivity` manifest check and surfaces an actionable `SpotifyAuthenticationException`.
      - Returns `PkceAuthResultDto(code, state)` to `PigeonSpotifySdk` for state validation and client-side code exchange via `SpotifyAuthClient`.
-   - **iOS (`AuthHandler.swift`)**:
+   - **iOS (`OAuthHandler.swift`)**:
      - Presents a silent browser PKCE session using `ASWebAuthenticationSession` without invoking `SPTAppRemote.authorizeAndPlayURI(...)`, eliminating unwanted audio playback ([#86](https://github.com/brim-borium/spotify_sdk/issues/86)).
      - Uses `ASWebAuthenticationSession(url:callback:completionHandler:)` with `.https(host:path:)` or `.customScheme(_:)` on iOS 17.4+, and falls back to `ASWebAuthenticationSession(url:callbackURLScheme:completionHandler:)` for custom URL schemes on iOS 13.0–17.3 (rejecting unsupported `https://` callbacks on iOS < 17.4 with an actionable error).
      - Resolves `ASPresentationAnchor` from the active foreground `UIWindowScene` (`scene.keyWindow` on iOS 15+) before calling `session.start()`, avoiding deprecated `UIApplication.shared.keyWindow` and unattached-window `.presentationContextInvalid` failures.
