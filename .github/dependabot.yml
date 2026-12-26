@@ -3,7 +3,9 @@
 
 version: 2
 updates:
-  # Root workspace pub dependencies
+  # Pub dependencies for the entire Dart Pub Workspace (`workspace:` in root pubspec.yaml).
+  # Do not add per-package `pub` entries: Dart's `dependency_services` resolves all
+  # workspace members from `/` and fails on member subdirectories.
   - package-ecosystem: "pub"
     directory: "/"
     schedule:
@@ -14,112 +16,7 @@ updates:
       prefix: "chore"
       include: "scope"
     groups:
-      spotify_sdk_root:
-        patterns:
-          - "*"
-
-  # App-facing package pub dependencies
-  - package-ecosystem: "pub"
-    directory: "/packages/spotify_sdk"
-    schedule:
-      interval: "weekly"
-    cooldown:
-      default-days: 3
-    commit-message:
-      prefix: "chore"
-      include: "scope"
-    groups:
-      spotify_sdk:
-        patterns:
-          - "*"
-
-  # Pure-Dart auth package pub dependencies
-  - package-ecosystem: "pub"
-    directory: "/packages/spotify_sdk_auth"
-    schedule:
-      interval: "weekly"
-    cooldown:
-      default-days: 3
-    commit-message:
-      prefix: "chore"
-      include: "scope"
-    groups:
-      spotify_sdk_auth:
-        patterns:
-          - "*"
-
-  # Android package pub dependencies
-  - package-ecosystem: "pub"
-    directory: "/packages/spotify_sdk_android"
-    schedule:
-      interval: "weekly"
-    cooldown:
-      default-days: 3
-    commit-message:
-      prefix: "chore"
-      include: "scope"
-    groups:
-      spotify_sdk_android:
-        patterns:
-          - "*"
-
-  # iOS package pub dependencies
-  - package-ecosystem: "pub"
-    directory: "/packages/spotify_sdk_ios"
-    schedule:
-      interval: "weekly"
-    cooldown:
-      default-days: 3
-    commit-message:
-      prefix: "chore"
-      include: "scope"
-    groups:
-      spotify_sdk_ios:
-        patterns:
-          - "*"
-
-  # Platform Interface package pub dependencies
-  - package-ecosystem: "pub"
-    directory: "/packages/spotify_sdk_platform_interface"
-    schedule:
-      interval: "weekly"
-    cooldown:
-      default-days: 3
-    commit-message:
-      prefix: "chore"
-      include: "scope"
-    groups:
-      spotify_sdk_platform_interface:
-        patterns:
-          - "*"
-
-  # Web package pub dependencies
-  - package-ecosystem: "pub"
-    directory: "/packages/spotify_sdk_web"
-    schedule:
-      interval: "weekly"
-    cooldown:
-      default-days: 3
-    commit-message:
-      prefix: "chore"
-      include: "scope"
-    groups:
-      spotify_sdk_web:
-        patterns:
-          - "*"
-
-  # Example app pub dependencies
-  - package-ecosystem: "pub"
-    directory: "/packages/spotify_sdk/example"
-    schedule:
-      interval: "weekly"
-    cooldown:
-      default-days: 3
-    commit-message:
-      prefix: "chore"
-      include: "scope"
-    groups:
-      spotify_sdk_example:
+      spotify_sdk_workspace:
         patterns:
           - "*"
 
