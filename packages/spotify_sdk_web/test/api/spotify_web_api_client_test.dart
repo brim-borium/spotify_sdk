@@ -305,5 +305,78 @@ void main() {
         'https://i.scdn.co/image/abc123hash',
       );
     });
+
+    test(
+      'player endpoints safely percent-encode deviceId query parameters',
+      () async {
+        const trickyDeviceId = 'dev&evil=1#frag 2';
+
+        await client.play(uri: 'spotify:track:t1', deviceId: trickyDeviceId);
+        await client.queue(uri: 'spotify:track:t2', deviceId: trickyDeviceId);
+        await client.pause(deviceId: trickyDeviceId);
+        await client.seekTo(
+          positionedMilliseconds: 2500,
+          deviceId: trickyDeviceId,
+        );
+        await client.setShuffle(shuffleEnabled: true, deviceId: trickyDeviceId);
+        await client.setRepeatMode(
+          repeatMode: SpotifyRepeatMode.context,
+          deviceId: trickyDeviceId,
+        );
+        await client.skipToIndex(
+          spotifyUri: 'spotify:album:a1',
+          trackIndex: 3,
+          deviceId: trickyDeviceId,
+        );
+
+        expect(requests, hasLength(7));
+        for (final request in requests) {
+          expect(
+            request.url.queryParameters['device_id'],
+            equals(trickyDeviceId),
+          );
+          expect(request.url.queryParameters['evil'], isNull);
+          expect(request.url.fragment, isEmpty);
+        }
+        expect(
+          requests[1].url.queryParameters['uri'],
+          equals('spotify:track:t2'),
+        );
+        expect(requests[3].url.queryParameters['position_ms'], equals('2500'));
+      },
+    );
+
+    test('close() only closes internally owned clients', () {
+      var externalClosed = false;
+      final externalHttp = _TrackingHttpClient(
+        onClose: () {
+          externalClosed = true;
+        },
+      );
+      final injectedClient = SpotifyWebApiClient(
+        tokenProvider: authClient,
+        httpClient: externalHttp,
+      )..close();
+      expect(externalClosed, isFalse);
+      // Owned client closes cleanly without throwing.
+      SpotifyWebApiClient().close();
+      expect(injectedClient, isNotNull);
+    });
   });
+}
+
+class _TrackingHttpClient extends http.BaseClient {
+  new({required this.onClose});
+
+  final void Function() onClose;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async =>
+      http.StreamedResponse(const Stream.empty(), 200);
+
+  @override
+  void close() {
+    onClose();
+    super.close();
+  }
 }

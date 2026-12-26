@@ -26,11 +26,13 @@ Adhere to these rules when working in [packages/spotify_sdk_web/lib/spotify_sdk_
 
 ### JS Interop
 - Declare JS library bindings using `@JS()` interop annotations and `dart:js_interop`.
-- Inject Spotify Player script tags via `WebSdkLoader`.
+- Load the Spotify Player script lazily on connection via `BrowserWebPlaybackSdkAdapter` (behind `WebPlaybackSdkAdapter`).
 
 ### Event Dispatching & Typed Models
-- `WebPlayerDispatcher` directly maps JS player events to Dart domain models (`PlayerState`, `PlayerContext`, `ConnectionStatus`) and emits them directly into typed `StreamController<T>` instances without JSON string serialization roundtrips.
-- Device ID resolution in `WebPlayerManager` uses an event-driven `Completer<String>` triggered on player `ready` events.
+- `WebPlaybackSession` owns the Web Playback SDK lifecycle, capabilities/user-status state, and local-vs-remote routing behind `WebPlaybackSdkAdapter`.
+- `BrowserWebPlaybackSdkAdapter` maps JS player events directly to Dart domain models (`PlayerState`, `PlayerContext`, `ConnectionStatus`) and `WebPlaybackSession` emits them into typed `StreamController<T>` instances without JSON string serialization roundtrips.
+- Device ID resolution in `WebPlaybackSession` uses an event-driven `Completer<String?>` triggered on player `ready` events with automatic listener/player cleanup on timeout or error.
 
 ### Error and Event Handling
-- Map JS callbacks (`initialization_error`, `authentication_error`, `account_error`) to typed `SpotifyException` domain instances, logging via centralized Logger before rethrowing.
+- Map imperative JS and HTTP failures to typed `SpotifyException` domain instances, logging via the centralized `Logger` before rethrowing.
+- Handle asynchronous JS player callbacks (`initialization_error`, `authentication_error`, `account_error`, `not_ready`, `playback_error`) by logging via the centralized `Logger` and emitting typed `ConnectionStatus`, `Capabilities`, and `UserStatus` stream updates (tearing down the player on fatal errors).

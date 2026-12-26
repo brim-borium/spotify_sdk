@@ -18,7 +18,7 @@ Previously, native Android and iOS only implemented subsets of these event strea
 
 1. **Centralize Channel Constants**: Define all method and event channel names in `platform_channels.dart`, mirrored natively in `SpotifySdkConstants.kt` (Android) and `SpotifySdkConstants.swift` (iOS).
 2. **Synchronize Native Event Channels**: Implement all 5 event channels across Android (Kotlin) and iOS (Swift) using dedicated stream handlers (`CapabilitiesHandler.swift`, `UserStatusHandler.swift`).
-3. **Direct Typed Model Dispatch on Web**: Configure `WebPlayerDispatcher` and `SpotifySdkPlugin` to hold typed `StreamController<T>` instances (`PlayerState`, `PlayerContext`, `ConnectionStatus`, `Capabilities`, `UserStatus`), dispatching models directly without intermediate JSON string encoding/decoding.
+3. **Direct Typed Model Dispatch on Web**: Configure `WebPlaybackSession` (backed by `BrowserWebPlaybackSdkAdapter`) and `SpotifySdkPlugin` to hold typed `StreamController<T>` instances (`PlayerState`, `PlayerContext`, `ConnectionStatus`, `Capabilities`, `UserStatus`), dispatching models directly without intermediate JSON string encoding/decoding.
 
 ## Consequences
 
