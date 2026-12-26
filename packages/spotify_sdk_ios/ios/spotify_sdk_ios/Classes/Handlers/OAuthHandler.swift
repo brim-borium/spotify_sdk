@@ -588,13 +588,9 @@ class OAuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPres
             return false
         }
 
-        if let expected = pendingSwapTokenRedirectURL {
-            let schemesMatch = url.scheme?.lowercased() == expected.scheme?.lowercased()
-            let expectedHost = expected.host?.lowercased() ?? ""
-            let hostsMatch = expectedHost.isEmpty || url.host?.lowercased() == expectedHost
-            if !schemesMatch || !hostsMatch {
-                return false
-            }
+        if let expected = pendingSwapTokenRedirectURL,
+           !RedirectURLMatcher.matches(url, expected: expected) {
+            return false
         }
 
         let params = OAuthHandler.extractOAuthParameters(from: url)

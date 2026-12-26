@@ -45,29 +45,29 @@ public class SpotifySdkPlugin: NSObject, FlutterPlugin, SpotifyHostApi {
         request: ConnectRequestDto,
         completion: @escaping (Result<Bool, Error>) -> Void
     ) {
-        coordinator.remoteManager.connect(request: request, completion: completion)
+        coordinator.connectToSpotifyRemote(request: request, completion: completion)
     }
 
     func authorizePkce(
         request: PkceAuthRequestDto,
         completion: @escaping (Result<PkceAuthResultDto, Error>) -> Void
     ) {
-        coordinator.oauthHandler.authorizePkce(request: request, completion: completion)
+        coordinator.authorizePkce(request: request, completion: completion)
     }
 
     func getSwapToken(
         request: SwapTokenRequestDto,
         completion: @escaping (Result<String, Error>) -> Void
     ) {
-        coordinator.oauthHandler.getSwapToken(request: request, completion: completion)
+        coordinator.getSwapToken(request: request, completion: completion)
     }
 
     func isSpotifyInstalled() throws -> Bool {
-        return coordinator.remoteManager.isSpotifyInstalled()
+        return coordinator.isSpotifyInstalled()
     }
 
     func disconnect(completion: @escaping (Result<Bool, Error>) -> Void) {
-        coordinator.remoteManager.disconnect(completion: completion)
+        coordinator.disconnect(completion: completion)
     }
 
     // MARK: - SpotifyHostApi (Playback & Controls)
@@ -224,31 +224,31 @@ public class SpotifySdkPlugin: NSObject, FlutterPlugin, SpotifyHostApi {
     func subscribePlayerContext(
         sink: SpotifySdkApiPigeonEventSink<PlayerContextDto>
     ) -> (() -> Void)? {
-        return coordinator.remoteManager.playerContextHandler.listen(sink: sink)
+        return coordinator.subscribePlayerContext(sink: sink)
     }
 
     func subscribePlayerState(
         sink: SpotifySdkApiPigeonEventSink<PlayerStateDto>
     ) -> (() -> Void)? {
-        return coordinator.remoteManager.playerStateHandler.listen(sink: sink)
+        return coordinator.subscribePlayerState(sink: sink)
     }
 
     func subscribeConnectionStatus(
         sink: SpotifySdkApiPigeonEventSink<ConnectionStatusDto>
     ) -> (() -> Void)? {
-        return coordinator.remoteManager.listenConnectionStatus(sink: sink)
+        return coordinator.subscribeConnectionStatus(sink: sink)
     }
 
     func subscribeCapabilities(
         sink: SpotifySdkApiPigeonEventSink<CapabilitiesDto>
     ) -> (() -> Void)? {
-        return coordinator.remoteManager.capabilitiesHandler.listen(sink: sink)
+        return coordinator.subscribeCapabilities(sink: sink)
     }
 
     func subscribeUserStatus(
         sink: SpotifySdkApiPigeonEventSink<UserStatusDto>
     ) -> (() -> Void)? {
-        return coordinator.remoteManager.userStatusHandler.listen(sink: sink)
+        return coordinator.subscribeUserStatus(sink: sink)
     }
 
     // MARK: - UIApplicationDelegate (URL & Universal Link Callbacks)

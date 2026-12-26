@@ -62,6 +62,7 @@ final class SpotifySessionAndRoutingTests: XCTestCase {
 
     private final class SpySessionManager: SPTSessionManager {
         var openURLCalls: [URL] = []
+        var openURLOptions: [[UIApplication.OpenURLOptionsKey: Any]] = []
         var openURLResult = false
         var openURLSideEffect: ((SpySessionManager, URL) -> Void)?
 
@@ -94,6 +95,7 @@ final class SpotifySessionAndRoutingTests: XCTestCase {
             options: [UIApplication.OpenURLOptionsKey: Any] = [:]
         ) -> Bool {
             openURLCalls.append(URL)
+            openURLOptions.append(options)
             openURLSideEffect?(self, URL)
             return openURLResult
         }
@@ -128,9 +130,9 @@ final class SpotifySessionAndRoutingTests: XCTestCase {
         )
     }
 
-    // MARK: - setAccessTokenFromURL
+    // MARK: - RemoteManager.handleIncomingURL
 
-    func testSetAccessTokenFromURLSetsTokenAndConnectsAppRemote() {
+    func testHandleIncomingURLSetsTokenAndConnectsAppRemote() {
         var createdRemotes: [SpyAppRemote] = []
         let remoteManager = RemoteManager(appRemoteFactory: { config in
             let remote = SpyAppRemote(configuration: config)
@@ -151,7 +153,7 @@ final class SpotifySessionAndRoutingTests: XCTestCase {
         XCTAssertEqual(remote.connectCalls, 0)
         XCTAssertTrue(remoteManager.hasPendingConnection)
 
-        let handled = remoteManager.setAccessTokenFromURL(
+        let handled = remoteManager.handleIncomingURL(
             URL(string: "spotify-sdk://auth#access_token=tok_from_redirect")!
         )
         XCTAssertTrue(handled)
@@ -168,12 +170,14 @@ final class SpotifySessionAndRoutingTests: XCTestCase {
         XCTAssertTrue(connected)
     }
 
-    func testSetAccessTokenFromURLMapsErrorAndMissingTokenAndIgnoresUnrelatedURLs() {
+    func testHandleIncomingURLMapsErrorAndMissingTokenAndIgnoresUnrelatedURLs() {
         var createdRemotes: [SpyAppRemote] = []
         let remoteManager = RemoteManager(appRemoteFactory: { config in
             let remote = SpyAppRemote(configuration: config)
+            // Mirror real SPTAppRemote.authorizationParameters(from:): nil only
+            // when scheme differs, empty [:] for same-scheme URLs without params.
             remote.stubAuthParamsProvider = { url in
-                guard url.scheme == "spotify-sdk" else { return nil }
+                guard url.scheme == config.redirectURL.scheme else { return nil }
                 if url.absoluteString.contains("access_denied") {
                     return [SPTAppRemoteErrorDescriptionKey: "User denied access"]
                 }
@@ -185,21 +189,26 @@ final class SpotifySessionAndRoutingTests: XCTestCase {
 
         // Idle session ignores unrelated URLs cleanly.
         XCTAssertFalse(
-            remoteManager.setAccessTokenFromURL(URL(string: "other-app://open")!)
+            remoteManager.handleIncomingURL(URL(string: "other-app://open")!)
         )
 
-        // Pending connect ignores unrelated scheme without aborting handshake.
+        // Pending connect ignores unrelated scheme and same-scheme different-host URLs
+        // (even when authorizationParameters returns non-nil empty [:]).
         var firstResult: Result<Bool, Error>?
         remoteManager.connect(request: makeConnectRequest(accessToken: nil)) { firstResult = $0 }
         XCTAssertFalse(
-            remoteManager.setAccessTokenFromURL(URL(string: "other-app://open")!)
+            remoteManager.handleIncomingURL(URL(string: "other-app://open")!)
+        )
+        XCTAssertFalse(
+            remoteManager.handleIncomingURL(URL(string: "spotify-sdk://other-route")!)
         )
         XCTAssertTrue(remoteManager.hasPendingConnection)
+        XCTAssertNotNil(remoteManager.appRemote)
         XCTAssertNil(firstResult)
 
         // Matching redirect URL with error fails completion and detaches remote.
         XCTAssertTrue(
-            remoteManager.setAccessTokenFromURL(
+            remoteManager.handleIncomingURL(
                 URL(string: "spotify-sdk://auth#error=access_denied")!
             )
         )
@@ -215,7 +224,7 @@ final class SpotifySessionAndRoutingTests: XCTestCase {
         var secondResult: Result<Bool, Error>?
         remoteManager.connect(request: makeConnectRequest(accessToken: nil)) { secondResult = $0 }
         XCTAssertTrue(
-            remoteManager.setAccessTokenFromURL(URL(string: "spotify-sdk://auth")!)
+            remoteManager.handleIncomingURL(URL(string: "spotify-sdk://auth")!)
         )
         guard case .failure(let err2) = secondResult, let pigeon2 = err2 as? PigeonError else {
             return XCTFail("Expected PigeonError when token is missing")
@@ -223,7 +232,8 @@ final class SpotifySessionAndRoutingTests: XCTestCase {
         XCTAssertEqual(pigeon2.code, SpotifyErrorCode.authenticationTokenError)
         XCTAssertEqual(pigeon2.message, "Failed to retrieve access token")
 
-        // Already-connected session is not disturbed by unrelated URLs.
+        // Already-connected session ignores both different-scheme AND same-scheme
+        // unrelated URLs (where authorizationParameters returns [:]) without claiming them.
         var thirdResult: Result<Bool, Error>?
         remoteManager.connect(request: makeConnectRequest(accessToken: "tok_live")) {
             thirdResult = $0
@@ -235,9 +245,78 @@ final class SpotifySessionAndRoutingTests: XCTestCase {
             return XCTFail("Expected third connect to succeed")
         }
         XCTAssertFalse(
-            remoteManager.setAccessTokenFromURL(URL(string: "other-app://deep-link")!)
+            remoteManager.handleIncomingURL(URL(string: "other-app://deep-link")!)
+        )
+        XCTAssertFalse(
+            remoteManager.handleIncomingURL(URL(string: "spotify-sdk://other-route")!)
         )
         XCTAssertTrue(remoteManager.appRemote === connectedRemote)
+    }
+
+    func testSameSchemeUniversalLinksAreNotSwallowedByConnectedOrConnectingSession() {
+        var createdRemotes: [SpyAppRemote] = []
+        // Do not override stubAuthParamsProvider so real SPTAppRemote.authorizationParameters(from:)
+        // runs and returns [:] for same-scheme https:// Universal Links.
+        let remoteManager = RemoteManager(appRemoteFactory: { config in
+            let remote = SpyAppRemote(configuration: config)
+            createdRemotes.append(remote)
+            return remote
+        })
+        let coordinator = SpotifySessionCoordinator(remoteManager: remoteManager)
+        let plugin = SpotifySdkPlugin(coordinator: coordinator)
+
+        var connectResult: Result<Bool, Error>?
+        plugin.connectToSpotifyRemote(
+            request: makeConnectRequest(
+                redirectUrl: "https://example.com/spotify/callback",
+                accessToken: nil
+            )
+        ) { connectResult = $0 }
+        let remote = createdRemotes[0]
+
+        // While connecting, unrelated https:// Universal Links on another host OR another path
+        // must return false and must NOT detach or fail the pending connect.
+        let otherHostActivity = NSUserActivity(activityType: NSUserActivityTypeBrowsingWeb)
+        otherHostActivity.webpageURL = URL(string: "https://other.example.org/spotify/callback")!
+        XCTAssertFalse(
+            plugin.application(
+                UIApplication.shared,
+                continue: otherHostActivity,
+                restorationHandler: { _ in }
+            )
+        )
+
+        let otherPathActivity = NSUserActivity(activityType: NSUserActivityTypeBrowsingWeb)
+        otherPathActivity.webpageURL = URL(string: "https://example.com/products/42")!
+        XCTAssertFalse(
+            plugin.application(
+                UIApplication.shared,
+                continue: otherPathActivity,
+                restorationHandler: { _ in }
+            )
+        )
+        XCTAssertTrue(remoteManager.hasPendingConnection)
+        XCTAssertTrue(remoteManager.appRemote === remote)
+        XCTAssertNil(connectResult)
+
+        // Complete the connection.
+        remote.stubIsConnected = true
+        remoteManager.appRemoteDidEstablishConnection(remote)
+        guard case .success(true) = connectResult else {
+            return XCTFail("Expected connect to succeed after unrelated Universal Links")
+        }
+
+        // While already connected, unrelated https:// Universal Links must NOT be claimed.
+        let postConnectActivity = NSUserActivity(activityType: NSUserActivityTypeBrowsingWeb)
+        postConnectActivity.webpageURL = URL(string: "https://example.com/articles/hello")!
+        XCTAssertFalse(
+            plugin.application(
+                UIApplication.shared,
+                continue: postConnectActivity,
+                restorationHandler: { _ in }
+            )
+        )
+        XCTAssertTrue(remoteManager.appRemote === remote)
     }
 
     // MARK: - Disconnect-During-Connect & Supersede Cancellation
@@ -515,7 +594,7 @@ final class SpotifySessionAndRoutingTests: XCTestCase {
         }
         XCTAssertEqual(swapPigeon2.code, SpotifyErrorCode.authenticationCancelled)
 
-        // 3. With no pending swap token, URL routes to RemoteManager.setAccessTokenFromURL.
+        // 3. With no pending swap token, URL routes to RemoteManager.handleIncomingURL.
         var connectResult: Result<Bool, Error>?
         plugin.connectToSpotifyRemote(request: makeConnectRequest(accessToken: nil)) {
             connectResult = $0
@@ -626,7 +705,7 @@ final class SpotifySessionAndRoutingTests: XCTestCase {
             return XCTFail("Expected fallback_ul via Universal Link fallback")
         }
 
-        // 3. Universal Link routed to App Remote setAccessTokenFromURL when no swap token pending.
+        // 3. Universal Link routed to App Remote handleIncomingURL when no swap token pending.
         plugin.connectToSpotifyRemote(
             request: makeConnectRequest(
                 redirectUrl: "https://example.com/callback",
@@ -647,6 +726,106 @@ final class SpotifySessionAndRoutingTests: XCTestCase {
         )
         XCTAssertEqual(remote.connectionParameters.accessToken, "universal_link_token")
         XCTAssertEqual(remote.connectCalls, 1)
+    }
+
+    func testHandleOpenURLContextsForwardsOptionsAndShortCircuitsOnFirstMatch() {
+        var createdSessionManagers: [SpySessionManager] = []
+        let oauthHandler = OAuthHandler(sessionManagerFactory: { config, delegate in
+            let manager = SpySessionManager(configuration: config, delegate: delegate)
+            createdSessionManagers.append(manager)
+            return manager
+        })
+        let coordinator = SpotifySessionCoordinator(oauthHandler: oauthHandler)
+
+        var swapResult: Result<String, Error>?
+        coordinator.getSwapToken(
+            request: SwapTokenRequestDto(
+                clientId: "client_123",
+                redirectUrl: "spotify-sdk://auth",
+                scope: "user-read-email",
+                tokenSwapUrl: nil
+            )
+        ) { swapResult = $0 }
+        let manager = createdSessionManagers[0]
+        manager.openURLResult = false
+        manager.openURLSideEffect = { mgr, url in
+            if url.scheme == "spotify-sdk" {
+                mgr.openURLResult = true
+                _ = mgr.delegate?.sessionManager?(
+                    manager: mgr,
+                    shouldRequestAccessTokenWith: "scene_swap_code"
+                )
+            }
+        }
+
+        // Unrelated context is skipped; matching second context is claimed with options intact;
+        // third context is never evaluated after short-circuiting.
+        let contexts = [
+            IncomingURLContext(
+                url: URL(string: "other-app://open")!,
+                sourceApplication: "com.other.app",
+                annotation: "ignored",
+                openInPlace: false
+            ),
+            IncomingURLContext(
+                url: URL(string: "spotify-sdk://auth?code=scene_swap_code")!,
+                sourceApplication: "com.spotify.client",
+                annotation: "spotify-annotation",
+                openInPlace: true
+            ),
+            IncomingURLContext(
+                url: URL(string: "spotify-sdk://auth?code=should_not_run")!,
+                sourceApplication: "com.spotify.client",
+                annotation: nil,
+                openInPlace: false
+            ),
+        ]
+
+        XCTAssertTrue(coordinator.handleOpenURLContexts(contexts))
+        XCTAssertEqual(manager.openURLCalls.count, 2)
+        XCTAssertEqual(
+            manager.openURLOptions[1][.sourceApplication] as? String,
+            "com.spotify.client"
+        )
+        XCTAssertEqual(
+            manager.openURLOptions[1][.annotation] as? String,
+            "spotify-annotation"
+        )
+        XCTAssertEqual(manager.openURLOptions[1][.openInPlace] as? Bool, true)
+        guard case .success("scene_swap_code") = swapResult else {
+            return XCTFail("Expected scene_swap_code from scene URL context routing")
+        }
+
+        // Returns false when no active flow claims any context.
+        XCTAssertFalse(
+            coordinator.handleOpenURLContexts([
+                IncomingURLContext(url: URL(string: "other-app://ignored")!)
+            ])
+        )
+    }
+
+    func testOAuthFallbackIgnoresUnrelatedUniversalLinkPathOnSameHost() {
+        let oauthHandler = OAuthHandler()
+        var swapResult: Result<String, Error>?
+        oauthHandler.setPendingSwapTokenCompletionForTesting(
+            redirectURL: URL(string: "https://example.com/spotify/callback")!
+        ) { swapResult = $0 }
+
+        let handledUnrelated = oauthHandler.handleSwapTokenCallbackURL(
+            URL(string: "https://example.com/other/page")!
+        )
+        XCTAssertFalse(handledUnrelated)
+        XCTAssertTrue(oauthHandler.hasPendingSwapToken)
+        XCTAssertNil(swapResult)
+
+        let handledMatching = oauthHandler.handleSwapTokenCallbackURL(
+            URL(string: "https://example.com/spotify/callback/?code=ul_matched")!
+        )
+        XCTAssertTrue(handledMatching)
+        XCTAssertFalse(oauthHandler.hasPendingSwapToken)
+        guard case .success("ul_matched") = swapResult else {
+            return XCTFail("Expected ul_matched for matching Universal Link path")
+        }
     }
 
     func testPluginIsSpotifyInstalledUsesInjectedRemoteManagerWithoutGlobalSingleton() throws {

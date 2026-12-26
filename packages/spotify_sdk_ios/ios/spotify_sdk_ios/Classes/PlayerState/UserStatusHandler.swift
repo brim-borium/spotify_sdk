@@ -2,8 +2,7 @@ import Foundation
 
 class UserStatusHandler: NSObject {
     private var isConnected: Bool = false
-    private var listenerToken: UUID?
-    private var eventEmitter: ((UserStatusDto) -> Void)?
+    private let emitter = SingleEventStreamEmitter<UserStatusDto>()
 
     func updateConnectionStatus(isConnected: Bool) {
         self.isConnected = isConnected
@@ -17,19 +16,13 @@ class UserStatusHandler: NSObject {
     }
 
     func listen(onEvent: @escaping (UserStatusDto) -> Void) -> () -> Void {
-        let token = UUID()
-        listenerToken = token
-        eventEmitter = onEvent
+        let cancel = emitter.listen(onEvent: onEvent)
         emitStatus()
-        return { [weak self] in
-            guard let self = self, self.listenerToken == token else { return }
-            self.listenerToken = nil
-            self.eventEmitter = nil
-        }
+        return cancel
     }
 
     private func emitStatus() {
-        eventEmitter?(
+        emitter.emit(
             UserStatusDto(
                 code: isConnected ? 0 : 1,
                 shortMessage: isConnected ? "OK" : "NOT_LOGGED_IN",

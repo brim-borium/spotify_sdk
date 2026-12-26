@@ -28,8 +28,7 @@ class RemoteManager: NSObject, SPTAppRemoteDelegate {
     private var detachHooks: [() -> Void] = []
     private var connectionCompletion: ((Result<Bool, Error>) -> Void)?
     private var pendingRedirectURL: URL?
-    private var connectionStatusToken: UUID?
-    private var connectionStatusEmitter: ((ConnectionStatusDto) -> Void)?
+    private let connectionStatusEmitter = SingleEventStreamEmitter<ConnectionStatusDto>()
 
     var hasPendingConnection: Bool {
         return connectionCompletion != nil
@@ -52,27 +51,42 @@ class RemoteManager: NSObject, SPTAppRemoteDelegate {
         detachHooks.append(hook)
     }
 
-    // MARK: - Connection Status Stream
+    // MARK: - Event Streams
 
     func listenConnectionStatus(
         sink: SpotifySdkApiPigeonEventSink<ConnectionStatusDto>
     ) -> () -> Void {
-        return listenConnectionStatus { dto in
-            sink.success(dto)
-        }
+        return connectionStatusEmitter.listen(sink: sink)
     }
 
     func listenConnectionStatus(
         onEvent: @escaping (ConnectionStatusDto) -> Void
     ) -> () -> Void {
-        let token = UUID()
-        connectionStatusToken = token
-        connectionStatusEmitter = onEvent
-        return { [weak self] in
-            guard let self = self, self.connectionStatusToken == token else { return }
-            self.connectionStatusToken = nil
-            self.connectionStatusEmitter = nil
-        }
+        return connectionStatusEmitter.listen(onEvent: onEvent)
+    }
+
+    func listenPlayerContext(
+        sink: SpotifySdkApiPigeonEventSink<PlayerContextDto>
+    ) -> () -> Void {
+        return playerContextHandler.listen(sink: sink)
+    }
+
+    func listenPlayerState(
+        sink: SpotifySdkApiPigeonEventSink<PlayerStateDto>
+    ) -> () -> Void {
+        return playerStateHandler.listen(sink: sink)
+    }
+
+    func listenCapabilities(
+        sink: SpotifySdkApiPigeonEventSink<CapabilitiesDto>
+    ) -> () -> Void {
+        return capabilitiesHandler.listen(sink: sink)
+    }
+
+    func listenUserStatus(
+        sink: SpotifySdkApiPigeonEventSink<UserStatusDto>
+    ) -> () -> Void {
+        return userStatusHandler.listen(sink: sink)
     }
 
     // MARK: - App Remote Session Lifecycle
@@ -185,9 +199,9 @@ class RemoteManager: NSObject, SPTAppRemoteDelegate {
     /// matching pending connection attempt), or `false` if the URL did not
     /// belong to an active App Remote flow.
     @discardableResult
-    func setAccessTokenFromURL(_ url: URL) -> Bool {
+    func handleIncomingURL(_ url: URL) -> Bool {
         guard let appRemote = appRemote else {
-            guard hasPendingConnection else {
+            guard hasPendingConnection, matchesPendingRedirectURL(url) else {
                 return false
             }
             failPendingConnection(
@@ -206,10 +220,13 @@ class RemoteManager: NSObject, SPTAppRemoteDelegate {
             return true
         }
 
-        if parameters == nil {
-            guard hasPendingConnection, matchesPendingRedirectURL(url) else {
-                return false
-            }
+        // `SPTAppRemote.authorizationParameters(from:)` returns `nil` only when
+        // the URL scheme differs; same-scheme URLs (such as unrelated HTTPS
+        // Universal Links or other routes on the app's custom scheme) return an
+        // empty dictionary `[:]`. Always require an active pending connection
+        // whose redirect URL matches before claiming or failing on non-token URLs.
+        guard hasPendingConnection, matchesPendingRedirectURL(url) else {
+            return false
         }
 
         let errorDescription =
@@ -290,17 +307,16 @@ class RemoteManager: NSObject, SPTAppRemoteDelegate {
     }
 
     func appRemote(_ appRemote: SPTAppRemote, didFailConnectionAttemptWithError error: Error?) {
-        guard self.appRemote === appRemote else {
-            return
-        }
-        detachAppRemote()
-
-        let mapped = SpotifyErrorMapper.mapConnectionError(error)
-        emitConnectionStatus(makeDisconnectedStatus(mapped: mapped))
-        failPendingConnection(with: SpotifyErrorMapper.connectionPigeonError(from: mapped))
+        handleConnectionEnded(appRemote, error: error)
     }
 
     func appRemote(_ appRemote: SPTAppRemote, didDisconnectWithError error: Error?) {
+        handleConnectionEnded(appRemote, error: error)
+    }
+
+    // MARK: - Scope Parsing & Helpers
+
+    private func handleConnectionEnded(_ appRemote: SPTAppRemote, error: Error?) {
         guard self.appRemote === appRemote else {
             return
         }
@@ -310,8 +326,6 @@ class RemoteManager: NSObject, SPTAppRemoteDelegate {
         emitConnectionStatus(makeDisconnectedStatus(mapped: mapped))
         failPendingConnection(with: SpotifyErrorMapper.connectionPigeonError(from: mapped))
     }
-
-    // MARK: - Scope Parsing & Helpers
 
     static func parseAdditionalScopes(_ additionalScopes: String?) -> [String]? {
         let normalized = OAuthHandler.normalizeRawScope(additionalScopes)
@@ -329,7 +343,7 @@ class RemoteManager: NSObject, SPTAppRemoteDelegate {
     }
 
     private func emitConnectionStatus(_ dto: ConnectionStatusDto) {
-        connectionStatusEmitter?(dto)
+        connectionStatusEmitter.emit(dto)
     }
 
     private func makeDisconnectedStatus(mapped: MappedConnectionError) -> ConnectionStatusDto {
@@ -345,10 +359,35 @@ class RemoteManager: NSObject, SPTAppRemoteDelegate {
         guard let expected = pendingRedirectURL else {
             return true
         }
-        let schemesMatch = url.scheme?.lowercased() == expected.scheme?.lowercased()
-        let expectedHost = expected.host?.lowercased() ?? ""
-        let hostsMatch = expectedHost.isEmpty || url.host?.lowercased() == expectedHost
-        return schemesMatch && hostsMatch
+        return RedirectURLMatcher.matches(url, expected: expected)
+    }
+}
+
+/// Single-listener event emitter guarded by a listener token so cancelling an
+/// older subscription cannot clear a newer active listener.
+final class SingleEventStreamEmitter<Event> {
+    private var listenerToken: UUID?
+    private var listener: ((Event) -> Void)?
+
+    func listen(sink: SpotifySdkApiPigeonEventSink<Event>) -> () -> Void {
+        return listen { event in
+            sink.success(event)
+        }
+    }
+
+    func listen(onEvent: @escaping (Event) -> Void) -> () -> Void {
+        let token = UUID()
+        listenerToken = token
+        listener = onEvent
+        return { [weak self] in
+            guard let self = self, self.listenerToken == token else { return }
+            self.listenerToken = nil
+            self.listener = nil
+        }
+    }
+
+    func emit(_ event: Event) {
+        listener?(event)
     }
 }
 
