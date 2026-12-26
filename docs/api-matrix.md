@@ -8,7 +8,7 @@ Legend: `✔` supported, `⚠️` platform caveat (see notes), `➖` no-op or re
 
 | Method / Stream | Android | iOS | Web | Notes |
 |---|---|---|---|---|
-| `configureAuth` | ✔ | ✔ | ✔ | Mobile defaults to `InMemorySpotifyTokenStore`; Web defaults to `BrowserAuthStorage` (`localStorage`). |
+| `configureAuth` | ✔ | ✔ | ✔ | Mobile defaults to `InMemorySpotifyTokenStore`; Web defaults to `BrowserSpotifyTokenStore` (`localStorage`). |
 | `authorize` | ✔ | ✔ | ✔ | Serverless PKCE (`S256`). Android uses native SSO + Custom Tabs; iOS uses silent `ASWebAuthenticationSession`; Web uses popup. |
 | `getValidAccessToken` | ✔ | ✔ | ✔ | Single-flight refresh lock (60s leeway). Auto-clears token on `invalid_grant`. |
 | `clearAuth` | ✔ | ✔ | ✔ | Clears cached and persisted PKCE tokens without tearing down mobile App Remote IPC. |

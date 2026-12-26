@@ -201,4 +201,14 @@ jobs:
           sudo apt-get install -y webp
 
       - name: Verify Monorepo Pub Scores
-        run: melos run pana
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            CHANGED="$(melos list --no-private --diff="origin/${{ github.base_ref }}" --include-dependents --post-filter=no-private)"
+            if [ -z "$CHANGED" ]; then
+              echo "No publishable packages affected by this PR; skipping pana."
+              exit 0
+            fi
+            melos run pana --no-select --diff="origin/${{ github.base_ref }}" --include-dependents --post-filter=no-private
+          else
+            melos run pana --no-select
+          fi

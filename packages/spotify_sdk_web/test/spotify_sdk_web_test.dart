@@ -35,6 +35,28 @@ class _NoopSdkLoader extends WebSdkLoader {
   }
 }
 
+class _FakeOAuthAdapter implements SpotifyOAuthAdapter {
+  new({this.authCode = 'mock_web_code'});
+
+  final String authCode;
+  SpotifyAuthorizationRequest? lastRequest;
+  Uri? lastAuthorizationUri;
+
+  @override
+  Future<SpotifyCallbackAuthorizationResult> authorize(
+    SpotifyAuthorizationRequest request,
+  ) async {
+    lastRequest = request;
+    lastAuthorizationUri = request.buildAuthorizationUri();
+    return SpotifyCallbackAuthorizationResult(
+      callbackUri: request.redirectUri.replace(
+        queryParameters: {'code': authCode, 'state': request.state},
+      ),
+      effectiveRedirectUri: request.redirectUri,
+    );
+  }
+}
+
 class _FakeAuthClient extends SpotifyAuthClient {
   new() : super(tokenStore: InMemorySpotifyTokenStore());
 
@@ -74,7 +96,7 @@ class _FailingAuthClient extends SpotifyAuthClient {
 }
 
 class _FakeWebPlayerManager extends WebPlayerManager {
-  new({required super.authSession, required super.playerDispatcher});
+  new({required super.tokenProvider, required super.playerDispatcher});
 
   bool active = false;
   String? fakeDeviceId;
@@ -147,6 +169,8 @@ void main() {
     });
 
     tearDown(() async {
+      SpotifySdkPlugin.tokenSwapURL = null;
+      SpotifySdkPlugin.tokenRefreshURL = null;
       await playerContextController.close();
       await playerStateController.close();
       await capabilitiesController.close();
@@ -245,10 +269,207 @@ void main() {
       },
     );
 
+    test(
+      'authorize runs full PKCE flow via SpotifyAuthClient and fake adapter, '
+      'persists token, and honors dynamic tokenSwapURL / tokenRefreshURL',
+      () async {
+        final store = InMemorySpotifyTokenStore();
+        final adapter = _FakeOAuthAdapter(authCode: 'pkce_web_code');
+        final seenUrls = <Uri>[];
+        var refreshHits = 0;
+
+        final mockHttp = MockClient((request) async {
+          seenUrls.add(request.url);
+          if (request.url.path.contains('refresh')) {
+            refreshHits++;
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+          return http.Response(
+            jsonEncode({
+              'access_token': 'web_acc_$refreshHits',
+              'refresh_token': 'web_ref_1',
+              'expires_in': 3600,
+              'scope': 'streaming',
+            }),
+            200,
+          );
+        });
+
+        final webPlugin = SpotifySdkPlugin(
+          playerContextController,
+          playerStateController,
+          capabilitiesController,
+          userStatusController,
+          connectionStatusController,
+          tokenStore: store,
+          oauthAdapter: adapter,
+          httpClient: mockHttp,
+          sdkLoader: sdkLoader,
+          logger: logger,
+        );
+
+        final token = await webPlugin.authorize(
+          clientId: 'client_web',
+          redirectUrl: 'https://example.com/callback',
+          scope: 'streaming',
+          showDialog: true,
+        );
+        expect(token.accessToken, equals('web_acc_0'));
+        expect(store.load()?.accessToken, equals('web_acc_0'));
+        expect(adapter.lastRequest?.showDialog, isTrue);
+        expect(seenUrls.last, equals(SpotifyAuthClient.defaultTokenEndpoint));
+
+        // Dynamic tokenSwapURL / tokenRefreshURL take effect without recreating
+        // the underlying SpotifyAuthClient single-flight refresh lock.
+        SpotifySdkPlugin.tokenSwapURL = 'https://backend.example.com/swap';
+        SpotifySdkPlugin.tokenRefreshURL =
+            'https://backend.example.com/refresh';
+
+        await webPlugin.authorize(
+          clientId: 'client_web',
+          redirectUrl: 'https://example.com/callback',
+        );
+        expect(
+          seenUrls.last.toString(),
+          equals('https://backend.example.com/swap'),
+        );
+
+        // Concurrent forced refreshes coalesce into a single HTTP request.
+        refreshHits = 0;
+        final concurrent = await Future.wait(
+          List.generate(
+            4,
+            (_) => webPlugin.getValidAccessToken(forceRefresh: true),
+          ),
+        );
+        expect(refreshHits, equals(1));
+        expect(concurrent, everyElement(equals('web_acc_1')));
+        expect(
+          seenUrls.last.toString(),
+          equals('https://backend.example.com/refresh'),
+        );
+      },
+    );
+
+    test('configureAuth with custom SpotifyAuthClient still uses plugin '
+        'oauthAdapter for authorize()', () async {
+      final adapter = _FakeOAuthAdapter(authCode: 'custom_client_code');
+      final customStore = InMemorySpotifyTokenStore();
+      final customClient = SpotifyAuthClient(
+        tokenStore: customStore,
+        httpClient: MockClient(
+          (request) async => http.Response(
+            jsonEncode({
+              'access_token': 'custom_client_acc',
+              'refresh_token': 'custom_client_ref',
+              'expires_in': 3600,
+            }),
+            200,
+          ),
+        ),
+      );
+      addTearDown(customClient.close);
+
+      final webPlugin = SpotifySdkPlugin(
+        playerContextController,
+        playerStateController,
+        capabilitiesController,
+        userStatusController,
+        connectionStatusController,
+        oauthAdapter: adapter,
+        sdkLoader: sdkLoader,
+        logger: logger,
+      )..configureAuth(authClient: customClient);
+
+      final token = await webPlugin.authorize(
+        clientId: 'client_custom',
+        redirectUrl: 'https://example.com/callback',
+      );
+      expect(token.accessToken, equals('custom_client_acc'));
+      expect(customStore.load()?.accessToken, equals('custom_client_acc'));
+      expect(adapter.lastRequest?.clientId, equals('client_custom'));
+    });
+
+    test(
+      'connectToSpotifyRemote authorizes via PKCE when accessToken is omitted '
+      'and disconnect awaits async token store clear',
+      () async {
+        SpotifyToken? stored;
+        var clearCalls = 0;
+        final asyncStore = CallbackSpotifyTokenStore(
+          onLoad: () async => stored,
+          onSave: (token) async {
+            stored = token;
+          },
+          onClear: () async {
+            clearCalls++;
+            stored = null;
+          },
+        );
+        final adapter = _FakeOAuthAdapter(authCode: 'connect_pkce_code');
+        final dispatcher = WebPlayerDispatcher(
+          playerContextEventController: playerContextController,
+          playerStateEventController: playerStateController,
+          connectionStatusEventController: connectionStatusController,
+          onSpotifyConnected: (_) {},
+          onSpotifyDisconnected: ({errorCode, errorDetails}) {},
+        );
+        final mockHttp = MockClient(
+          (request) async => http.Response(
+            jsonEncode({
+              'access_token': 'connect_acc',
+              'refresh_token': 'connect_ref',
+              'expires_in': 3600,
+            }),
+            200,
+          ),
+        );
+        final authClient = SpotifyAuthClient(
+          tokenStore: asyncStore,
+          oauthAdapter: adapter,
+          httpClient: mockHttp,
+        );
+        addTearDown(authClient.close);
+
+        final playerManager = _FakeWebPlayerManager(
+          tokenProvider: authClient,
+          playerDispatcher: dispatcher,
+        );
+        final webPlugin = SpotifySdkPlugin(
+          playerContextController,
+          playerStateController,
+          capabilitiesController,
+          userStatusController,
+          connectionStatusController,
+          authClient: authClient,
+          oauthAdapter: adapter,
+          playerDispatcher: dispatcher,
+          playerManager: playerManager,
+          httpClient: mockHttp,
+          sdkLoader: sdkLoader,
+          logger: logger,
+        );
+
+        expect(
+          await webPlugin.connectToSpotifyRemote(
+            clientId: 'client_web',
+            redirectUrl: 'https://example.com/callback',
+          ),
+          isTrue,
+        );
+        expect(stored?.accessToken, equals('connect_acc'));
+
+        await webPlugin.disconnect();
+        expect(clearCalls, equals(1));
+        expect(stored, isNull);
+      },
+    );
+
     test('connectToSpotifyRemote uses external accessToken for REST calls and '
         'preserves PKCE auto-refresh for managed tokens', () async {
       final store = InMemorySpotifyTokenStore();
-      final authSession = SpotifyAuthSession(tokenStore: store);
+      final authClient = SpotifyAuthClient(tokenStore: store);
+      addTearDown(authClient.close);
       final dispatcher = WebPlayerDispatcher(
         playerContextEventController: playerContextController,
         playerStateEventController: playerStateController,
@@ -262,7 +483,7 @@ void main() {
         return http.Response(jsonEncode({'devices': <dynamic>[]}), 200);
       });
       final playerManager = _FakeWebPlayerManager(
-        authSession: authSession,
+        tokenProvider: authClient,
         playerDispatcher: dispatcher,
       );
       final webPlugin = SpotifySdkPlugin(
@@ -271,7 +492,7 @@ void main() {
         capabilitiesController,
         userStatusController,
         connectionStatusController,
-        authSession: authSession,
+        authClient: authClient,
         playerDispatcher: dispatcher,
         playerManager: playerManager,
         httpClient: mockHttp,
@@ -299,8 +520,8 @@ void main() {
       );
 
       // 2. Managed PKCE token passed to connectToSpotifyRemote stays wired to
-      // authSession so subsequent 1h refreshes take effect automatically.
-      store.save(
+      // authClient so subsequent 1h refreshes take effect automatically.
+      await authClient.saveToken(
         const SpotifyToken(
           clientId: 'client_web',
           accessToken: 'managed_v1',
@@ -316,7 +537,7 @@ void main() {
         ),
         isTrue,
       );
-      store.save(
+      await authClient.saveToken(
         const SpotifyToken(
           clientId: 'client_web',
           accessToken: 'managed_v2_refreshed',
@@ -324,7 +545,6 @@ void main() {
           expiry: 4102448400,
         ),
       );
-      authSession.configureAuth(tokenStore: store);
       await webPlugin.getAvailableDevices();
       expect(seenAuthHeaders.last, equals('Bearer managed_v2_refreshed'));
     });
@@ -363,7 +583,8 @@ void main() {
               expiry: 4102444800,
             ),
           );
-        final authSession = SpotifyAuthSession(tokenStore: store);
+        final authClient = SpotifyAuthClient(tokenStore: store);
+        addTearDown(authClient.close);
         final requests = <http.Request>[];
         final mockHttp = MockClient((request) async {
           requests.add(request);
@@ -393,11 +614,11 @@ void main() {
           return http.Response('', 204);
         });
         final connectApiClient = SpotifyConnectApiClient(
-          tokenProvider: authSession,
+          tokenProvider: authClient,
           httpClient: mockHttp,
         );
         final webApiClient = SpotifyWebApiClient(
-          authSession: authSession,
+          tokenProvider: authClient,
           httpClient: mockHttp,
           connectApiClient: connectApiClient,
         );
@@ -410,7 +631,7 @@ void main() {
         );
         final playerManager =
             _FakeWebPlayerManager(
-                authSession: authSession,
+                tokenProvider: authClient,
                 playerDispatcher: dispatcher,
               )
               ..active = true
@@ -423,7 +644,7 @@ void main() {
           capabilitiesController,
           userStatusController,
           connectionStatusController,
-          authSession: authSession,
+          authClient: authClient,
           playerDispatcher: dispatcher,
           webApiClient: webApiClient,
           connectApiClient: connectApiClient,

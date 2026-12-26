@@ -9,17 +9,17 @@ import 'package:spotify_sdk_web/spotify_sdk_web.dart';
 
 void main() {
   group('SpotifyWebApiClient', () {
-    late InMemoryAuthStorage storage;
-    late SpotifyAuthSession session;
+    late InMemorySpotifyTokenStore storage;
+    late SpotifyAuthClient authClient;
     late http.Client httpClient;
     late SpotifyWebApiClient client;
     late List<http.BaseRequest> requests;
 
     setUp(() {
       requests = [];
-      storage = InMemoryAuthStorage();
+      storage = InMemorySpotifyTokenStore();
       final nowSec = (DateTime.now().millisecondsSinceEpoch / 1000).round();
-      storage.saveToken(
+      storage.save(
         SpotifyToken(
           clientId: 'client_123',
           accessToken: 'test_token_abc',
@@ -27,7 +27,7 @@ void main() {
           expiry: nowSec + 3600,
         ),
       );
-      session = SpotifyAuthSession(storage: storage);
+      authClient = SpotifyAuthClient(tokenStore: storage);
 
       httpClient = MockClient((request) async {
         requests.add(request);
@@ -40,9 +40,13 @@ void main() {
       });
 
       client = SpotifyWebApiClient(
-        authSession: session,
+        tokenProvider: authClient,
         httpClient: httpClient,
       );
+    });
+
+    tearDown(() {
+      authClient.close();
     });
 
     test(
@@ -128,7 +132,7 @@ void main() {
       'library methods surface HTTP >= 400 errors instead of swallowing',
       () async {
         final errClient = SpotifyWebApiClient(
-          authSession: session,
+          tokenProvider: authClient,
           httpClient: MockClient(
             (request) async => http.Response(
               jsonEncode({
@@ -169,7 +173,7 @@ void main() {
       'playback controls surface HTTP >= 400 errors as typed exceptions',
       () async {
         final premiumClient = SpotifyWebApiClient(
-          authSession: session,
+          tokenProvider: authClient,
           httpClient: MockClient(
             (request) async => http.Response(
               jsonEncode({
@@ -214,7 +218,7 @@ void main() {
       'playback controls map HTTP 429 rate limit with Retry-After',
       () async {
         final rateLimitClient = SpotifyWebApiClient(
-          authSession: session,
+          tokenProvider: authClient,
           httpClient: MockClient(
             (request) async => http.Response(
               jsonEncode({

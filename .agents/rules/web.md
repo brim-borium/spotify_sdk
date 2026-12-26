@@ -17,7 +17,7 @@ Adhere to these rules when working in [packages/spotify_sdk_web/lib/spotify_sdk_
 - The Spotify Web Playback SDK requires a Spotify Premium account for playback control.
 
 ### B. Session and Token Management
-- Manage browser OAuth PKCE via `SpotifyAuthSession`.
+- Manage browser OAuth PKCE via `SpotifyAuthClient` (`spotify_sdk_auth`) and `BrowserWindowAdapter` (`BrowserSpotifyTokenStore` default storage).
 - Expose PKCE authorization and token refresh through `authorize()`, `getAccessToken()`, `getValidAccessToken()`, and `connectToSpotifyRemote()` per ADR-0004.
 
 ---

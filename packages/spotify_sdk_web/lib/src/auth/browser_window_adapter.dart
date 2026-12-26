@@ -4,47 +4,13 @@ import 'dart:js_interop';
 import 'package:spotify_sdk_auth/spotify_sdk_auth.dart';
 import 'package:web/web.dart' as web;
 
-/// Interface for launching the Spotify authorization popup window.
-abstract class OAuthWindowAdapter {
-  /// Constructs an [OAuthWindowAdapter].
-  const new();
-
-  /// Opens popup to [authorizationUri] and returns the OAuth authorization
-  /// code after validating [expectedState].
-  Future<String> requestAuthCode({
-    required Uri authorizationUri,
-    required String expectedState,
-  });
-}
-
-/// Bridges a browser popup [OAuthWindowAdapter] to the shared
-/// [SpotifyOAuthAdapter] contract from `spotify_sdk_auth`.
-class OAuthWindowAdapterBridge implements SpotifyOAuthAdapter {
-  /// Creates an [OAuthWindowAdapterBridge].
-  const new(this.windowAdapter);
-
-  /// Underlying browser popup adapter.
-  final OAuthWindowAdapter windowAdapter;
-
-  @override
-  Future<SpotifyCodeAuthorizationResult> authorize(
-    SpotifyAuthorizationRequest request,
-  ) async {
-    final authorizationUri = request.buildAuthorizationUri();
-    final authCode = await windowAdapter.requestAuthCode(
-      authorizationUri: authorizationUri,
-      expectedState: request.state,
-    );
-    return SpotifyCodeAuthorizationResult(
-      authorizationCode: authCode,
-      effectiveRedirectUri: request.redirectUri,
-      state: request.state,
-    );
-  }
-}
-
-/// Production implementation of [OAuthWindowAdapter] using `web.window.open`.
-class BrowserWindowAdapter implements OAuthWindowAdapter {
+/// Browser popup [SpotifyOAuthAdapter] using `web.window.open` and
+/// origin-verified `postMessage` callbacks.
+///
+/// Returns the raw callback [Uri] inside a [SpotifyCallbackAuthorizationResult]
+/// so [SpotifyAuthClient] parses and validates `code`, `state`, and `error`
+/// parameters exactly once.
+class BrowserWindowAdapter implements SpotifyOAuthAdapter {
   /// Creates a [BrowserWindowAdapter].
   new({
     this.pollInterval = const Duration(milliseconds: 250),
@@ -94,13 +60,12 @@ class BrowserWindowAdapter implements OAuthWindowAdapter {
         web.window.close();
       }
     } on Object catch (_) {
-      // Ignore cross-origin or non-window opener errors gracefully
+      // Ignore cross-origin or non-window opener errors gracefully.
     }
   }
 
   /// Resolves the expected `MessageEvent.origin` for [authorizationUri] from
-  /// its `redirect_uri` query parameter, falling back to
-  /// `window.location.origin`.
+  /// its `redirect_uri` query parameter, falling back to [fallbackOrigin].
   static String? expectedCallbackOrigin(
     Uri authorizationUri, {
     String? fallbackOrigin,
@@ -118,37 +83,36 @@ class BrowserWindowAdapter implements OAuthWindowAdapter {
     return null;
   }
 
-  /// Parses raw popup callback payloads (full URI or query string) and
-  /// validates them via [SpotifyPkce.parseCallbackUri].
-  static String parseCallbackMessage({
+  /// Converts a raw popup `postMessage` payload (full callback URI or query
+  /// string) into a callback [Uri] anchored at [redirectUri] without
+  /// validating OAuth parameters.
+  static Uri parseCallbackUri({
     required String rawMessage,
-    required String expectedState,
+    required Uri redirectUri,
   }) {
-    final Uri parsedMessage;
     if (rawMessage.startsWith('http://') || rawMessage.startsWith('https://')) {
-      parsedMessage = Uri.parse(rawMessage);
-    } else {
-      final query = rawMessage.startsWith('?')
-          ? rawMessage.substring(1)
-          : rawMessage;
-      parsedMessage = Uri(
-        scheme: 'https',
-        host: 'callback.spotify.invalid',
-        query: query,
-      );
+      try {
+        return Uri.parse(rawMessage);
+      } on FormatException catch (e) {
+        throw SpotifyAuthenticationException(
+          'Malformed Spotify callback URI: ${e.message}',
+          code: 'authenticationError',
+          cause: e,
+        );
+      }
     }
 
-    return SpotifyPkce.parseCallbackUri(
-      callbackUri: parsedMessage,
-      expectedState: expectedState,
-    );
+    final query = rawMessage.startsWith('?')
+        ? rawMessage.substring(1)
+        : rawMessage;
+    return redirectUri.replace(query: query);
   }
 
   @override
-  Future<String> requestAuthCode({
-    required Uri authorizationUri,
-    required String expectedState,
-  }) async {
+  Future<SpotifyCallbackAuthorizationResult> authorize(
+    SpotifyAuthorizationRequest request,
+  ) async {
+    final authorizationUri = request.buildAuthorizationUri();
     final authPopup = _openWindow(
       authorizationUri.toString(),
       'Spotify Authorization',
@@ -184,15 +148,17 @@ class BrowserWindowAdapter implements OAuthWindowAdapter {
           }
         }
       } on Object catch (_) {
-        // Ignore non-string or external message events
+        // Ignore non-string or external message events.
       }
     });
 
-    while (!authPopup.isClosed() && message == null) {
-      await Future<void>.delayed(pollInterval);
+    try {
+      while (!authPopup.isClosed() && message == null) {
+        await Future<void>.delayed(pollInterval);
+      }
+    } finally {
+      await sub.cancel();
     }
-
-    await sub.cancel();
 
     if (message == null) {
       throw const SpotifyUserCancelledException(
@@ -205,34 +171,12 @@ class BrowserWindowAdapter implements OAuthWindowAdapter {
       authPopup.close();
     }
 
-    return parseCallbackMessage(
-      rawMessage: message!,
-      expectedState: expectedState,
+    return SpotifyCallbackAuthorizationResult(
+      callbackUri: parseCallbackUri(
+        rawMessage: message!,
+        redirectUri: request.redirectUri,
+      ),
+      effectiveRedirectUri: request.redirectUri,
     );
-  }
-}
-
-/// Fake implementation of [OAuthWindowAdapter] for testing.
-class FakeWindowAdapter implements OAuthWindowAdapter {
-  /// Creates a [FakeWindowAdapter].
-  new({this.authCodeToReturn = 'mock_auth_code'});
-
-  /// Auth code to return automatically.
-  final String authCodeToReturn;
-
-  /// Last authorization URI passed to [requestAuthCode], if any.
-  Uri? lastAuthorizationUri;
-
-  /// Last expected state passed to [requestAuthCode], if any.
-  String? lastExpectedState;
-
-  @override
-  Future<String> requestAuthCode({
-    required Uri authorizationUri,
-    required String expectedState,
-  }) async {
-    lastAuthorizationUri = authorizationUri;
-    lastExpectedState = expectedState;
-    return authCodeToReturn;
   }
 }
