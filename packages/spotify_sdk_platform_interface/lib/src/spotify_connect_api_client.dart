@@ -4,9 +4,6 @@ import 'package:http/http.dart' as http;
 import 'package:spotify_sdk_auth/spotify_sdk_auth.dart';
 import 'package:spotify_sdk_platform_interface/models/playback_queue.dart';
 import 'package:spotify_sdk_platform_interface/models/spotify_device.dart';
-import 'package:spotify_sdk_platform_interface/models/track.dart';
-import 'package:spotify_sdk_platform_interface/src/web_api_track_parser.dart'
-    as track_parser;
 
 /// Shared pure-Dart client for Spotify Connect & Player Web API endpoints
 /// (`GET /v1/me/player/devices`, `PUT /v1/me/player`,
@@ -226,11 +223,6 @@ class SpotifyConnectApiClient {
       );
     }
   }
-
-  /// Parses a Spotify Web API `TrackObject` or `EpisodeObject` JSON map into a
-  /// domain [Track].
-  static Track parseWebApiTrack(Map<String, dynamic> json) =>
-      track_parser.parseWebApiTrack(json);
 
   /// Releases the underlying HTTP client if owned by this instance.
   void close() {

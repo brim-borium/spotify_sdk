@@ -1,17 +1,23 @@
-/// Holds the values from the spotify api for supported Image dimensions
+/// Holds the values from the Spotify API for supported image dimensions.
 enum ImageDimension {
-  /// large image
-  large,
+  /// Large image (720px).
+  large(720),
 
-  ///medium image
-  medium,
+  /// Medium image (480px).
+  medium(480),
 
-  /// small image
-  small,
+  /// Small image (360px).
+  small(360),
 
-  ///xsmall image
-  xSmall,
+  /// Extra-small image (240px).
+  xSmall(240),
 
-  /// thumbnail image
-  thumbnail,
+  /// Thumbnail image (144px).
+  thumbnail(144);
+
+  /// Creates an [ImageDimension] with its pixel [value].
+  new(this.value);
+
+  /// Pixel dimension corresponding to this enum value.
+  final int value;
 }
