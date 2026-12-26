@@ -32,7 +32,10 @@ enum PkceAuthValidationResult {
     case invalid(PigeonError)
 }
 
-class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPresentationContextProviding {
+/// Focused iOS OAuth handler owning silent PKCE (`ASWebAuthenticationSession`)
+/// and backend token-swap (`SPTSessionManager`) flows without reaching into
+/// App Remote session or stream handlers.
+class OAuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPresentationContextProviding {
     /// Non-routable RFC 2606 placeholder used when callers omit `tokenSwapUrl`.
     ///
     /// `SPTSessionManager` automatically attaches an internal PKCE
@@ -60,15 +63,23 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
         _ completion: @escaping (URL?, Error?) -> Void
     ) -> (() -> Void)?
 
-    private unowned let remoteManager: RemoteManager
+    typealias SessionManagerFactory = (
+        _ configuration: SPTConfiguration,
+        _ delegate: SPTSessionManagerDelegate
+    ) -> SPTSessionManager
+
+    private let webAuthSessionLauncher: WebAuthSessionLauncher?
+    private let sessionManagerFactory: SessionManagerFactory
+
+    private var sessionManager: SPTSessionManager?
     private var swapTokenCompletion: ((Result<String, Error>) -> Void)?
     private var pendingSwapTokenRedirectURL: URL?
 
     private var pkceAuthCompletion: ((Result<PkceAuthResultDto, Error>) -> Void)?
+    private var activeWebAuthToken: UUID?
     private var activeWebAuthSession: ASWebAuthenticationSession?
     private var activeWebAuthCancel: (() -> Void)?
     private var activePresentationAnchor: UIWindow?
-    private let webAuthSessionLauncher: WebAuthSessionLauncher?
 
     var hasPendingSwapToken: Bool {
         return swapTokenCompletion != nil
@@ -79,11 +90,13 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
     }
 
     init(
-        remoteManager: RemoteManager,
-        webAuthSessionLauncher: WebAuthSessionLauncher? = nil
+        webAuthSessionLauncher: WebAuthSessionLauncher? = nil,
+        sessionManagerFactory: @escaping SessionManagerFactory = { configuration, delegate in
+            SPTSessionManager(configuration: configuration, delegate: delegate)
+        }
     ) {
-        self.remoteManager = remoteManager
         self.webAuthSessionLauncher = webAuthSessionLauncher
+        self.sessionManagerFactory = sessionManagerFactory
         super.init()
     }
 
@@ -110,6 +123,13 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
         }
     }
 
+    private func clearSwapTokenState() {
+        swapTokenCompletion = nil
+        pendingSwapTokenRedirectURL = nil
+        sessionManager?.delegate = nil
+        sessionManager = nil
+    }
+
     func setActiveWebAuthSessionForTesting(
         _ session: ASWebAuthenticationSession,
         completion: @escaping (Result<PkceAuthResultDto, Error>) -> Void
@@ -122,38 +142,7 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
         pkceAuthCompletion = completion
     }
 
-    func connectToSpotify(
-        request: ConnectRequestDto,
-        completion: @escaping (Result<Bool, Error>) -> Void
-    ) {
-        let clientID = request.clientId
-        if clientID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            completion(.failure(SpotifyErrorMapper.authenticationError("Client ID is not set")))
-            return
-        }
-
-        let url = request.redirectUrl
-        if url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            completion(.failure(SpotifyErrorMapper.authenticationError("Redirect URL is not set")))
-            return
-        }
-
-        remoteManager.connectionStatusHandler.connectionCompletion = completion
-
-        do {
-            try connectToSpotifyInternal(
-                clientId: clientID,
-                redirectURL: url,
-                accessToken: request.accessToken,
-                spotifyUri: request.spotifyUri,
-                asRadio: request.asRadio,
-                additionalScopes: request.scope
-            )
-        } catch {
-            remoteManager.connectionStatusHandler.connectionCompletion = nil
-            completion(.failure(mapConnectionInitError(error)))
-        }
-    }
+    // MARK: - Silent PKCE (ASWebAuthenticationSession)
 
     /// Initiates silent browser OAuth 2.0 PKCE authentication via
     /// `ASWebAuthenticationSession` without triggering App Remote playback
@@ -163,7 +152,7 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
         request: PkceAuthRequestDto,
         completion: @escaping (Result<PkceAuthResultDto, Error>) -> Void
     ) {
-        switch AuthHandler.validatePkceAuthRequest(request) {
+        switch OAuthHandler.validatePkceAuthRequest(request) {
         case .invalid(let error):
             completion(.failure(error))
             return
@@ -173,7 +162,7 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
                     completion(
                         .failure(
                             SpotifyErrorMapper.authenticationError(
-                                "Spotify AuthHandler was released before authentication started"
+                                "Spotify OAuthHandler was released before authentication started"
                             )
                         )
                     )
@@ -217,7 +206,7 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
                     return
                 }
                 self.resetWebAuthState()
-                pending(AuthHandler.mapWebAuthSessionCompletion(callbackURL: callbackURL, error: error))
+                pending(OAuthHandler.mapWebAuthSessionCompletion(callbackURL: callbackURL, error: error))
             }
             if Thread.isMainThread {
                 finish()
@@ -245,7 +234,7 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
             return
         }
 
-        guard let anchor = AuthHandler.activeForegroundWindow() else {
+        guard let anchor = OAuthHandler.activeForegroundWindow() else {
             resetWebAuthState()
             completion(
                 .failure(
@@ -315,11 +304,9 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
         }
     }
 
-    private var activeWebAuthToken: UUID?
-
     static func validatePkceAuthRequest(
         _ request: PkceAuthRequestDto,
-        supportsHttpsCallback: Bool = AuthHandler.supportsHttpsWebAuthCallback
+        supportsHttpsCallback: Bool = OAuthHandler.supportsHttpsWebAuthCallback
     ) -> PkceAuthValidationResult {
         if request.clientId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return .invalid(SpotifyErrorMapper.authenticationError("Client ID is not set"))
@@ -434,8 +421,10 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
     // MARK: - ASWebAuthenticationPresentationContextProviding
 
     public func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        return activePresentationAnchor ?? AuthHandler.activeForegroundWindow() ?? ASPresentationAnchor()
+        return activePresentationAnchor ?? OAuthHandler.activeForegroundWindow() ?? ASPresentationAnchor()
     }
+
+    // MARK: - Swap Token (SPTSessionManager)
 
     /// Initiates OAuth authorization via `SPTSessionManager` and returns the
     /// raw authorization code without triggering App Remote playback.
@@ -443,12 +432,13 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
         request: SwapTokenRequestDto,
         completion: @escaping (Result<String, Error>) -> Void
     ) {
-        switch AuthHandler.validateSwapTokenRequest(request) {
+        switch OAuthHandler.validateSwapTokenRequest(request) {
         case .invalid(let error):
             completion(.failure(error))
             return
         case .valid(let validated):
             if let existing = swapTokenCompletion {
+                clearSwapTokenState()
                 existing(
                     .failure(
                         SpotifyErrorMapper.makeError(
@@ -461,27 +451,65 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
             swapTokenCompletion = completion
             pendingSwapTokenRedirectURL = validated.redirectURL
 
-            let configuration = AuthHandler.makeSessionConfiguration(for: validated)
-            let sessionManager = SPTSessionManager(
-                configuration: configuration,
-                delegate: self
-            )
-            remoteManager.sessionManager = sessionManager
+            let configuration = OAuthHandler.makeSessionConfiguration(for: validated)
+            let manager = sessionManagerFactory(configuration, self)
+            sessionManager = manager
 
             if validated.rawScope.isEmpty {
-                sessionManager.initiateSession(
+                manager.initiateSession(
                     with: SPTScope(rawValue: 0),
                     options: .default,
                     campaign: nil
                 )
             } else {
-                sessionManager.initiateSession(
+                manager.initiateSession(
                     withRawScope: validated.rawScope,
                     options: .default,
                     campaign: nil
                 )
             }
         }
+    }
+
+    /// Routes an incoming URL to a pending `getSwapToken` flow if one is active.
+    func handleIncomingURL(
+        _ url: URL,
+        application: UIApplication,
+        options: [UIApplication.OpenURLOptionsKey: Any]
+    ) -> Bool {
+        guard hasPendingSwapToken else {
+            return false
+        }
+        if let manager = sessionManager,
+           manager.application(application, open: url, options: options) {
+            return true
+        }
+        return handleSwapTokenCallbackURL(url)
+    }
+
+    /// Routes an incoming `NSUserActivity` (Universal Link) to a pending
+    /// `getSwapToken` flow if one is active.
+    func handleIncomingUserActivity(
+        _ userActivity: NSUserActivity,
+        application: UIApplication
+    ) -> Bool {
+        guard hasPendingSwapToken else {
+            return false
+        }
+        if let manager = sessionManager,
+           manager.application(
+               application,
+               continue: userActivity,
+               restorationHandler: { _ in }
+           ) {
+            return true
+        }
+        if userActivity.activityType == NSUserActivityTypeBrowsingWeb,
+           let url = userActivity.webpageURL,
+           handleSwapTokenCallbackURL(url) {
+            return true
+        }
+        return false
     }
 
     /// Builds an `SPTConfiguration` for `getSwapToken`, always assigning a
@@ -493,7 +521,7 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
             redirectURL: request.redirectURL
         )
         configuration.tokenSwapURL =
-            request.tokenSwapURL ?? AuthHandler.defaultTokenSwapPlaceholderURL
+            request.tokenSwapURL ?? OAuthHandler.defaultTokenSwapPlaceholderURL
         return configuration
     }
 
@@ -547,14 +575,6 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
             .joined(separator: " ")
     }
 
-    static func parseAdditionalScopes(_ additionalScopes: String?) -> [String]? {
-        let normalized = normalizeRawScope(additionalScopes)
-        guard !normalized.isEmpty else {
-            return nil
-        }
-        return normalized.components(separatedBy: " ")
-    }
-
     /// Fallback callback handler for `getSwapToken` when
     /// `SPTSessionManager.application(_:open:options:)` returns `false`
     /// (for example, when Spotify redirects back with `error=access_denied`
@@ -568,19 +588,14 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
             return false
         }
 
-        if let expected = pendingSwapTokenRedirectURL {
-            let schemesMatch = url.scheme?.lowercased() == expected.scheme?.lowercased()
-            let expectedHost = expected.host?.lowercased() ?? ""
-            let hostsMatch = expectedHost.isEmpty || url.host?.lowercased() == expectedHost
-            if !schemesMatch || !hostsMatch {
-                return false
-            }
+        if let expected = pendingSwapTokenRedirectURL,
+           !RedirectURLMatcher.matches(url, expected: expected) {
+            return false
         }
 
-        let params = AuthHandler.extractOAuthParameters(from: url)
+        let params = OAuthHandler.extractOAuthParameters(from: url)
         if let oauthError = params["error"], !oauthError.isEmpty {
-            swapTokenCompletion = nil
-            pendingSwapTokenRedirectURL = nil
+            clearSwapTokenState()
             let errorLower = oauthError.lowercased()
             let description = params["error_description"]
             if errorLower == "access_denied" || errorLower.contains("cancel") {
@@ -610,15 +625,13 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
         }
 
         if let code = params["code"], !code.isEmpty {
-            swapTokenCompletion = nil
-            pendingSwapTokenRedirectURL = nil
+            clearSwapTokenState()
             pending(.success(code))
             return true
         }
 
         if pendingSwapTokenRedirectURL != nil {
-            swapTokenCompletion = nil
-            pendingSwapTokenRedirectURL = nil
+            clearSwapTokenState()
             pending(
                 .failure(
                     SpotifyErrorMapper.makeError(
@@ -666,8 +679,7 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
         shouldRequestAccessTokenWith code: String
     ) -> Bool {
         if let pending = swapTokenCompletion {
-            swapTokenCompletion = nil
-            pendingSwapTokenRedirectURL = nil
+            clearSwapTokenState()
             pending(.success(code))
             return false
         }
@@ -676,16 +688,14 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
 
     public func sessionManager(manager: SPTSessionManager, didInitiate session: SPTSession) {
         if let pending = swapTokenCompletion {
-            swapTokenCompletion = nil
-            pendingSwapTokenRedirectURL = nil
+            clearSwapTokenState()
             pending(.success(session.accessToken))
         }
     }
 
     public func sessionManager(manager: SPTSessionManager, didFailWith error: Error) {
         if let pending = swapTokenCompletion {
-            swapTokenCompletion = nil
-            pendingSwapTokenRedirectURL = nil
+            clearSwapTokenState()
             pending(.failure(SpotifyErrorMapper.sessionManagerError(error)))
         }
     }
@@ -693,83 +703,11 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
     /// Test seam for verifying delegate and callback behavior without launching system auth UI.
     internal func setPendingSwapTokenCompletionForTesting(
         redirectURL: URL? = nil,
+        sessionManager: SPTSessionManager? = nil,
         _ completion: @escaping (Result<String, Error>) -> Void
     ) {
         pendingSwapTokenRedirectURL = redirectURL
+        self.sessionManager = sessionManager
         swapTokenCompletion = completion
-    }
-
-    func isSpotifyInstalled() -> Bool {
-        return SpotifyInstallChecker.currentInstallState() == .installed
-    }
-
-    func disconnect(completion: @escaping (Result<Bool, Error>) -> Void) {
-        remoteManager.teardownAppRemote()
-        remoteManager.userStatusHandler.updateConnectionStatus(isConnected: false)
-        remoteManager.connectionStatusHandler.emitDisconnected(
-            message: "Successfully disconnected from Spotify."
-        )
-        completion(.success(true))
-    }
-
-    private func connectToSpotifyInternal(
-        clientId: String,
-        redirectURL: String,
-        accessToken: String? = nil,
-        spotifyUri: String = "",
-        asRadio: Bool = false,
-        additionalScopes: String? = nil
-    ) throws {
-        guard let redirectURL = URL(string: redirectURL) else {
-            throw SpotifyError.redirectURLInvalid
-        }
-
-        let configuration = SPTConfiguration(clientID: clientId, redirectURL: redirectURL)
-        let appRemote = SPTAppRemote(configuration: configuration, logLevel: .none)
-
-        appRemote.delegate = remoteManager.connectionStatusHandler
-        appRemote.connectionParameters.accessToken = accessToken
-        remoteManager.prepareAppRemote(appRemote)
-
-        let scopes = AuthHandler.parseAdditionalScopes(additionalScopes)
-
-        if accessToken != nil {
-            appRemote.connect()
-        } else {
-            appRemote.authorizeAndPlayURI(spotifyUri, asRadio: asRadio, additionalScopes: scopes) { [weak self] success in
-                guard !success else {
-                    return
-                }
-                let reportFailure = { [weak self] in
-                    guard let self = self else {
-                        return
-                    }
-                    let installState = SpotifyInstallChecker.currentInstallState()
-                    let error = SpotifyErrorMapper.authorizationLaunchError(for: installState)
-                    self.remoteManager.connectionStatusHandler.completePendingResults(with: error)
-                }
-                if Thread.isMainThread {
-                    reportFailure()
-                } else {
-                    DispatchQueue.main.async(execute: reportFailure)
-                }
-            }
-        }
-    }
-
-    private func mapConnectionInitError(_ error: Error) -> PigeonError {
-        switch error {
-        case SpotifyError.redirectURLInvalid:
-            return SpotifyErrorMapper.makeError(
-                code: SpotifyErrorCode.errorConnecting,
-                message: "Redirect URL is not set or has invalid format"
-            )
-        default:
-            return SpotifyErrorMapper.makeError(
-                code: SpotifyErrorCode.errorConnecting,
-                message: "Failed to initiate Spotify connection",
-                details: error.localizedDescription
-            )
-        }
     }
 }

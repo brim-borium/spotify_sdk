@@ -6,7 +6,7 @@ import XCTest
 @testable import spotify_sdk_ios
 
 final class SpotifyAuthAndPlayerTests: XCTestCase {
-    // MARK: - AuthHandler.validatePkceAuthRequest & Silent PKCE (ASWebAuthenticationSession)
+    // MARK: - OAuthHandler.validatePkceAuthRequest & Silent PKCE (ASWebAuthenticationSession)
 
     private func makePkceRequest(
         clientId: String = "client_123",
@@ -28,26 +28,26 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
     }
 
     func testParseAdditionalScopesSplitsCommasAndWhitespace() {
-        XCTAssertNil(AuthHandler.parseAdditionalScopes(nil))
-        XCTAssertNil(AuthHandler.parseAdditionalScopes("  , \n\t "))
+        XCTAssertNil(RemoteManager.parseAdditionalScopes(nil))
+        XCTAssertNil(RemoteManager.parseAdditionalScopes("  , \n\t "))
         XCTAssertEqual(
-            AuthHandler.parseAdditionalScopes("app-remote-control, user-modify-playback-state"),
+            RemoteManager.parseAdditionalScopes("app-remote-control, user-modify-playback-state"),
             ["app-remote-control", "user-modify-playback-state"]
         )
         XCTAssertEqual(
-            AuthHandler.parseAdditionalScopes("app-remote-control user-read-playback-state\nuser-library-read"),
+            RemoteManager.parseAdditionalScopes("app-remote-control user-read-playback-state\nuser-library-read"),
             ["app-remote-control", "user-read-playback-state", "user-library-read"]
         )
     }
 
     func testValidatePkceAuthRequestRejectsInvalidInputs() {
-        let blankClient = AuthHandler.validatePkceAuthRequest(makePkceRequest(clientId: "   "))
+        let blankClient = OAuthHandler.validatePkceAuthRequest(makePkceRequest(clientId: "   "))
         guard case .invalid(let blankClientErr) = blankClient else {
             return XCTFail("Expected failure for blank clientId")
         }
         XCTAssertEqual(blankClientErr.code, SpotifyErrorCode.authenticationError)
 
-        let nonHttpsAuth = AuthHandler.validatePkceAuthRequest(
+        let nonHttpsAuth = OAuthHandler.validatePkceAuthRequest(
             makePkceRequest(authorizationUrl: "http://accounts.spotify.com/authorize")
         )
         guard case .invalid(let nonHttpsErr) = nonHttpsAuth else {
@@ -55,7 +55,7 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         }
         XCTAssertEqual(nonHttpsErr.code, SpotifyErrorCode.authenticationError)
 
-        let insecureHttpRedirect = AuthHandler.validatePkceAuthRequest(
+        let insecureHttpRedirect = OAuthHandler.validatePkceAuthRequest(
             makePkceRequest(redirectUrl: "http://example.com/callback")
         )
         guard case .invalid(let httpRedirectErr) = insecureHttpRedirect else {
@@ -63,7 +63,7 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         }
         XCTAssertEqual(httpRedirectErr.code, SpotifyErrorCode.authenticationError)
 
-        let httpsOnOlderIos = AuthHandler.validatePkceAuthRequest(
+        let httpsOnOlderIos = OAuthHandler.validatePkceAuthRequest(
             makePkceRequest(redirectUrl: "https://example.com/callback"),
             supportsHttpsCallback: false
         )
@@ -74,7 +74,7 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
     }
 
     func testValidatePkceAuthRequestAcceptsCustomSchemeAndIos174HttpsUniversalLink() {
-        let customResult = AuthHandler.validatePkceAuthRequest(
+        let customResult = OAuthHandler.validatePkceAuthRequest(
             makePkceRequest(redirectUrl: "spotify-sdk://auth", prefersEphemeralSession: true),
             supportsHttpsCallback: false
         )
@@ -84,7 +84,7 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         XCTAssertEqual(customReq.callbackMode, .customScheme("spotify-sdk"))
         XCTAssertTrue(customReq.prefersEphemeralSession)
 
-        let httpsResult = AuthHandler.validatePkceAuthRequest(
+        let httpsResult = OAuthHandler.validatePkceAuthRequest(
             makePkceRequest(redirectUrl: "https://example.com/spotify/callback"),
             supportsHttpsCallback: true
         )
@@ -95,10 +95,8 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
     }
 
     func testAuthorizePkceReturnsCallbackUrlWithoutTriggeringAppRemote() {
-        let remoteManager = RemoteManager()
         var capturedRequest: PkceAuthRequest?
-        let authHandler = AuthHandler(
-            remoteManager: remoteManager,
+        let oauthHandler = OAuthHandler(
             webAuthSessionLauncher: { request, completion in
                 capturedRequest = request
                 completion(
@@ -110,11 +108,10 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         )
 
         var receivedResult: Result<PkceAuthResultDto, Error>?
-        authHandler.authorizePkce(request: makePkceRequest()) { receivedResult = $0 }
+        oauthHandler.authorizePkce(request: makePkceRequest()) { receivedResult = $0 }
 
         XCTAssertNotNil(capturedRequest)
-        XCTAssertNil(remoteManager.appRemote)
-        XCTAssertFalse(authHandler.hasPendingPkceAuth)
+        XCTAssertFalse(oauthHandler.hasPendingPkceAuth)
         guard case .success(let dto) = receivedResult else {
             return XCTFail("Expected PkceAuthResultDto success")
         }
@@ -125,11 +122,8 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
     }
 
     func testAuthorizePkceMapsCancellationErrorAndStartFailure() {
-        let remoteManager = RemoteManager()
-
         // User cancelled login
-        let cancelledHandler = AuthHandler(
-            remoteManager: remoteManager,
+        let cancelledHandler = OAuthHandler(
             webAuthSessionLauncher: { _, completion in
                 let cancelError = NSError(
                     domain: ASWebAuthenticationSessionErrorDomain,
@@ -149,8 +143,7 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         XCTAssertEqual(cancelPigeon.code, SpotifyErrorCode.authenticationCancelled)
 
         // Session start returned false (launcher returns nil)
-        let failedStartHandler = AuthHandler(
-            remoteManager: remoteManager,
+        let failedStartHandler = OAuthHandler(
             webAuthSessionLauncher: { _, _ in nil }
         )
         var startFailResult: Result<PkceAuthResultDto, Error>?
@@ -164,13 +157,11 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
     }
 
     func testAuthorizePkceSupersedingPendingSessionCancelsFirstRequest() {
-        let remoteManager = RemoteManager()
         var firstCancelled = false
         var secondCompletion: ((URL?, Error?) -> Void)?
         var launchCount = 0
 
-        let authHandler = AuthHandler(
-            remoteManager: remoteManager,
+        let oauthHandler = OAuthHandler(
             webAuthSessionLauncher: { _, completion in
                 launchCount += 1
                 if launchCount == 1 {
@@ -184,10 +175,10 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         var firstResult: Result<PkceAuthResultDto, Error>?
         var secondResult: Result<PkceAuthResultDto, Error>?
 
-        authHandler.authorizePkce(request: makePkceRequest()) { firstResult = $0 }
-        XCTAssertTrue(authHandler.hasPendingPkceAuth)
+        oauthHandler.authorizePkce(request: makePkceRequest()) { firstResult = $0 }
+        XCTAssertTrue(oauthHandler.hasPendingPkceAuth)
 
-        authHandler.authorizePkce(request: makePkceRequest()) { secondResult = $0 }
+        oauthHandler.authorizePkce(request: makePkceRequest()) { secondResult = $0 }
         XCTAssertTrue(firstCancelled)
         guard case .failure(let firstErr) = firstResult,
               let firstPigeon = firstErr as? PigeonError else {
@@ -200,7 +191,7 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
             return XCTFail("Expected second request to succeed")
         }
         XCTAssertEqual(secondDto.callbackUrl, "spotify-sdk://auth?code=second&state=csrf_state")
-        XCTAssertFalse(authHandler.hasPendingPkceAuth)
+        XCTAssertFalse(oauthHandler.hasPendingPkceAuth)
     }
 
     func testAuthorizePkceSupersedingActiveASWebAuthenticationSessionCancelsBeforeRelease() {
@@ -220,10 +211,8 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
             }
         }
 
-        let remoteManager = RemoteManager()
         var sessionCancelled = false
-        let authHandler = AuthHandler(
-            remoteManager: remoteManager,
+        let oauthHandler = OAuthHandler(
             webAuthSessionLauncher: { _, completion in
                 completion(
                     URL(string: "spotify-sdk://auth?code=new_code&state=csrf_state"),
@@ -240,13 +229,13 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
                 sessionCancelled = true
             }
             weakSession = spySession
-            authHandler.setActiveWebAuthSessionForTesting(spySession) { firstResult = $0 }
+            oauthHandler.setActiveWebAuthSessionForTesting(spySession) { firstResult = $0 }
         }
-        // Only AuthHandler retains `spySession` now.
+        // Only OAuthHandler retains `spySession` now.
         XCTAssertNotNil(weakSession)
 
         var secondResult: Result<PkceAuthResultDto, Error>?
-        authHandler.authorizePkce(request: makePkceRequest()) { secondResult = $0 }
+        oauthHandler.authorizePkce(request: makePkceRequest()) { secondResult = $0 }
 
         XCTAssertTrue(
             sessionCancelled,
@@ -264,10 +253,10 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         XCTAssertEqual(secondDto.callbackUrl, "spotify-sdk://auth?code=new_code&state=csrf_state")
     }
 
-    // MARK: - AuthHandler.validateSwapTokenRequest
+    // MARK: - OAuthHandler.validateSwapTokenRequest
 
     func testValidateSwapTokenRequestRejectsEmptyClientId() {
-        let result = AuthHandler.validateSwapTokenRequest(
+        let result = OAuthHandler.validateSwapTokenRequest(
             SwapTokenRequestDto(
                 clientId: "   ",
                 redirectUrl: "spotify-sdk://auth",
@@ -282,7 +271,7 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
     }
 
     func testValidateSwapTokenRequestRejectsEmptyOrInvalidRedirectUrl() {
-        let emptyResult = AuthHandler.validateSwapTokenRequest(
+        let emptyResult = OAuthHandler.validateSwapTokenRequest(
             SwapTokenRequestDto(
                 clientId: "client_123",
                 redirectUrl: "   ",
@@ -295,7 +284,7 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         }
         XCTAssertEqual(emptyErr.code, SpotifyErrorCode.authenticationError)
 
-        let invalidResult = AuthHandler.validateSwapTokenRequest(
+        let invalidResult = OAuthHandler.validateSwapTokenRequest(
             SwapTokenRequestDto(
                 clientId: "client_123",
                 redirectUrl: "not a valid url",
@@ -310,7 +299,7 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
     }
 
     func testValidateSwapTokenRequestRejectsInvalidTokenSwapUrl() {
-        let result = AuthHandler.validateSwapTokenRequest(
+        let result = OAuthHandler.validateSwapTokenRequest(
             SwapTokenRequestDto(
                 clientId: "client_123",
                 redirectUrl: "spotify-sdk://auth",
@@ -325,7 +314,7 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
     }
 
     func testValidateSwapTokenRequestAcceptsValidParametersAndNormalizesScopes() {
-        let result = AuthHandler.validateSwapTokenRequest(
+        let result = OAuthHandler.validateSwapTokenRequest(
             SwapTokenRequestDto(
                 clientId: "client_123",
                 redirectUrl: "spotify-sdk://auth",
@@ -346,11 +335,11 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
     }
 
     func testNormalizeRawScopeHandlesEmptyAndWhitespaceStrings() {
-        XCTAssertEqual(AuthHandler.normalizeRawScope(nil), "")
-        XCTAssertEqual(AuthHandler.normalizeRawScope(""), "")
-        XCTAssertEqual(AuthHandler.normalizeRawScope(" ,  , "), "")
+        XCTAssertEqual(OAuthHandler.normalizeRawScope(nil), "")
+        XCTAssertEqual(OAuthHandler.normalizeRawScope(""), "")
+        XCTAssertEqual(OAuthHandler.normalizeRawScope(" ,  , "), "")
         XCTAssertEqual(
-            AuthHandler.normalizeRawScope("user-read-private streaming"),
+            OAuthHandler.normalizeRawScope("user-read-private streaming"),
             "user-read-private streaming"
         )
     }
@@ -358,21 +347,20 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
     // MARK: - SPTSessionManagerDelegate & Error Mapping
 
     func testSessionManagerDelegateReturnsRawCodeWithoutSwapping() {
-        let remoteManager = RemoteManager()
-        let authHandler = AuthHandler(remoteManager: remoteManager)
+        let oauthHandler = OAuthHandler()
         let config = SPTConfiguration(
             clientID: "client_123",
             redirectURL: URL(string: "spotify-sdk://auth")!
         )
-        let manager = SPTSessionManager(configuration: config, delegate: authHandler)
+        let manager = SPTSessionManager(configuration: config, delegate: oauthHandler)
 
         var receivedResult: Result<String, Error>?
-        authHandler.setPendingSwapTokenCompletionForTesting { value in
+        oauthHandler.setPendingSwapTokenCompletionForTesting { value in
             receivedResult = value
         }
-        XCTAssertTrue(authHandler.hasPendingSwapToken)
+        XCTAssertTrue(oauthHandler.hasPendingSwapToken)
 
-        let shouldAutoSwap = authHandler.sessionManager(
+        let shouldAutoSwap = oauthHandler.sessionManager(
             manager: manager,
             shouldRequestAccessTokenWith: "oauth_code_xyz"
         )
@@ -382,20 +370,19 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
             return XCTFail("Expected success with oauth code")
         }
         XCTAssertEqual(code, "oauth_code_xyz")
-        XCTAssertFalse(authHandler.hasPendingSwapToken)
+        XCTAssertFalse(oauthHandler.hasPendingSwapToken)
     }
 
     func testSessionManagerDelegateMapsFailureAndClearsPendingResult() {
-        let remoteManager = RemoteManager()
-        let authHandler = AuthHandler(remoteManager: remoteManager)
+        let oauthHandler = OAuthHandler()
         let config = SPTConfiguration(
             clientID: "client_123",
             redirectURL: URL(string: "spotify-sdk://auth")!
         )
-        let manager = SPTSessionManager(configuration: config, delegate: authHandler)
+        let manager = SPTSessionManager(configuration: config, delegate: oauthHandler)
 
         var receivedResult: Result<String, Error>?
-        authHandler.setPendingSwapTokenCompletionForTesting { value in
+        oauthHandler.setPendingSwapTokenCompletionForTesting { value in
             receivedResult = value
         }
 
@@ -404,13 +391,13 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
             code: ASWebAuthenticationSessionError.canceledLogin.rawValue,
             userInfo: [NSLocalizedDescriptionKey: "The operation couldn’t be completed."]
         )
-        authHandler.sessionManager(manager: manager, didFailWith: cancelError)
+        oauthHandler.sessionManager(manager: manager, didFailWith: cancelError)
 
         guard case .failure(let err) = receivedResult, let pigeonError = err as? PigeonError else {
             return XCTFail("Expected PigeonError failure")
         }
         XCTAssertEqual(pigeonError.code, SpotifyErrorCode.authenticationCancelled)
-        XCTAssertFalse(authHandler.hasPendingSwapToken)
+        XCTAssertFalse(oauthHandler.hasPendingSwapToken)
     }
 
     func testSessionManagerErrorMappingDistinguishesCancellationFromAuthError() {
@@ -439,10 +426,10 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
             tokenSwapURL: nil,
             rawScope: ""
         )
-        let defaultConfig = AuthHandler.makeSessionConfiguration(for: withoutSwap)
+        let defaultConfig = OAuthHandler.makeSessionConfiguration(for: withoutSwap)
         XCTAssertEqual(
             defaultConfig.tokenSwapURL,
-            AuthHandler.defaultTokenSwapPlaceholderURL
+            OAuthHandler.defaultTokenSwapPlaceholderURL
         )
 
         let customSwapURL = URL(string: "https://example.com/swap")!
@@ -452,26 +439,25 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
             tokenSwapURL: customSwapURL,
             rawScope: ""
         )
-        let customConfig = AuthHandler.makeSessionConfiguration(for: withSwap)
+        let customConfig = OAuthHandler.makeSessionConfiguration(for: withSwap)
         XCTAssertEqual(customConfig.tokenSwapURL, customSwapURL)
     }
 
     func testHandleSwapTokenCallbackURLMapsAccessDeniedToCancellation() {
-        let remoteManager = RemoteManager()
-        let authHandler = AuthHandler(remoteManager: remoteManager)
+        let oauthHandler = OAuthHandler()
         let redirectURL = URL(string: "spotify-sdk://auth")!
 
         var receivedResult: Result<String, Error>?
-        authHandler.setPendingSwapTokenCompletionForTesting(redirectURL: redirectURL) { value in
+        oauthHandler.setPendingSwapTokenCompletionForTesting(redirectURL: redirectURL) { value in
             receivedResult = value
         }
 
-        let handled = authHandler.handleSwapTokenCallbackURL(
+        let handled = oauthHandler.handleSwapTokenCallbackURL(
             URL(string: "spotify-sdk://auth?error=access_denied")!
         )
 
         XCTAssertTrue(handled)
-        XCTAssertFalse(authHandler.hasPendingSwapToken)
+        XCTAssertFalse(oauthHandler.hasPendingSwapToken)
         guard case .failure(let err) = receivedResult, let pigeonError = err as? PigeonError else {
             return XCTFail("Expected PigeonError failure")
         }
@@ -479,27 +465,26 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
     }
 
     func testHandleSwapTokenCallbackURLMapsOtherOAuthErrorsAndIgnoresUnrelatedURLs() {
-        let remoteManager = RemoteManager()
-        let authHandler = AuthHandler(remoteManager: remoteManager)
+        let oauthHandler = OAuthHandler()
         let redirectURL = URL(string: "spotify-sdk://auth")!
 
         var receivedResult: Result<String, Error>?
-        authHandler.setPendingSwapTokenCompletionForTesting(redirectURL: redirectURL) { value in
+        oauthHandler.setPendingSwapTokenCompletionForTesting(redirectURL: redirectURL) { value in
             receivedResult = value
         }
 
-        let unrelatedHandled = authHandler.handleSwapTokenCallbackURL(
+        let unrelatedHandled = oauthHandler.handleSwapTokenCallbackURL(
             URL(string: "other-scheme://host?error=access_denied")!
         )
         XCTAssertFalse(unrelatedHandled)
-        XCTAssertTrue(authHandler.hasPendingSwapToken)
+        XCTAssertTrue(oauthHandler.hasPendingSwapToken)
         XCTAssertNil(receivedResult)
 
-        let errorHandled = authHandler.handleSwapTokenCallbackURL(
+        let errorHandled = oauthHandler.handleSwapTokenCallbackURL(
             URL(string: "spotify-sdk://auth?error=invalid_scope&error_description=Bad%20scope")!
         )
         XCTAssertTrue(errorHandled)
-        XCTAssertFalse(authHandler.hasPendingSwapToken)
+        XCTAssertFalse(oauthHandler.hasPendingSwapToken)
         guard case .failure(let err) = receivedResult, let pigeonError = err as? PigeonError else {
             return XCTFail("Expected PigeonError failure")
         }
@@ -553,8 +538,13 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         XCTAssertEqual(unimplError.code, SpotifyErrorCode.unimplemented)
     }
 
-    func testConnectionStatusHandlerDetachesActiveAppRemoteOnDisconnectAndFailure() {
-        let remoteManager = RemoteManager()
+    func testRemoteManagerDetachesActiveAppRemoteOnDisconnectAndFailure() {
+        var createdRemotes: [StubAppRemote] = []
+        let remoteManager = RemoteManager(appRemoteFactory: { _ in
+            let remote = StubAppRemote()
+            createdRemotes.append(remote)
+            return remote
+        })
         let config = SPTConfiguration(
             clientID: "client_123",
             redirectURL: URL(string: "spotify-sdk://auth")!
@@ -566,36 +556,41 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         XCTAssertTrue(remoteManager.appRemote === activeRemote)
 
         // Stale disconnect callback must not detach the newly attached remote.
-        remoteManager.connectionStatusHandler.appRemote(staleRemote, didDisconnectWithError: nil)
+        remoteManager.appRemote(staleRemote, didDisconnectWithError: nil)
         XCTAssertTrue(remoteManager.appRemote === activeRemote)
 
         // Active remote disconnect detaches appRemote cleanly.
-        remoteManager.connectionStatusHandler.appRemote(activeRemote, didDisconnectWithError: nil)
+        remoteManager.appRemote(activeRemote, didDisconnectWithError: nil)
         XCTAssertNil(remoteManager.appRemote)
 
         // Late callbacks after detachAppRemote() sets appRemote = nil must be ignored.
-        var lateCompletionCalled = false
-        remoteManager.connectionStatusHandler.connectionCompletion = { _ in
-            lateCompletionCalled = true
-        }
-        remoteManager.connectionStatusHandler.appRemoteDidEstablishConnection(activeRemote)
+        remoteManager.appRemoteDidEstablishConnection(activeRemote)
         XCTAssertNil(remoteManager.appRemote)
-        XCTAssertFalse(lateCompletionCalled)
 
-        remoteManager.connectionStatusHandler.appRemote(
+        remoteManager.appRemote(
             activeRemote,
             didFailConnectionAttemptWithError: nil
         )
         XCTAssertNil(remoteManager.appRemote)
-        XCTAssertFalse(lateCompletionCalled)
-        remoteManager.connectionStatusHandler.connectionCompletion = nil
 
-        // Failed connection attempt on active remote also detaches appRemote.
-        remoteManager.attachAppRemote(activeRemote)
+        // Failed connection attempt on active remote detaches appRemote and fails completion.
         var completionResult: Result<Bool, Error>?
-        remoteManager.connectionStatusHandler.connectionCompletion = { completionResult = $0 }
-        remoteManager.connectionStatusHandler.appRemote(
-            activeRemote,
+        remoteManager.connect(
+            request: ConnectRequestDto(
+                clientId: "client_123",
+                redirectUrl: "spotify-sdk://auth",
+                spotifyUri: "",
+                asRadio: false,
+                playerName: "Spotify SDK",
+                scope: nil,
+                accessToken: "token_123"
+            )
+        ) { completionResult = $0 }
+        guard let failingRemote = createdRemotes.last else {
+            return XCTFail("Expected StubAppRemote to be created")
+        }
+        remoteManager.appRemote(
+            failingRemote,
             didFailConnectionAttemptWithError: nil
         )
         XCTAssertNil(remoteManager.appRemote)

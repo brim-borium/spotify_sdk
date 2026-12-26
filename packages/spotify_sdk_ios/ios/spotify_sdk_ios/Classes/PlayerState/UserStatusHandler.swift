@@ -2,7 +2,7 @@ import Foundation
 
 class UserStatusHandler: NSObject {
     private var isConnected: Bool = false
-    private var eventSink: SpotifySdkApiPigeonEventSink<UserStatusDto>?
+    private let emitter = SingleEventStreamEmitter<UserStatusDto>()
 
     func updateConnectionStatus(isConnected: Bool) {
         self.isConnected = isConnected
@@ -10,19 +10,19 @@ class UserStatusHandler: NSObject {
     }
 
     func listen(sink: SpotifySdkApiPigeonEventSink<UserStatusDto>) -> () -> Void {
-        eventSink = sink
-        emitStatus()
-        return { [weak self, weak sink] in
-            guard let self = self, let sink = sink else { return }
-            if self.eventSink === sink {
-                self.eventSink = nil
-            }
+        return listen { dto in
+            sink.success(dto)
         }
     }
 
+    func listen(onEvent: @escaping (UserStatusDto) -> Void) -> () -> Void {
+        let cancel = emitter.listen(onEvent: onEvent)
+        emitStatus()
+        return cancel
+    }
+
     private func emitStatus() {
-        guard let sink = eventSink else { return }
-        sink.success(
+        emitter.emit(
             UserStatusDto(
                 code: isConnected ? 0 : 1,
                 shortMessage: isConnected ? "OK" : "NOT_LOGGED_IN",

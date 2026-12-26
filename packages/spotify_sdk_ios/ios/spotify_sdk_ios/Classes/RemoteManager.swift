@@ -1,14 +1,19 @@
 import Flutter
 import SpotifyiOS
 
-class RemoteManager: NSObject {
-    static let shared = RemoteManager()
+/// Deep injectable iOS App Remote session module owning `SPTAppRemote`
+/// creation/teardown, `SPTAppRemoteDelegate`, pending connection completion
+/// lifecycle, access-token callback URL handling, connection status stream
+/// emission, and automatic `UserStatusHandler` synchronization on attach/detach.
+class RemoteManager: NSObject, SPTAppRemoteDelegate {
+    typealias AppRemoteFactory = (_ configuration: SPTConfiguration) -> SPTAppRemote
+    typealias InstallStateProvider = () -> SpotifyInstallState
 
-    var isRegistered: Bool = false
+    private let appRemoteFactory: AppRemoteFactory
+    private let installStateProvider: InstallStateProvider
+
     var appRemote: SPTAppRemote?
-    var sessionManager: SPTSessionManager?
     let playerDelegate = PlayerDelegate()
-    lazy var connectionStatusHandler = ConnectionStatusHandler(remoteManager: self)
     lazy var playerStateHandler = PlayerSubscriptionHandler<PlayerStateDto>(
         playerDelegate: playerDelegate,
         sinkKeyPath: \.playerStateSink
@@ -19,14 +24,223 @@ class RemoteManager: NSObject {
     )
     let capabilitiesHandler = CapabilitiesHandler()
     let userStatusHandler = UserStatusHandler()
-    private var detachHooks: [() -> Void] = []
 
-    override init() {
+    private var detachHooks: [() -> Void] = []
+    private var connectionCompletion: ((Result<Bool, Error>) -> Void)?
+    private var pendingRedirectURL: URL?
+    private let connectionStatusEmitter = SingleEventStreamEmitter<ConnectionStatusDto>()
+
+    var hasPendingConnection: Bool {
+        return connectionCompletion != nil
+    }
+
+    init(
+        appRemoteFactory: @escaping AppRemoteFactory = { configuration in
+            SPTAppRemote(configuration: configuration, logLevel: .none)
+        },
+        installStateProvider: @escaping InstallStateProvider = {
+            SpotifyInstallChecker.currentInstallState()
+        }
+    ) {
+        self.appRemoteFactory = appRemoteFactory
+        self.installStateProvider = installStateProvider
         super.init()
     }
 
     func addDetachHook(_ hook: @escaping () -> Void) {
         detachHooks.append(hook)
+    }
+
+    // MARK: - Event Streams
+
+    func listenConnectionStatus(
+        sink: SpotifySdkApiPigeonEventSink<ConnectionStatusDto>
+    ) -> () -> Void {
+        return connectionStatusEmitter.listen(sink: sink)
+    }
+
+    func listenConnectionStatus(
+        onEvent: @escaping (ConnectionStatusDto) -> Void
+    ) -> () -> Void {
+        return connectionStatusEmitter.listen(onEvent: onEvent)
+    }
+
+    func listenPlayerContext(
+        sink: SpotifySdkApiPigeonEventSink<PlayerContextDto>
+    ) -> () -> Void {
+        return playerContextHandler.listen(sink: sink)
+    }
+
+    func listenPlayerState(
+        sink: SpotifySdkApiPigeonEventSink<PlayerStateDto>
+    ) -> () -> Void {
+        return playerStateHandler.listen(sink: sink)
+    }
+
+    func listenCapabilities(
+        sink: SpotifySdkApiPigeonEventSink<CapabilitiesDto>
+    ) -> () -> Void {
+        return capabilitiesHandler.listen(sink: sink)
+    }
+
+    func listenUserStatus(
+        sink: SpotifySdkApiPigeonEventSink<UserStatusDto>
+    ) -> () -> Void {
+        return userStatusHandler.listen(sink: sink)
+    }
+
+    // MARK: - App Remote Session Lifecycle
+
+    func isSpotifyInstalled() -> Bool {
+        return installStateProvider() == .installed
+    }
+
+    func connect(
+        request: ConnectRequestDto,
+        completion: @escaping (Result<Bool, Error>) -> Void
+    ) {
+        let clientID = request.clientId
+        if clientID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            completion(.failure(SpotifyErrorMapper.authenticationError("Client ID is not set")))
+            return
+        }
+
+        let rawRedirectURL = request.redirectUrl
+        if rawRedirectURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            completion(.failure(SpotifyErrorMapper.authenticationError("Redirect URL is not set")))
+            return
+        }
+
+        guard let redirectURL = URL(string: rawRedirectURL), redirectURL.scheme != nil else {
+            completion(
+                .failure(
+                    SpotifyErrorMapper.makeError(
+                        code: SpotifyErrorCode.errorConnecting,
+                        message: "Redirect URL is not set or has invalid format"
+                    )
+                )
+            )
+            return
+        }
+
+        failPendingConnection(
+            with: SpotifyErrorMapper.makeError(
+                code: SpotifyErrorCode.authenticationCancelled,
+                message: "Previous connectToSpotifyRemote request was superseded by a new request"
+            )
+        )
+
+        let configuration = SPTConfiguration(clientID: clientID, redirectURL: redirectURL)
+        let newRemote = appRemoteFactory(configuration)
+        newRemote.delegate = self
+        newRemote.connectionParameters.accessToken = request.accessToken
+
+        prepareAppRemote(newRemote)
+        pendingRedirectURL = redirectURL
+        connectionCompletion = completion
+
+        let scopes = RemoteManager.parseAdditionalScopes(request.scope)
+
+        if request.accessToken != nil {
+            newRemote.connect()
+        } else {
+            newRemote.authorizeAndPlayURI(
+                request.spotifyUri,
+                asRadio: request.asRadio,
+                additionalScopes: scopes
+            ) { [weak self, weak newRemote] success in
+                guard !success else {
+                    return
+                }
+                let reportFailure = { [weak self, weak newRemote] in
+                    guard let self = self,
+                          let targetRemote = newRemote,
+                          self.appRemote === targetRemote else {
+                        return
+                    }
+                    self.detachAppRemote()
+                    let error = SpotifyErrorMapper.authorizationLaunchError(
+                        for: self.installStateProvider()
+                    )
+                    self.failPendingConnection(with: error)
+                }
+                if Thread.isMainThread {
+                    reportFailure()
+                } else {
+                    DispatchQueue.main.async(execute: reportFailure)
+                }
+            }
+        }
+    }
+
+    func disconnect(completion: @escaping (Result<Bool, Error>) -> Void) {
+        failPendingConnection(
+            with: SpotifyErrorMapper.makeError(
+                code: SpotifyErrorCode.errorConnection,
+                message: "Spotify connection attempt was cancelled by disconnect"
+            )
+        )
+        teardownAppRemote()
+        emitConnectionStatus(
+            ConnectionStatusDto(
+                connected: false,
+                message: "Successfully disconnected from Spotify.",
+                errorCode: nil,
+                errorDetails: nil
+            )
+        )
+        completion(.success(true))
+    }
+
+    /// Processes an incoming redirect URL for an App Remote authorization flow.
+    ///
+    /// Returns `true` if the URL was handled by the App Remote session (either
+    /// initiating `appRemote.connect()` with the extracted token or failing a
+    /// matching pending connection attempt), or `false` if the URL did not
+    /// belong to an active App Remote flow.
+    @discardableResult
+    func handleIncomingURL(_ url: URL) -> Bool {
+        guard let appRemote = appRemote else {
+            guard hasPendingConnection, matchesPendingRedirectURL(url) else {
+                return false
+            }
+            failPendingConnection(
+                with: SpotifyErrorMapper.makeError(
+                    code: SpotifyErrorCode.errorConnection,
+                    message: "AppRemote is null"
+                )
+            )
+            return true
+        }
+
+        let parameters = appRemote.authorizationParameters(from: url)
+        if let token = parameters?[SPTAppRemoteAccessTokenKey], !token.isEmpty {
+            appRemote.connectionParameters.accessToken = token
+            appRemote.connect()
+            return true
+        }
+
+        // `SPTAppRemote.authorizationParameters(from:)` returns `nil` only when
+        // the URL scheme differs; same-scheme URLs (such as unrelated HTTPS
+        // Universal Links or other routes on the app's custom scheme) return an
+        // empty dictionary `[:]`. Always require an active pending connection
+        // whose redirect URL matches before claiming or failing on non-token URLs.
+        guard hasPendingConnection, matchesPendingRedirectURL(url) else {
+            return false
+        }
+
+        let errorDescription =
+            parameters?[SPTAppRemoteErrorDescriptionKey] ?? "Failed to retrieve access token"
+        if !appRemote.isConnected {
+            detachAppRemote()
+        }
+        failPendingConnection(
+            with: SpotifyErrorMapper.makeError(
+                code: SpotifyErrorCode.authenticationTokenError,
+                message: errorDescription
+            )
+        )
+        return true
     }
 
     /// Replaces any existing `SPTAppRemote` cleanly before starting a new
@@ -55,6 +269,7 @@ class RemoteManager: NSObject {
         playerStateHandler.setAppRemote(appRemote)
         playerContextHandler.setAppRemote(appRemote)
         capabilitiesHandler.setAppRemote(appRemote)
+        userStatusHandler.updateConnectionStatus(isConnected: true)
     }
 
     func detachAppRemote() {
@@ -64,6 +279,115 @@ class RemoteManager: NSObject {
         detachHooks.forEach { $0() }
         appRemote?.delegate = nil
         appRemote = nil
+        pendingRedirectURL = nil
+        userStatusHandler.updateConnectionStatus(isConnected: false)
+    }
+
+    // MARK: - SPTAppRemoteDelegate
+
+    func appRemoteDidEstablishConnection(_ appRemote: SPTAppRemote) {
+        guard self.appRemote === appRemote else {
+            return
+        }
+        attachAppRemote(appRemote)
+        pendingRedirectURL = nil
+
+        let pending = connectionCompletion
+        connectionCompletion = nil
+        pending?(.success(true))
+
+        emitConnectionStatus(
+            ConnectionStatusDto(
+                connected: true,
+                message: "Successfully connected to Spotify.",
+                errorCode: nil,
+                errorDetails: nil
+            )
+        )
+    }
+
+    func appRemote(_ appRemote: SPTAppRemote, didFailConnectionAttemptWithError error: Error?) {
+        handleConnectionEnded(appRemote, error: error)
+    }
+
+    func appRemote(_ appRemote: SPTAppRemote, didDisconnectWithError error: Error?) {
+        handleConnectionEnded(appRemote, error: error)
+    }
+
+    // MARK: - Scope Parsing & Helpers
+
+    private func handleConnectionEnded(_ appRemote: SPTAppRemote, error: Error?) {
+        guard self.appRemote === appRemote else {
+            return
+        }
+        detachAppRemote()
+
+        let mapped = SpotifyErrorMapper.mapConnectionError(error)
+        emitConnectionStatus(makeDisconnectedStatus(mapped: mapped))
+        failPendingConnection(with: SpotifyErrorMapper.connectionPigeonError(from: mapped))
+    }
+
+    static func parseAdditionalScopes(_ additionalScopes: String?) -> [String]? {
+        let normalized = OAuthHandler.normalizeRawScope(additionalScopes)
+        guard !normalized.isEmpty else {
+            return nil
+        }
+        return normalized.components(separatedBy: " ")
+    }
+
+    private func failPendingConnection(with error: PigeonError) {
+        let pending = connectionCompletion
+        connectionCompletion = nil
+        pendingRedirectURL = nil
+        pending?(.failure(error))
+    }
+
+    private func emitConnectionStatus(_ dto: ConnectionStatusDto) {
+        connectionStatusEmitter.emit(dto)
+    }
+
+    private func makeDisconnectedStatus(mapped: MappedConnectionError) -> ConnectionStatusDto {
+        return ConnectionStatusDto(
+            connected: false,
+            message: mapped.message,
+            errorCode: mapped.code,
+            errorDetails: mapped.details
+        )
+    }
+
+    private func matchesPendingRedirectURL(_ url: URL) -> Bool {
+        guard let expected = pendingRedirectURL else {
+            return true
+        }
+        return RedirectURLMatcher.matches(url, expected: expected)
+    }
+}
+
+/// Single-listener event emitter guarded by a listener token so cancelling an
+/// older subscription cannot clear a newer active listener.
+final class SingleEventStreamEmitter<Event> {
+    private var listenerToken: UUID?
+    private var listener: ((Event) -> Void)?
+
+    func listen(sink: SpotifySdkApiPigeonEventSink<Event>) -> () -> Void {
+        return listen { event in
+            sink.success(event)
+        }
+    }
+
+    func listen(onEvent: @escaping (Event) -> Void) -> () -> Void {
+        let token = UUID()
+        listenerToken = token
+        listener = onEvent
+        return { [weak self] in
+            guard let self = self, self.listenerToken == token else { return }
+            self.listenerToken = nil
+            self.listener = nil
+        }
+    }
+
+    func emit(_ event: Event) {
+        listener?(event)
     }
 }
 
