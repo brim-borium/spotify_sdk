@@ -1,3 +1,7 @@
+## 5.0.0-dev.5
+
+ - **FIX**(native): guard iOS/Android App Remote command execution against nil-API hangs and enforce error-code parity (#344) (#352).
+
 ## 5.0.0-dev.4
 
  - **REFACTOR**(ios): collapse PlayerDelegate and dual stream trackers into one PlayerStreamCoordinator (#342) (#350).

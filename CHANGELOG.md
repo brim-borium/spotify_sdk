@@ -11,6 +11,72 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 Packages with breaking changes:
 
+ - [`spotify_sdk_platform_interface` - `v5.0.0-dev.5`](#spotify_sdk_platform_interface---v500-dev5)
+ - [`spotify_sdk_web` - `v5.0.0-dev.5`](#spotify_sdk_web---v500-dev5)
+
+Packages with other changes:
+
+ - [`spotify_sdk` - `v5.0.0-dev.5`](#spotify_sdk---v500-dev5)
+ - [`spotify_sdk_android` - `v5.0.0-dev.5`](#spotify_sdk_android---v500-dev5)
+ - [`spotify_sdk_auth` - `v5.0.0-dev.5`](#spotify_sdk_auth---v500-dev5)
+ - [`spotify_sdk_ios` - `v5.0.0-dev.5`](#spotify_sdk_ios---v500-dev5)
+
+---
+
+#### `spotify_sdk_platform_interface` - `v5.0.0-dev.5`
+
+ - **BREAKING** **REFACTOR**(platform_interface): unify Track JSON parsing and remove dead pre-Pigeon enum extensions (#345) (#353).
+
+    * refactor(platform_interface)!: unify Track JSON parsing and remove dead pre-Pigeon enum extensions (#345)
+    
+    
+    * fix(platform_interface): preserve explicit isPodcast flag and clean up Track parsing & tests (#345)
+    
+    - Respect explicit isPodcast/is_podcast boolean in Track.fromJson instead of unconditionally overriding with isEpisode
+    - Extract _asMap/_asBool helpers and delegate album/artist deserialization to Album.fromJson/Artist.fromJson
+    - Split PlaybackQueue, ImageDimension, and PodcastPlaybackSpeed tests out of track_test.dart into dedicated test files
+
+
+#### `spotify_sdk_web` - `v5.0.0-dev.5`
+
+ - **BREAKING** **REFACTOR**(platform_interface): unify Track JSON parsing and remove dead pre-Pigeon enum extensions (#345) (#353).
+
+    * refactor(platform_interface)!: unify Track JSON parsing and remove dead pre-Pigeon enum extensions (#345)
+    
+    
+    * fix(platform_interface): preserve explicit isPodcast flag and clean up Track parsing & tests (#345)
+    
+    - Respect explicit isPodcast/is_podcast boolean in Track.fromJson instead of unconditionally overriding with isEpisode
+    - Extract _asMap/_asBool helpers and delegate album/artist deserialization to Album.fromJson/Artist.fromJson
+    - Split PlaybackQueue, ImageDimension, and PodcastPlaybackSpeed tests out of track_test.dart into dedicated test files
+
+
+#### `spotify_sdk` - `v5.0.0-dev.5`
+
+ - **REFACTOR**(android): consolidate App Remote session teardown, collapse stream subclasses, and drop JitPack kotlin-events (#343) (#351).
+
+#### `spotify_sdk_android` - `v5.0.0-dev.5`
+
+ - **REFACTOR**(android): consolidate App Remote session teardown, collapse stream subclasses, and drop JitPack kotlin-events (#343) (#351).
+ - **FIX**(native): guard iOS/Android App Remote command execution against nil-API hangs and enforce error-code parity (#344) (#352).
+
+#### `spotify_sdk_auth` - `v5.0.0-dev.5`
+
+ - **FIX**(native): guard iOS/Android App Remote command execution against nil-API hangs and enforce error-code parity (#344) (#352).
+
+#### `spotify_sdk_ios` - `v5.0.0-dev.5`
+
+ - **FIX**(native): guard iOS/Android App Remote command execution against nil-API hangs and enforce error-code parity (#344) (#352).
+
+
+## 2026-12-26
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
  - [`spotify_sdk` - `v5.0.0-dev.4`](#spotify_sdk---v500-dev4)
  - [`spotify_sdk_auth` - `v5.0.0-dev.4`](#spotify_sdk_auth---v500-dev4)
  - [`spotify_sdk_platform_interface` - `v5.0.0-dev.4`](#spotify_sdk_platform_interface---v500-dev4)

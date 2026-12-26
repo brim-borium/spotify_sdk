@@ -1,3 +1,7 @@
+## 5.0.0-dev.5
+
+ - **FIX**(native): guard iOS/Android App Remote command execution against nil-API hangs and enforce error-code parity (#344) (#352).
+
 ## 5.0.0-dev.4
 
 > Note: This release has breaking changes.

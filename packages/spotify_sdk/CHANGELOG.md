@@ -1,3 +1,7 @@
+## 5.0.0-dev.5
+
+ - **REFACTOR**(android): consolidate App Remote session teardown, collapse stream subclasses, and drop JitPack kotlin-events (#343) (#351).
+
 ## 5.0.0-dev.4
 
 > Note: This release has breaking changes.

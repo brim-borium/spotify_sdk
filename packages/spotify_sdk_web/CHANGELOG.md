@@ -1,3 +1,19 @@
+## 5.0.0-dev.5
+
+> Note: This release has breaking changes.
+
+ - **BREAKING** **REFACTOR**(platform_interface): unify Track JSON parsing and remove dead pre-Pigeon enum extensions (#345) (#353).
+
+    * refactor(platform_interface)!: unify Track JSON parsing and remove dead pre-Pigeon enum extensions (#345)
+    
+    
+    * fix(platform_interface): preserve explicit isPodcast flag and clean up Track parsing & tests (#345)
+    
+    - Respect explicit isPodcast/is_podcast boolean in Track.fromJson instead of unconditionally overriding with isEpisode
+    - Extract _asMap/_asBool helpers and delegate album/artist deserialization to Album.fromJson/Artist.fromJson
+    - Split PlaybackQueue, ImageDimension, and PodcastPlaybackSpeed tests out of track_test.dart into dedicated test files
+
+
 ## 5.0.0-dev.4
 
 > Note: This release has breaking changes.
