@@ -102,60 +102,34 @@ class ContentHandler: NSObject {
         }
     }
 
-    private func requireContentAPI<T>(
-        errorCode: String,
-        completion: @escaping (Result<T, Error>) -> Void
-    ) -> (SPTAppRemote, SPTAppRemoteContentAPI)? {
-        guard let appRemote = remoteManager.appRemote else {
-            completion(.failure(SpotifyErrorMapper.notConnectedError()))
-            return nil
-        }
-        guard let contentAPI = appRemote.contentAPI else {
-            completion(
-                .failure(
-                    SpotifyErrorMapper.makeError(
-                        code: errorCode,
-                        message: "ContentAPI is not available"
-                    )
-                )
-            )
-            return nil
-        }
-        return (appRemote, contentAPI)
-    }
-
     func getRecommendedContentItems(
         contentType: ContentTypeDto,
         completion: @escaping (Result<[ContentItemDto], Error>) -> Void
     ) {
-        guard
-            let (_, contentAPI) = requireContentAPI(
-                errorCode: SpotifyErrorCode.contentApiError,
-                completion: completion
-            )
-        else {
-            return
-        }
-
-        let sdkType = SpotifyDtoMapper.sdkContentType(contentType)
-        contentAPI.fetchRecommendedContentItems(
-            forType: sdkType,
-            flattenContainers: false
-        ) { [weak self] result, error in
-            if let error = error {
-                completion(
-                    .failure(
-                        SpotifyErrorMapper.makeError(
-                            code: SpotifyErrorCode.contentApiError,
-                            message: error.localizedDescription
+        remoteManager.withContentAPI(
+            errorCode: SpotifyErrorCode.contentApiError,
+            completion: completion
+        ) { contentAPI in
+            let sdkType = SpotifyDtoMapper.sdkContentType(contentType)
+            contentAPI.fetchRecommendedContentItems(
+                forType: sdkType,
+                flattenContainers: false
+            ) { [weak self] result, error in
+                if let error = error {
+                    completion(
+                        .failure(
+                            SpotifyErrorMapper.makeError(
+                                code: SpotifyErrorCode.contentApiError,
+                                message: error.localizedDescription
+                            )
                         )
                     )
-                )
-                return
+                    return
+                }
+                let items = (result as? [SPTAppRemoteContentItem]) ?? []
+                self?.cacheItems(items)
+                completion(.success(items.map(SpotifyDtoMapper.contentItemDto)))
             }
-            let items = (result as? [SPTAppRemoteContentItem]) ?? []
-            self?.cacheItems(items)
-            completion(.success(items.map(SpotifyDtoMapper.contentItemDto)))
         }
     }
 
@@ -165,40 +139,36 @@ class ContentHandler: NSObject {
         offset: Int64,
         completion: @escaping (Result<[ContentItemDto], Error>) -> Void
     ) {
-        guard
-            let (_, contentAPI) = requireContentAPI(
-                errorCode: SpotifyErrorCode.contentApiError,
-                completion: completion
-            )
-        else {
-            return
-        }
-
-        resolveContentItem(item, using: contentAPI) { [weak self] resolveResult in
-            switch resolveResult {
-            case .failure(let error):
-                completion(.failure(error))
-            case .success(let nativeItem):
-                contentAPI.fetchChildren(of: nativeItem) { [weak self] result, error in
-                    if let error = error {
-                        completion(
-                            .failure(
-                                SpotifyErrorMapper.makeError(
-                                    code: SpotifyErrorCode.contentApiError,
-                                    message: error.localizedDescription
+        remoteManager.withContentAPI(
+            errorCode: SpotifyErrorCode.contentApiError,
+            completion: completion
+        ) { contentAPI in
+            resolveContentItem(item, using: contentAPI) { [weak self] resolveResult in
+                switch resolveResult {
+                case .failure(let error):
+                    completion(.failure(error))
+                case .success(let nativeItem):
+                    contentAPI.fetchChildren(of: nativeItem) { [weak self] result, error in
+                        if let error = error {
+                            completion(
+                                .failure(
+                                    SpotifyErrorMapper.makeError(
+                                        code: SpotifyErrorCode.contentApiError,
+                                        message: error.localizedDescription
+                                    )
                                 )
                             )
+                            return
+                        }
+                        let allChildren = (result as? [SPTAppRemoteContentItem]) ?? []
+                        self?.cacheItems(allChildren)
+                        let sliced = ContentHandler.sliceItems(
+                            allChildren,
+                            limit: limit,
+                            offset: offset
                         )
-                        return
+                        completion(.success(sliced.map(SpotifyDtoMapper.contentItemDto)))
                     }
-                    let allChildren = (result as? [SPTAppRemoteContentItem]) ?? []
-                    self?.cacheItems(allChildren)
-                    let sliced = ContentHandler.sliceItems(
-                        allChildren,
-                        limit: limit,
-                        offset: offset
-                    )
-                    completion(.success(sliced.map(SpotifyDtoMapper.contentItemDto)))
                 }
             }
         }
@@ -208,43 +178,33 @@ class ContentHandler: NSObject {
         item: ContentItemDto,
         completion: @escaping (Result<Void, Error>) -> Void
     ) {
-        guard
-            let (appRemote, contentAPI) = requireContentAPI(
+        remoteManager.withContentAPI(
+            errorCode: SpotifyErrorCode.playContentItemError,
+            completion: completion
+        ) { contentAPI in
+            remoteManager.withPlayerAPI(
                 errorCode: SpotifyErrorCode.playContentItemError,
                 completion: completion
-            )
-        else {
-            return
-        }
-        guard let playerAPI = appRemote.playerAPI else {
-            completion(
-                .failure(
-                    SpotifyErrorMapper.makeError(
-                        code: SpotifyErrorCode.playContentItemError,
-                        message: "PlayerAPI is not available"
-                    )
-                )
-            )
-            return
-        }
-
-        resolveContentItem(item, using: contentAPI) { resolveResult in
-            switch resolveResult {
-            case .failure(let error):
-                completion(.failure(error))
-            case .success(let nativeItem):
-                playerAPI.play(nativeItem) { _, error in
-                    if let error = error {
-                        completion(
-                            .failure(
-                                SpotifyErrorMapper.makeError(
-                                    code: SpotifyErrorCode.playContentItemError,
-                                    message: error.localizedDescription
+            ) { playerAPI in
+                resolveContentItem(item, using: contentAPI) { resolveResult in
+                    switch resolveResult {
+                    case .failure(let error):
+                        completion(.failure(error))
+                    case .success(let nativeItem):
+                        playerAPI.play(nativeItem) { _, error in
+                            if let error = error {
+                                completion(
+                                    .failure(
+                                        SpotifyErrorMapper.makeError(
+                                            code: SpotifyErrorCode.playContentItemError,
+                                            message: error.localizedDescription
+                                        )
+                                    )
                                 )
-                            )
-                        )
-                    } else {
-                        completion(.success(()))
+                            } else {
+                                completion(.success(()))
+                            }
+                        }
                     }
                 }
             }
