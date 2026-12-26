@@ -3,6 +3,7 @@ package de.minimalme.spotify_sdk
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.Bitmap
 import com.spotify.android.appremote.api.AppRemote
 import com.spotify.android.appremote.api.ConnectApi
 import com.spotify.android.appremote.api.ConnectionParams
@@ -17,21 +18,33 @@ import com.spotify.protocol.client.CallResult
 import com.spotify.protocol.client.ErrorCallback
 import com.spotify.protocol.client.PendingResult
 import com.spotify.protocol.client.Subscription
+import com.spotify.protocol.types.Album
+import com.spotify.protocol.types.Artist
 import com.spotify.protocol.types.Capabilities
+import com.spotify.protocol.types.CrossfadeState
+import com.spotify.protocol.types.Empty
 import com.spotify.protocol.types.Image
 import com.spotify.protocol.types.ImageUri
 import com.spotify.protocol.types.Item
+import com.spotify.protocol.types.LibraryState
 import com.spotify.protocol.types.ListItem
+import com.spotify.protocol.types.ListItems
 import com.spotify.protocol.types.PlaybackSpeed
 import com.spotify.protocol.types.PlayerContext
+import com.spotify.protocol.types.PlayerOptions
+import com.spotify.protocol.types.PlayerRestrictions
 import com.spotify.protocol.types.PlayerState
 import com.spotify.protocol.types.Repeat
+import com.spotify.protocol.types.Track
 import com.spotify.protocol.types.UserStatus
 import com.spotify.sdk.android.auth.AuthorizationRequest
 import com.spotify.sdk.android.auth.AuthorizationResponse
 import com.spotify.sdk.android.auth.PKCEInformation
 import de.minimalme.spotify_sdk.handlers.AuthHandler
 import de.minimalme.spotify_sdk.handlers.ContentHandler
+import de.minimalme.spotify_sdk.handlers.ImageHandler
+import de.minimalme.spotify_sdk.handlers.LibraryHandler
+import de.minimalme.spotify_sdk.handlers.PlayerHandler
 import de.minimalme.spotify_sdk.subscriptions.AppRemoteSubscriptionChannel
 import de.minimalme.spotify_sdk.subscriptions.ConnectionStatusChannel
 import io.flutter.plugin.common.BasicMessageChannel
@@ -110,16 +123,58 @@ class SpotifySdkPluginTest {
         }
     }
 
+    private class FakeCallResult<T> : CallResult<T>(null) {
+        var resultCallback: ResultCallback<T>? = null
+        var errorCallback: ErrorCallback? = null
+
+        override fun setResultCallback(callback: ResultCallback<T>?): CallResult<T> {
+            resultCallback = callback
+            return this
+        }
+
+        override fun setErrorCallback(callback: ErrorCallback?): PendingResult<T> {
+            errorCallback = callback
+            return this
+        }
+
+        fun complete(value: T) {
+            resultCallback?.onResult(value)
+        }
+
+        fun fail(error: Throwable) {
+            errorCallback?.onError(error)
+        }
+    }
+
     private class FakeAppRemote(var connected: Boolean = true) : AppRemote {
         val createdPlayerContextSubs = mutableListOf<FakeSubscription<PlayerContext>>()
         val createdPlayerStateSubs = mutableListOf<FakeSubscription<PlayerState>>()
         val createdCapabilitiesSubs = mutableListOf<FakeSubscription<Capabilities>>()
         val createdUserStatusSubs = mutableListOf<FakeSubscription<UserStatus>>()
+        val recordedCalls = mutableListOf<Pair<String, List<Any?>>>()
+        var latestCallResult: FakeCallResult<Any?>? = null
+
+        private fun recordCall(methodName: String, args: Array<out Any?>?): FakeCallResult<Any?> {
+            val call = FakeCallResult<Any?>()
+            recordedCalls.add(methodName to (args?.toList() ?: emptyList()))
+            latestCallResult = call
+            return call
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        fun <T> lastCall(): FakeCallResult<T> = latestCallResult as FakeCallResult<T>
+
+        private inline fun <reified T> callResultProxy(): T = Proxy.newProxyInstance(
+            T::class.java.classLoader,
+            arrayOf(T::class.java),
+        ) { _, method, args ->
+            recordCall(method.name, args)
+        } as T
 
         private val fakePlayerApi: PlayerApi = Proxy.newProxyInstance(
             PlayerApi::class.java.classLoader,
             arrayOf(PlayerApi::class.java),
-        ) { _, method, _ ->
+        ) { _, method, args ->
             when (method.name) {
                 "subscribeToPlayerContext" -> FakeSubscription<PlayerContext>().also {
                     createdPlayerContextSubs.add(it)
@@ -127,14 +182,14 @@ class SpotifySdkPluginTest {
                 "subscribeToPlayerState" -> FakeSubscription<PlayerState>().also {
                     createdPlayerStateSubs.add(it)
                 }
-                else -> throw UnsupportedOperationException("Unexpected PlayerApi call: ${method.name}")
+                else -> recordCall(method.name, args)
             }
         } as PlayerApi
 
         private val fakeUserApi: UserApi = Proxy.newProxyInstance(
             UserApi::class.java.classLoader,
             arrayOf(UserApi::class.java),
-        ) { _, method, _ ->
+        ) { _, method, args ->
             when (method.name) {
                 "subscribeToCapabilities" -> FakeSubscription<Capabilities>().also {
                     createdCapabilitiesSubs.add(it)
@@ -142,20 +197,13 @@ class SpotifySdkPluginTest {
                 "subscribeToUserStatus" -> FakeSubscription<UserStatus>().also {
                     createdUserStatusSubs.add(it)
                 }
-                else -> throw UnsupportedOperationException("Unexpected UserApi call: ${method.name}")
+                else -> recordCall(method.name, args)
             }
         } as UserApi
 
-        private inline fun <reified T> unsupportedProxy(): T = Proxy.newProxyInstance(
-            T::class.java.classLoader,
-            arrayOf(T::class.java),
-        ) { _, method, _ ->
-            throw UnsupportedOperationException("Unexpected ${T::class.java.simpleName} call: ${method.name}")
-        } as T
-
-        private val fakeImagesApi: ImagesApi = unsupportedProxy()
-        private val fakeContentApi: ContentApi = unsupportedProxy()
-        private val fakeConnectApi: ConnectApi = unsupportedProxy()
+        private val fakeImagesApi: ImagesApi = callResultProxy()
+        private val fakeContentApi: ContentApi = callResultProxy()
+        private val fakeConnectApi: ConnectApi = callResultProxy()
 
         override fun getImagesApi(): ImagesApi = fakeImagesApi
         override fun getPlayerApi(): PlayerApi = fakePlayerApi
@@ -1085,6 +1133,359 @@ class SpotifySdkPluginTest {
         assertEquals(
             SpotifyErrorMapper.ERROR_SPOTIFY_APP_REMOTE_NULL,
             (playDisconnected?.exceptionOrNull() as? FlutterError)?.code,
+        )
+    }
+
+    @Test
+    fun playerHandlerExecutesCommandsQueriesValidationErrorsAndDisconnectedPaths() {
+        val remoteManager = RemoteManager()
+        val handler = PlayerHandler(remoteManager)
+
+        // Disconnected remote fails with ERROR_SPOTIFY_APP_REMOTE_NULL.
+        var disconnectedPause: Result<Unit>? = null
+        handler.pause { disconnectedPause = it }
+        assertEquals(
+            SpotifyErrorMapper.ERROR_SPOTIFY_APP_REMOTE_NULL,
+            (disconnectedPause?.exceptionOrNull() as? FlutterError)?.code,
+        )
+
+        // Blank-URI validation fails before checking connection.
+        var blankPlay: Result<Unit>? = null
+        handler.play("  ") { blankPlay = it }
+        assertEquals(
+            SpotifyErrorMapper.ERROR_PLAY,
+            (blankPlay?.exceptionOrNull() as? FlutterError)?.code,
+        )
+        var blankQueue: Result<Unit>? = null
+        handler.queue("") { blankQueue = it }
+        assertEquals(
+            SpotifyErrorMapper.ERROR_QUEUE,
+            (blankQueue?.exceptionOrNull() as? FlutterError)?.code,
+        )
+        var blankSkip: Result<Unit>? = null
+        handler.skipToIndex(" ", 2L) { blankSkip = it }
+        assertEquals(
+            SpotifyErrorMapper.ERROR_SKIP_TO_INDEX,
+            (blankSkip?.exceptionOrNull() as? FlutterError)?.code,
+        )
+
+        // Connected remote: verify command success & error paths.
+        val fakeRemote = FakeAppRemote(connected = true)
+        remoteManager.attachAppRemote(fakeRemote)
+
+        val commandCases = listOf<Triple<String, String, ((Result<Unit>) -> Unit) -> Unit>>(
+            Triple("connectSwitchToLocalDevice", SpotifyErrorMapper.ERROR_CONNECT_SWITCH_TO_LOCAL_DEVICE) { cb ->
+                handler.switchToLocalDevice(cb)
+            },
+            Triple("play", SpotifyErrorMapper.ERROR_PLAY) { cb -> handler.play("spotify:track:1", cb) },
+            Triple("pause", SpotifyErrorMapper.ERROR_PAUSE) { cb -> handler.pause(cb) },
+            Triple("queue", SpotifyErrorMapper.ERROR_QUEUE) { cb -> handler.queue("spotify:track:2", cb) },
+            Triple("resume", SpotifyErrorMapper.ERROR_RESUME) { cb -> handler.resume(cb) },
+            Triple("seekTo", SpotifyErrorMapper.ERROR_SEEK_TO) { cb -> handler.seekTo(12_000L, cb) },
+            Triple("seekToRelativePosition", SpotifyErrorMapper.ERROR_SEEK_TO_RELATIVE_POSITION) { cb ->
+                handler.seekToRelativePosition(-5_000L, cb)
+            },
+            Triple("setPodcastPlaybackSpeed", SpotifyErrorMapper.ERROR_SET_PODCAST_PLAYBACK_SPEED) { cb ->
+                handler.setPodcastPlaybackSpeed(PodcastPlaybackSpeedDto.SPEED150, cb)
+            },
+            Triple("skipNext", SpotifyErrorMapper.ERROR_SKIP_NEXT) { cb -> handler.skipNext(cb) },
+            Triple("skipPrevious", SpotifyErrorMapper.ERROR_SKIP_PREVIOUS) { cb -> handler.skipPrevious(cb) },
+            Triple("skipToIndex", SpotifyErrorMapper.ERROR_SKIP_TO_INDEX) { cb ->
+                handler.skipToIndex("spotify:playlist:1", 3L, cb)
+            },
+            Triple("toggleShuffle", SpotifyErrorMapper.ERROR_TOGGLE_SHUFFLE) { cb -> handler.toggleShuffle(cb) },
+            Triple("setShuffle", SpotifyErrorMapper.ERROR_SET_SHUFFLE) { cb -> handler.setShuffle(true, cb) },
+            Triple("toggleRepeat", SpotifyErrorMapper.ERROR_TOGGLE_REPEAT) { cb -> handler.toggleRepeat(cb) },
+            Triple("setRepeat", SpotifyErrorMapper.ERROR_SET_REPEAT_MODE) { cb ->
+                handler.setRepeatMode(RepeatModeDto.CONTEXT, cb)
+            },
+        )
+
+        for ((expectedMethod, expectedErrorCode, invoke) in commandCases) {
+            var okResult: Result<Unit>? = null
+            invoke { okResult = it }
+            assertEquals(expectedMethod, fakeRemote.recordedCalls.last().first)
+            fakeRemote.lastCall<Empty>().complete(Empty())
+            assertTrue("Expected success for $expectedMethod", okResult?.isSuccess == true)
+
+            var errResult: Result<Unit>? = null
+            invoke { errResult = it }
+            fakeRemote.lastCall<Empty>().fail(RuntimeException("boom-$expectedMethod"))
+            val flutterError = errResult?.exceptionOrNull() as? FlutterError
+            assertEquals(expectedErrorCode, flutterError?.code)
+            assertTrue(flutterError?.details.toString().contains("boom-$expectedMethod"))
+        }
+
+        // getCrossfadeState success & error
+        var crossfadeResult: Result<CrossfadeStateDto?>? = null
+        handler.getCrossfadeState { crossfadeResult = it }
+        fakeRemote.lastCall<CrossfadeState>().complete(CrossfadeState(true, 3500))
+        assertEquals(CrossfadeStateDto(isEnabled = true, duration = 3500L), crossfadeResult?.getOrNull())
+
+        var crossfadeErr: Result<CrossfadeStateDto?>? = null
+        handler.getCrossfadeState { crossfadeErr = it }
+        fakeRemote.lastCall<CrossfadeState>().fail(RuntimeException("cf-err"))
+        assertEquals(
+            SpotifyErrorMapper.ERROR_CROSSFADE_STATE,
+            (crossfadeErr?.exceptionOrNull() as? FlutterError)?.code,
+        )
+
+        // getPlayerState success & error
+        val artist = Artist("Artist", "spotify:artist:1")
+        val album = Album("Album", "spotify:album:1")
+        val track = Track(
+            artist,
+            listOf(artist),
+            album,
+            180_000L,
+            "Song",
+            "spotify:track:1",
+            ImageUri("spotify:image:1"),
+            false,
+            false,
+        )
+        val sdkPlayerState = PlayerState(
+            track,
+            false,
+            1.0f,
+            42_000L,
+            PlayerOptions(true, Repeat.ALL),
+            PlayerRestrictions(true, true, true, true, true, true),
+        )
+        var playerStateResult: Result<PlayerStateDto?>? = null
+        handler.getPlayerState { playerStateResult = it }
+        fakeRemote.lastCall<PlayerState>().complete(sdkPlayerState)
+        val dto = playerStateResult?.getOrNull()
+        assertNotNull(dto)
+        assertEquals("Song", dto?.track?.name)
+        assertEquals(42_000L, dto?.playbackPosition)
+        assertEquals(RepeatModeDto.CONTEXT, dto?.playbackOptions?.repeatMode)
+
+        var playerStateErr: Result<PlayerStateDto?>? = null
+        handler.getPlayerState { playerStateErr = it }
+        fakeRemote.lastCall<PlayerState>().fail(RuntimeException("ps-err"))
+        assertEquals(
+            SpotifyErrorMapper.ERROR_PLAYER_STATE,
+            (playerStateErr?.exceptionOrNull() as? FlutterError)?.code,
+        )
+    }
+
+    @Test
+    fun libraryHandlerExecutesSuccessErrorValidationAndDisconnectedPaths() {
+        val remoteManager = RemoteManager()
+        val handler = LibraryHandler(remoteManager)
+
+        // Disconnected
+        var disconnectedCaps: Result<CapabilitiesDto?>? = null
+        handler.getCapabilities { disconnectedCaps = it }
+        assertEquals(
+            SpotifyErrorMapper.ERROR_SPOTIFY_APP_REMOTE_NULL,
+            (disconnectedCaps?.exceptionOrNull() as? FlutterError)?.code,
+        )
+
+        // Blank-URI validation
+        var blankAdd: Result<Unit>? = null
+        handler.addToUserLibrary("") { blankAdd = it }
+        assertEquals(
+            SpotifyErrorMapper.ERROR_ADD_TO_LIBRARY,
+            (blankAdd?.exceptionOrNull() as? FlutterError)?.code,
+        )
+        var blankRemove: Result<Unit>? = null
+        handler.removeFromUserLibrary("   ") { blankRemove = it }
+        assertEquals(
+            SpotifyErrorMapper.ERROR_REMOVE_FROM_LIBRARY,
+            (blankRemove?.exceptionOrNull() as? FlutterError)?.code,
+        )
+        var blankState: Result<LibraryStateDto?>? = null
+        handler.getLibraryState("") { blankState = it }
+        assertEquals(
+            SpotifyErrorMapper.ERROR_GET_LIBRARY_STATE,
+            (blankState?.exceptionOrNull() as? FlutterError)?.code,
+        )
+
+        val fakeRemote = FakeAppRemote(connected = true)
+        remoteManager.attachAppRemote(fakeRemote)
+
+        // addToUserLibrary success & error
+        var addOk: Result<Unit>? = null
+        handler.addToUserLibrary("spotify:track:1") { addOk = it }
+        fakeRemote.lastCall<Empty>().complete(Empty())
+        assertTrue(addOk?.isSuccess == true)
+
+        var addErr: Result<Unit>? = null
+        handler.addToUserLibrary("spotify:track:1") { addErr = it }
+        fakeRemote.lastCall<Empty>().fail(RuntimeException("add-fail"))
+        assertEquals(
+            SpotifyErrorMapper.ERROR_ADD_TO_LIBRARY,
+            (addErr?.exceptionOrNull() as? FlutterError)?.code,
+        )
+
+        // removeFromUserLibrary success & error
+        var remOk: Result<Unit>? = null
+        handler.removeFromUserLibrary("spotify:track:1") { remOk = it }
+        fakeRemote.lastCall<Empty>().complete(Empty())
+        assertTrue(remOk?.isSuccess == true)
+
+        var remErr: Result<Unit>? = null
+        handler.removeFromUserLibrary("spotify:track:1") { remErr = it }
+        fakeRemote.lastCall<Empty>().fail(RuntimeException("rem-fail"))
+        assertEquals(
+            SpotifyErrorMapper.ERROR_REMOVE_FROM_LIBRARY,
+            (remErr?.exceptionOrNull() as? FlutterError)?.code,
+        )
+
+        // getCapabilities success & error
+        var capsOk: Result<CapabilitiesDto?>? = null
+        handler.getCapabilities { capsOk = it }
+        fakeRemote.lastCall<Capabilities>().complete(Capabilities(true))
+        assertEquals(CapabilitiesDto(canPlayOnDemand = true), capsOk?.getOrNull())
+
+        var capsErr: Result<CapabilitiesDto?>? = null
+        handler.getCapabilities { capsErr = it }
+        fakeRemote.lastCall<Capabilities>().fail(RuntimeException("caps-fail"))
+        assertEquals(
+            SpotifyErrorMapper.ERROR_GET_CAPABILITIES,
+            (capsErr?.exceptionOrNull() as? FlutterError)?.code,
+        )
+
+        // getLibraryState success & error
+        var stateOk: Result<LibraryStateDto?>? = null
+        handler.getLibraryState("spotify:track:1") { stateOk = it }
+        fakeRemote.lastCall<LibraryState>().complete(LibraryState("spotify:track:1", true, true))
+        assertEquals(
+            LibraryStateDto(uri = "spotify:track:1", isSaved = true, canSave = true),
+            stateOk?.getOrNull(),
+        )
+
+        var stateErr: Result<LibraryStateDto?>? = null
+        handler.getLibraryState("spotify:track:1") { stateErr = it }
+        fakeRemote.lastCall<LibraryState>().fail(RuntimeException("lib-fail"))
+        assertEquals(
+            SpotifyErrorMapper.ERROR_GET_LIBRARY_STATE,
+            (stateErr?.exceptionOrNull() as? FlutterError)?.code,
+        )
+    }
+
+    @Test
+    fun imageHandlerExecutesSuccessNullBitmapErrorValidationAndDisconnectedPaths() {
+        val remoteManager = RemoteManager()
+        val encodedPng = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47)
+        val handler = ImageHandler(remoteManager) { encodedPng }
+
+        // Blank-URI validation
+        var blankResult: Result<ByteArray?>? = null
+        handler.getImage("  ", ImageDimensionDto.MEDIUM) { blankResult = it }
+        assertEquals(
+            SpotifyErrorMapper.ERROR_GET_IMAGE,
+            (blankResult?.exceptionOrNull() as? FlutterError)?.code,
+        )
+
+        // Disconnected
+        var disconnectedResult: Result<ByteArray?>? = null
+        handler.getImage("spotify:image:1", ImageDimensionDto.LARGE) { disconnectedResult = it }
+        assertEquals(
+            SpotifyErrorMapper.ERROR_SPOTIFY_APP_REMOTE_NULL,
+            (disconnectedResult?.exceptionOrNull() as? FlutterError)?.code,
+        )
+
+        val fakeRemote = FakeAppRemote(connected = true)
+        remoteManager.attachAppRemote(fakeRemote)
+
+        // Null bitmap -> Result.success(null)
+        var nullBitmapResult: Result<ByteArray?>? = null
+        handler.getImage("spotify:image:null", ImageDimensionDto.SMALL) { nullBitmapResult = it }
+        assertEquals("getImage", fakeRemote.recordedCalls.last().first)
+        assertEquals(ImageUri("spotify:image:null"), fakeRemote.recordedCalls.last().second[0])
+        assertEquals(Image.Dimension.SMALL, fakeRemote.recordedCalls.last().second[1])
+        fakeRemote.lastCall<Bitmap?>().complete(null)
+        assertTrue(nullBitmapResult?.isSuccess == true)
+        assertNull(nullBitmapResult?.getOrNull())
+
+        // Non-null bitmap -> encoded byte array
+        val unsafeField = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe")
+        unsafeField.isAccessible = true
+        val unsafe = unsafeField.get(null)
+        val stubBitmap = unsafe.javaClass
+            .getMethod("allocateInstance", Class::class.java)
+            .invoke(unsafe, Bitmap::class.java) as Bitmap
+        var bitmapResult: Result<ByteArray?>? = null
+        handler.getImage("spotify:image:ok", ImageDimensionDto.THUMBNAIL) { bitmapResult = it }
+        fakeRemote.lastCall<Bitmap?>().complete(stubBitmap)
+        assertArrayEquals(encodedPng, bitmapResult?.getOrNull())
+
+        // SDK error -> ERROR_GET_IMAGE
+        var errResult: Result<ByteArray?>? = null
+        handler.getImage("spotify:image:err", ImageDimensionDto.MEDIUM) { errResult = it }
+        fakeRemote.lastCall<Bitmap?>().fail(RuntimeException("img-fail"))
+        assertEquals(
+            SpotifyErrorMapper.ERROR_GET_IMAGE,
+            (errResult?.exceptionOrNull() as? FlutterError)?.code,
+        )
+    }
+
+    @Test
+    fun contentHandlerExecutesSuccessAndErrorPathsWithFakeCallResults() {
+        val remoteManager = RemoteManager()
+        val fakeRemote = FakeAppRemote(connected = true)
+        remoteManager.attachAppRemote(fakeRemote)
+        val handler = ContentHandler(remoteManager)
+
+        val sdkItem = ListItem(
+            "id_1",
+            "spotify:playlist:123",
+            ImageUri("spotify:image:abc"),
+            "Discover Weekly",
+            "Updated Monday",
+            true,
+            true,
+        )
+        val sdkListItems = ListItems(20, 0, 1, arrayOf(sdkItem))
+
+        // getRecommendedContentItems success & error
+        var recOk: Result<List<ContentItemDto>>? = null
+        handler.getRecommendedContentItems(ContentTypeDto.FITNESS) { recOk = it }
+        assertEquals(ContentApi.ContentType.FITNESS, fakeRemote.recordedCalls.last().second[0])
+        fakeRemote.lastCall<ListItems>().complete(sdkListItems)
+        assertEquals(1, recOk?.getOrNull()?.size)
+        assertEquals("Discover Weekly", recOk?.getOrNull()?.single()?.title)
+
+        var recErr: Result<List<ContentItemDto>>? = null
+        handler.getRecommendedContentItems(ContentTypeDto.DEFAULT_TYPE) { recErr = it }
+        fakeRemote.lastCall<ListItems>().fail(RuntimeException("rec-fail"))
+        assertEquals(
+            SpotifyErrorMapper.ERROR_GET_RECOMMENDED_CONTENT_ITEMS,
+            (recErr?.exceptionOrNull() as? FlutterError)?.code,
+        )
+
+        // getChildrenOfContentItem clamps limit/offset and handles success & error
+        val itemDto = SpotifyDtoMapper.toContentItemDto(sdkItem)
+        var childrenOk: Result<List<ContentItemDto>>? = null
+        handler.getChildrenOfContentItem(itemDto, 0L, -5L) { childrenOk = it }
+        assertEquals(1, fakeRemote.recordedCalls.last().second[1])
+        assertEquals(0, fakeRemote.recordedCalls.last().second[2])
+        fakeRemote.lastCall<ListItems>().complete(sdkListItems)
+        assertEquals(1, childrenOk?.getOrNull()?.size)
+
+        var childrenErr: Result<List<ContentItemDto>>? = null
+        handler.getChildrenOfContentItem(itemDto, 10L, 0L) { childrenErr = it }
+        fakeRemote.lastCall<ListItems>().fail(RuntimeException("children-fail"))
+        assertEquals(
+            SpotifyErrorMapper.ERROR_GET_CHILDREN_OF_CONTENT_ITEM,
+            (childrenErr?.exceptionOrNull() as? FlutterError)?.code,
+        )
+
+        // playContentItem success & error
+        var playOk: Result<Unit>? = null
+        handler.playContentItem(itemDto) { playOk = it }
+        fakeRemote.lastCall<Empty>().complete(Empty())
+        assertTrue(playOk?.isSuccess == true)
+
+        var playErr: Result<Unit>? = null
+        handler.playContentItem(itemDto) { playErr = it }
+        fakeRemote.lastCall<Empty>().fail(RuntimeException("play-content-fail"))
+        assertEquals(
+            SpotifyErrorMapper.ERROR_PLAY_CONTENT_ITEM,
+            (playErr?.exceptionOrNull() as? FlutterError)?.code,
         )
     }
 }

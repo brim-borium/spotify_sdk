@@ -44,6 +44,149 @@ class RemoteManager: NSObject, SPTAppRemoteDelegate {
         detachHooks.append(hook)
     }
 
+    // MARK: - Guarded Sub-API Executors
+
+    private func withSubAPI<API, T>(
+        _ extract: (SPTAppRemote) -> API?,
+        unavailableMessage: String,
+        errorCode: String,
+        completion: @escaping (Result<T, Error>) -> Void,
+        _ block: (API) -> Void
+    ) {
+        guard let appRemote = appRemote else {
+            completion(.failure(SpotifyErrorMapper.notConnectedError()))
+            return
+        }
+        guard let subAPI = extract(appRemote) else {
+            completion(
+                .failure(
+                    SpotifyErrorMapper.makeError(
+                        code: errorCode,
+                        message: unavailableMessage
+                    )
+                )
+            )
+            return
+        }
+        block(subAPI)
+    }
+
+    func withPlayerAPI<T>(
+        errorCode: String = SpotifyErrorCode.playerApiError,
+        completion: @escaping (Result<T, Error>) -> Void,
+        _ block: (SPTAppRemotePlayerAPI) -> Void
+    ) {
+        withSubAPI(
+            { $0.playerAPI },
+            unavailableMessage: "PlayerAPI is not available",
+            errorCode: errorCode,
+            completion: completion,
+            block
+        )
+    }
+
+    func withUserAPI<T>(
+        errorCode: String = SpotifyErrorCode.libraryError,
+        completion: @escaping (Result<T, Error>) -> Void,
+        _ block: (SPTAppRemoteUserAPI) -> Void
+    ) {
+        withSubAPI(
+            { $0.userAPI },
+            unavailableMessage: "UserAPI is not available",
+            errorCode: errorCode,
+            completion: completion,
+            block
+        )
+    }
+
+    func withImageAPI<T>(
+        errorCode: String = SpotifyErrorCode.imageApiError,
+        completion: @escaping (Result<T, Error>) -> Void,
+        _ block: (SPTAppRemoteImageAPI) -> Void
+    ) {
+        withSubAPI(
+            { $0.imageAPI },
+            unavailableMessage: "ImageAPI is not available",
+            errorCode: errorCode,
+            completion: completion,
+            block
+        )
+    }
+
+    func withContentAPI<T>(
+        errorCode: String = SpotifyErrorCode.contentApiError,
+        completion: @escaping (Result<T, Error>) -> Void,
+        _ block: (SPTAppRemoteContentAPI) -> Void
+    ) {
+        withSubAPI(
+            { $0.contentAPI },
+            unavailableMessage: "ContentAPI is not available",
+            errorCode: errorCode,
+            completion: completion,
+            block
+        )
+    }
+
+    static func voidCallback(
+        errorCode: String,
+        completion: @escaping (Result<Void, Error>) -> Void
+    ) -> SPTAppRemoteCallback {
+        return { _, error in
+            if let error = error {
+                completion(
+                    .failure(
+                        SpotifyErrorMapper.makeError(
+                            code: errorCode,
+                            message: error.localizedDescription
+                        )
+                    )
+                )
+            } else {
+                completion(.success(()))
+            }
+        }
+    }
+
+    static func resultCallback<Expected, T>(
+        errorCode: String,
+        emptyMessage: String,
+        completion: @escaping (Result<T, Error>) -> Void,
+        onValue: @escaping (Expected) -> Void
+    ) -> SPTAppRemoteCallback {
+        return resultCallback(
+            errorCode: errorCode,
+            emptyError: { SpotifyErrorMapper.makeError(code: errorCode, message: emptyMessage) },
+            completion: completion,
+            onValue: onValue
+        )
+    }
+
+    static func resultCallback<Expected, T>(
+        errorCode: String,
+        emptyError: @escaping () -> PigeonError,
+        completion: @escaping (Result<T, Error>) -> Void,
+        onValue: @escaping (Expected) -> Void
+    ) -> SPTAppRemoteCallback {
+        return { result, error in
+            if let error = error {
+                completion(
+                    .failure(
+                        SpotifyErrorMapper.makeError(
+                            code: errorCode,
+                            message: error.localizedDescription
+                        )
+                    )
+                )
+                return
+            }
+            guard let typed = result as? Expected else {
+                completion(.failure(emptyError()))
+                return
+            }
+            onValue(typed)
+        }
+    }
+
     // MARK: - Event Streams
 
     func listenConnectionStatus(

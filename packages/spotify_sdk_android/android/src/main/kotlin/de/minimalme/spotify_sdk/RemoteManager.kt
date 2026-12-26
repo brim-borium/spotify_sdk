@@ -8,6 +8,7 @@ import com.spotify.android.appremote.api.Connector.ConnectionListener
 import com.spotify.android.appremote.api.PlayerApi
 import com.spotify.android.appremote.api.SpotifyAppRemote
 import com.spotify.android.appremote.api.UserApi
+import com.spotify.protocol.client.CallResult
 import com.spotify.protocol.types.Capabilities
 import com.spotify.protocol.types.PlayerContext
 import com.spotify.protocol.types.PlayerState
@@ -276,6 +277,37 @@ class RemoteManager internal constructor(
                     ),
                 ),
             )
+        }
+    }
+
+    fun <SdkResult> executeCommand(
+        errorCode: String,
+        errorMessage: String,
+        callback: (Result<Unit>) -> Unit,
+        call: (AppRemote) -> CallResult<SdkResult>,
+    ) = executeQuery(errorCode, errorMessage, callback, call) {}
+
+    fun <SdkResult, Dto> executeQuery(
+        errorCode: String,
+        errorMessage: String,
+        callback: (Result<Dto>) -> Unit,
+        call: (AppRemote) -> CallResult<SdkResult>,
+        map: (SdkResult?) -> Dto,
+    ) {
+        withAppRemote(callback) { remote ->
+            call(remote)
+                .setResultCallback { result -> callback(Result.success(map(result))) }
+                .setErrorCallback { throwable ->
+                    callback(
+                        Result.failure(
+                            FlutterError(
+                                errorCode,
+                                errorMessage,
+                                throwable?.toString() ?: "",
+                            ),
+                        ),
+                    )
+                }
         }
     }
 }

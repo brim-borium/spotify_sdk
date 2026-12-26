@@ -42,23 +42,13 @@ class ContentHandler(private val remoteManager: RemoteManager) {
         callback: (Result<List<ContentItemDto>>) -> Unit,
     ) {
         val sdkContentType = SpotifyDtoMapper.toSdkContentType(contentType)
-        remoteManager.withAppRemote(callback) { remote ->
-            remote.contentApi.getRecommendedContentItems(sdkContentType)
-                .setResultCallback { listItems ->
-                    callback(Result.success(mapContentItems(listItems)))
-                }
-                .setErrorCallback { throwable ->
-                    callback(
-                        Result.failure(
-                            FlutterError(
-                                SpotifyErrorMapper.ERROR_GET_RECOMMENDED_CONTENT_ITEMS,
-                                "error when getting recommended content items",
-                                throwable.toString(),
-                            ),
-                        ),
-                    )
-                }
-        }
+        remoteManager.executeQuery(
+            SpotifyErrorMapper.ERROR_GET_RECOMMENDED_CONTENT_ITEMS,
+            "error when getting recommended content items",
+            callback,
+            { it.contentApi.getRecommendedContentItems(sdkContentType) },
+            ::mapContentItems,
+        )
     }
 
     fun getChildrenOfContentItem(
@@ -74,23 +64,13 @@ class ContentHandler(private val remoteManager: RemoteManager) {
         ) ?: return
         val perPage = limit.toInt().coerceAtLeast(1)
         val safeOffset = offset.toInt().coerceAtLeast(0)
-        remoteManager.withAppRemote(callback) { remote ->
-            remote.contentApi.getChildrenOfItem(listItem, perPage, safeOffset)
-                .setResultCallback { listItems ->
-                    callback(Result.success(mapContentItems(listItems)))
-                }
-                .setErrorCallback { throwable ->
-                    callback(
-                        Result.failure(
-                            FlutterError(
-                                SpotifyErrorMapper.ERROR_GET_CHILDREN_OF_CONTENT_ITEM,
-                                "error when getting children of content item: ${item.uri}",
-                                throwable.toString(),
-                            ),
-                        ),
-                    )
-                }
-        }
+        remoteManager.executeQuery(
+            SpotifyErrorMapper.ERROR_GET_CHILDREN_OF_CONTENT_ITEM,
+            "error when getting children of content item: ${item.uri}",
+            callback,
+            { it.contentApi.getChildrenOfItem(listItem, perPage, safeOffset) },
+            ::mapContentItems,
+        )
     }
 
     fun playContentItem(
@@ -102,20 +82,10 @@ class ContentHandler(private val remoteManager: RemoteManager) {
             SpotifyErrorMapper.ERROR_PLAY_CONTENT_ITEM,
             callback,
         ) ?: return
-        remoteManager.withAppRemote(callback) { remote ->
-            remote.contentApi.playContentItem(listItem)
-                .setResultCallback { callback(Result.success(Unit)) }
-                .setErrorCallback { throwable ->
-                    callback(
-                        Result.failure(
-                            FlutterError(
-                                SpotifyErrorMapper.ERROR_PLAY_CONTENT_ITEM,
-                                "error when playing content item: ${item.uri}",
-                                throwable.toString(),
-                            ),
-                        ),
-                    )
-                }
-        }
+        remoteManager.executeCommand(
+            SpotifyErrorMapper.ERROR_PLAY_CONTENT_ITEM,
+            "error when playing content item: ${item.uri}",
+            callback,
+        ) { it.contentApi.playContentItem(listItem) }
     }
 }

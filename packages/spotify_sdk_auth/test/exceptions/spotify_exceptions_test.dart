@@ -188,5 +188,153 @@ void main() {
         );
       }
     });
+
+    test(
+      'native error code contract covers every Android and iOS mapper constant '
+      'with cross-platform parity',
+      () {
+        // Every constant in Android SpotifyErrorMapper.kt (31 const vals +
+        // 9 mapConnectionFailure codes).
+        final androidErrorContract = <String, Matcher>{
+          'errorConnecting': isA<SpotifyConnectionException>(),
+          'errorDisconnecting': isA<SpotifyConnectionException>(),
+          'authenticationError': isA<SpotifyAuthenticationException>(),
+          'authenticationCancelled': isA<SpotifyUserCancelledException>(),
+          'errorPendingOperation': isA<SpotifyConnectionException>(),
+          'spotifyAppRemoteNull': isA<SpotifyConnectionException>(),
+          'errorConnectSwitchToLocalDevice': isA<SpotifyConnectionException>(),
+          'crossfadeStateError': isA<SpotifyPlaybackException>(),
+          'PlayerStateError': isA<SpotifyPlaybackException>(),
+          'playError': isA<SpotifyPlaybackException>(),
+          'pauseError': isA<SpotifyPlaybackException>(),
+          'queueError': isA<SpotifyPlaybackException>(),
+          'resumeError': isA<SpotifyPlaybackException>(),
+          'seekToError': isA<SpotifyPlaybackException>(),
+          'seekToRelativePositionError': isA<SpotifyPlaybackException>(),
+          'setPodcastPlaybackSpeedError': isA<SpotifyPlaybackException>(),
+          'skipNextError': isA<SpotifyPlaybackException>(),
+          'skipPreviousError': isA<SpotifyPlaybackException>(),
+          'skipToIndexError': isA<SpotifyPlaybackException>(),
+          'toggleShuffleError': isA<SpotifyPlaybackException>(),
+          'setShuffleError': isA<SpotifyPlaybackException>(),
+          'toggleRepeatError': isA<SpotifyPlaybackException>(),
+          'setRepeatModeError': isA<SpotifyPlaybackException>(),
+          'addToLibraryError': isA<SpotifyLibraryException>(),
+          'removeFromLibraryError': isA<SpotifyLibraryException>(),
+          'getCapabilitiesError': isA<SpotifyLibraryException>(),
+          'getLibraryStateError': isA<SpotifyLibraryException>(),
+          'getImageError': isA<SpotifyImageException>(),
+          'getRecommendedContentItemsError': isA<SpotifyPlaybackException>(),
+          'getChildrenOfContentItemError': isA<SpotifyPlaybackException>(),
+          'playContentItemError': isA<SpotifyPlaybackException>(),
+          // Android mapConnectionFailure codes:
+          'SpotifyDisconnectedException': isA<SpotifyConnectionException>(),
+          'CouldNotFindSpotifyApp': isA<SpotifyNotInstalledException>(),
+          'AuthenticationFailedException':
+              isA<SpotifyAuthenticationException>(),
+          'UserNotAuthorizedException': isA<SpotifyAuthenticationException>(),
+          'UnsupportedFeatureVersionException':
+              isA<SpotifyUnimplementedException>(),
+          'OfflineModeException': isA<SpotifyConnectionException>(),
+          'NotLoggedInException': isA<SpotifyAuthenticationException>(),
+          'SpotifyRemoteServiceException': isA<SpotifyConnectionException>(),
+          'errorConnection': isA<SpotifyConnectionException>(),
+        };
+
+        for (final entry in androidErrorContract.entries) {
+          expect(
+            SpotifyException.fromErrorCode(code: entry.key),
+            entry.value,
+            reason: 'Android error code "${entry.key}" classification',
+          );
+        }
+
+        // Every constant in iOS SpotifyErrorMapper.swift (SpotifyErrorCode).
+        final iosErrorContract = <String, Matcher>{
+          'spotifyNotInstalled': isA<SpotifyNotInstalledException>(),
+          'authorizationFailed': isA<SpotifyAuthenticationException>(),
+          'authenticationError': isA<SpotifyAuthenticationException>(),
+          'authenticationTokenError': isA<SpotifyAuthenticationException>(),
+          'authenticationCancelled': isA<SpotifyUserCancelledException>(),
+          'errorConnecting': isA<SpotifyConnectionException>(),
+          'errorConnection': isA<SpotifyConnectionException>(),
+          'spotifyConnectionTerminated': isA<SpotifyConnectionException>(),
+          'spotifyAppRemoteNull': isA<SpotifyConnectionException>(),
+          'PlayerAPI Error': isA<SpotifyPlaybackException>(),
+          'setPodcastPlaybackSpeedError': isA<SpotifyPlaybackException>(),
+          'libraryError': isA<SpotifyLibraryException>(),
+          'getCapabilitiesError': isA<SpotifyLibraryException>(),
+          'fetchLibraryStateError': isA<SpotifyLibraryException>(),
+          'ImageAPI Error': isA<SpotifyImageException>(),
+          'contentApiError': isA<SpotifyPlaybackException>(),
+          'playContentItemError': isA<SpotifyPlaybackException>(),
+          'Unimplemented': isA<SpotifyUnimplementedException>(),
+          'Argument Error': isA<SpotifyGeneralException>(),
+        };
+
+        for (final entry in iosErrorContract.entries) {
+          expect(
+            SpotifyException.fromErrorCode(code: entry.key),
+            entry.value,
+            reason: 'iOS error code "${entry.key}" classification',
+          );
+        }
+
+        // Explicit cross-platform parity pairs for identical domain failures.
+        const parityPairs = <String, (String androidCode, String iosCode)>{
+          'spotifyNotInstalled': (
+            'CouldNotFindSpotifyApp',
+            'spotifyNotInstalled',
+          ),
+          'authCancelled': (
+            'authenticationCancelled',
+            'authenticationCancelled',
+          ),
+          'authFailed': (
+            'AuthenticationFailedException',
+            'authenticationError',
+          ),
+          'appRemoteNull': ('spotifyAppRemoteNull', 'spotifyAppRemoteNull'),
+          'connectionLost': (
+            'SpotifyDisconnectedException',
+            'spotifyConnectionTerminated',
+          ),
+          'getCrossfadeState': ('crossfadeStateError', 'PlayerAPI Error'),
+          'getPlayerState': ('PlayerStateError', 'PlayerAPI Error'),
+          'play': ('playError', 'PlayerAPI Error'),
+          'setPodcastPlaybackSpeed': (
+            'setPodcastPlaybackSpeedError',
+            'setPodcastPlaybackSpeedError',
+          ),
+          'addToLibrary': ('addToLibraryError', 'libraryError'),
+          'getCapabilities': ('getCapabilitiesError', 'getCapabilitiesError'),
+          'getLibraryState': ('getLibraryStateError', 'fetchLibraryStateError'),
+          'getImage': ('getImageError', 'ImageAPI Error'),
+          'getRecommendedContentItems': (
+            'getRecommendedContentItemsError',
+            'contentApiError',
+          ),
+          'getChildrenOfContentItem': (
+            'getChildrenOfContentItemError',
+            'contentApiError',
+          ),
+          'playContentItem': ('playContentItemError', 'playContentItemError'),
+        };
+
+        for (final entry in parityPairs.entries) {
+          final (androidCode, iosCode) = entry.value;
+          final androidEx = SpotifyException.fromErrorCode(code: androidCode);
+          final iosEx = SpotifyException.fromErrorCode(code: iosCode);
+          expect(
+            androidEx.runtimeType,
+            equals(iosEx.runtimeType),
+            reason:
+                'Parity mismatch for ${entry.key}: '
+                'Android "$androidCode" (${androidEx.runtimeType}) vs '
+                'iOS "$iosCode" (${iosEx.runtimeType})',
+          );
+        }
+      },
+    );
   });
 }

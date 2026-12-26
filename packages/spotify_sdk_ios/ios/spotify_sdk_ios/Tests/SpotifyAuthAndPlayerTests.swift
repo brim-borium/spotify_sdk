@@ -2,6 +2,7 @@ import AuthenticationServices
 import CoreGraphics
 import Flutter
 import SpotifyiOS
+import UIKit
 import XCTest
 @testable import spotify_sdk_ios
 
@@ -723,18 +724,53 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         }
     }
 
+    private final class FakeLibraryState: NSObject, SPTAppRemoteLibraryState {
+        let uri: String
+        let isAdded: Bool
+        let canAdd: Bool
+
+        init(uri: String, isAdded: Bool, canAdd: Bool) {
+            self.uri = uri
+            self.isAdded = isAdded
+            self.canAdd = canAdd
+            super.init()
+        }
+    }
+
+    private final class FakeCrossfadeState: NSObject, SPTAppRemoteCrossfadeState {
+        let isEnabled: Bool
+        let duration: Int
+
+        init(isEnabled: Bool, duration: Int) {
+            self.isEnabled = isEnabled
+            self.duration = duration
+            super.init()
+        }
+    }
+
     private final class FakeUserAPI: NSObject, SPTAppRemoteUserAPI {
         weak var delegate: SPTAppRemoteUserAPIDelegate?
         var fetchCount = 0
         var subscribeCount = 0
         var unsubscribeCount = 0
         var nextSubscribeError: Error?
-        var stubCapabilities: FakeUserCapabilities = FakeUserCapabilities(canPlayOnDemand: true)
+        var nextCapabilitiesError: Error?
+        var stubCapabilities: FakeUserCapabilities? = FakeUserCapabilities(canPlayOnDemand: true)
+        var stubLibraryState: FakeLibraryState?
+        var nextLibraryStateError: Error?
+        var nextMutationError: Error?
+        var addedURIs: [String] = []
+        var removedURIs: [String] = []
+        var fetchedLibraryURIs: [String] = []
         var onUnsubscribe: (() -> Void)?
 
         func fetchCapabilities(callback: SPTAppRemoteCallback?) {
             fetchCount += 1
-            callback?(stubCapabilities, nil)
+            if let error = nextCapabilitiesError {
+                callback?(nil, error)
+            } else {
+                callback?(stubCapabilities, nil)
+            }
         }
 
         func subscribe(toCapabilityChanges callback: SPTAppRemoteCallback?) {
@@ -749,15 +785,80 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         }
 
         func fetchLibraryState(forURI URI: String, callback: @escaping SPTAppRemoteCallback) {
-            callback(nil, nil)
+            fetchedLibraryURIs.append(URI)
+            if let error = nextLibraryStateError {
+                callback(nil, error)
+            } else {
+                callback(stubLibraryState, nil)
+            }
         }
 
         func addItemToLibrary(withURI URI: String, callback: SPTAppRemoteCallback?) {
-            callback?(nil, nil)
+            addedURIs.append(URI)
+            callback?(nextMutationError == nil ? NSNumber(value: true) : nil, nextMutationError)
         }
 
         func removeItemFromLibrary(withURI URI: String, callback: SPTAppRemoteCallback?) {
-            callback?(nil, nil)
+            removedURIs.append(URI)
+            callback?(nextMutationError == nil ? NSNumber(value: true) : nil, nextMutationError)
+        }
+    }
+
+    private final class FakeImageAPI: NSObject, SPTAppRemoteImageAPI {
+        var requestedIdentifiers: [String] = []
+        var requestedSizes: [CGSize] = []
+        var stubImage: UIImage?
+        var nextError: Error?
+
+        func fetchImage(
+            forItem imageRepresentable: SPTAppRemoteImageRepresentable,
+            with imageSize: CGSize,
+            callback: SPTAppRemoteCallback?
+        ) {
+            requestedIdentifiers.append(imageRepresentable.imageIdentifier)
+            requestedSizes.append(imageSize)
+            if let error = nextError {
+                callback?(nil, error)
+            } else {
+                callback?(stubImage, nil)
+            }
+        }
+    }
+
+    private final class FakeContentAPI: NSObject, SPTAppRemoteContentAPI {
+        var fetchedURIs: [String] = []
+        var stubContentItem: SPTAppRemoteContentItem?
+        var nextError: Error?
+
+        func fetchRootContentItems(
+            forType contentType: String,
+            callback: SPTAppRemoteCallback?
+        ) {
+            callback?(nil, nextError)
+        }
+
+        func fetchChildren(
+            of contentItem: SPTAppRemoteContentItem,
+            callback: SPTAppRemoteCallback?
+        ) {
+            callback?(nil, nextError)
+        }
+
+        func fetchRecommendedContentItems(
+            forType contentType: String,
+            flattenContainers: Bool,
+            callback: SPTAppRemoteCallback?
+        ) {
+            callback?(nil, nextError)
+        }
+
+        func fetchContentItem(forURI URI: String, callback: SPTAppRemoteCallback?) {
+            fetchedURIs.append(URI)
+            if let error = nextError {
+                callback?(nil, error)
+            } else {
+                callback?(stubContentItem, nil)
+            }
         }
     }
 
@@ -767,33 +868,83 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         var unsubscribeCount = 0
         var getPlayerStateCount = 0
         var nextSubscribeError: Error?
+        var nextCommandError: Error?
+        var nextPlayerStateError: Error?
+        var nextCrossfadeError: Error?
         var stubPlayerState: FakePlayerState?
+        var stubCrossfadeState: FakeCrossfadeState?
+        var seekPositions: [Int] = []
+        var shuffleValues: [Bool] = []
+        var repeatModes: [SPTAppRemotePlaybackOptionsRepeatMode] = []
+        var playedTrackUris: [(uri: String, asRadio: Bool)] = []
+        var skippedToIndexCalls: [(uri: String, index: Int)] = []
+        var enqueuedUris: [String] = []
+        var podcastSpeeds: [Double] = []
+        var pauseCount = 0
+        var resumeCount = 0
+        var skipNextCount = 0
+        var skipPreviousCount = 0
         var onUnsubscribe: (() -> Void)?
 
-        func play(_ entityIdentifier: String, callback: SPTAppRemoteCallback?) {}
-        func play(_ trackUri: String, asRadio: Bool, callback: @escaping SPTAppRemoteCallback) {}
-        func play(_ contentItem: SPTAppRemoteContentItem, callback: SPTAppRemoteCallback?) {}
+        func play(_ entityIdentifier: String, callback: SPTAppRemoteCallback?) {
+            callback?(nextCommandError == nil ? NSNumber(value: true) : nil, nextCommandError)
+        }
+        func play(_ trackUri: String, asRadio: Bool, callback: @escaping SPTAppRemoteCallback) {
+            playedTrackUris.append((trackUri, asRadio))
+            callback(nextCommandError == nil ? NSNumber(value: true) : nil, nextCommandError)
+        }
+        func play(_ contentItem: SPTAppRemoteContentItem, callback: SPTAppRemoteCallback?) {
+            callback?(nextCommandError == nil ? NSNumber(value: true) : nil, nextCommandError)
+        }
         func play(
             _ contentItem: SPTAppRemoteContentItem,
             skipToTrackIndex index: Int,
             callback: SPTAppRemoteCallback?
-        ) {}
-        func resume(_ callback: SPTAppRemoteCallback?) {}
-        func pause(_ callback: SPTAppRemoteCallback?) {}
-        func skip(toNext callback: SPTAppRemoteCallback?) {}
-        func skip(toPrevious callback: SPTAppRemoteCallback?) {}
-        func seek(toPosition position: Int, callback: SPTAppRemoteCallback?) {}
+        ) {
+            skippedToIndexCalls.append((contentItem.uri, index))
+            callback?(nextCommandError == nil ? NSNumber(value: true) : nil, nextCommandError)
+        }
+        func resume(_ callback: SPTAppRemoteCallback?) {
+            resumeCount += 1
+            callback?(nextCommandError == nil ? NSNumber(value: true) : nil, nextCommandError)
+        }
+        func pause(_ callback: SPTAppRemoteCallback?) {
+            pauseCount += 1
+            callback?(nextCommandError == nil ? NSNumber(value: true) : nil, nextCommandError)
+        }
+        func skip(toNext callback: SPTAppRemoteCallback?) {
+            skipNextCount += 1
+            callback?(nextCommandError == nil ? NSNumber(value: true) : nil, nextCommandError)
+        }
+        func skip(toPrevious callback: SPTAppRemoteCallback?) {
+            skipPreviousCount += 1
+            callback?(nextCommandError == nil ? NSNumber(value: true) : nil, nextCommandError)
+        }
+        func seek(toPosition position: Int, callback: SPTAppRemoteCallback?) {
+            seekPositions.append(position)
+            callback?(nextCommandError == nil ? NSNumber(value: true) : nil, nextCommandError)
+        }
         func seekForward15Seconds(_ callback: SPTAppRemoteCallback?) {}
         func seekBackward15Seconds(_ callback: SPTAppRemoteCallback?) {}
-        func setShuffle(_ shuffle: Bool, callback: SPTAppRemoteCallback?) {}
+        func setShuffle(_ shuffle: Bool, callback: SPTAppRemoteCallback?) {
+            shuffleValues.append(shuffle)
+            callback?(nextCommandError == nil ? NSNumber(value: true) : nil, nextCommandError)
+        }
         func setRepeatMode(
             _ repeatMode: SPTAppRemotePlaybackOptionsRepeatMode,
             callback: SPTAppRemoteCallback?
-        ) {}
+        ) {
+            repeatModes.append(repeatMode)
+            callback?(nextCommandError == nil ? NSNumber(value: true) : nil, nextCommandError)
+        }
         func getPlayerState(_ callback: SPTAppRemoteCallback?) {
             getPlayerStateCount += 1
-            if let stubPlayerState = stubPlayerState {
+            if let error = nextPlayerStateError {
+                callback?(nil, error)
+            } else if let stubPlayerState = stubPlayerState {
                 callback?(stubPlayerState, nil)
+            } else {
+                callback?(nil, nil)
             }
         }
         func subscribe(toPlayerState callback: SPTAppRemoteCallback?) {
@@ -805,25 +956,50 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
             onUnsubscribe?()
             callback?(NSNumber(value: true), nil)
         }
-        func enqueueTrackUri(_ trackUri: String, callback: SPTAppRemoteCallback?) {}
+        func enqueueTrackUri(_ trackUri: String, callback: SPTAppRemoteCallback?) {
+            enqueuedUris.append(trackUri)
+            callback?(nextCommandError == nil ? NSNumber(value: true) : nil, nextCommandError)
+        }
         func getAvailablePodcastPlaybackSpeeds(_ callback: SPTAppRemoteCallback?) {}
         func getCurrentPodcastPlaybackSpeed(_ callback: SPTAppRemoteCallback?) {}
         func setPodcastPlaybackSpeed(
             _ speed: SPTAppRemotePodcastPlaybackSpeed,
             callback: SPTAppRemoteCallback?
-        ) {}
-        func getCrossfadeState(_ callback: SPTAppRemoteCallback?) {}
+        ) {
+            podcastSpeeds.append(speed.value.doubleValue)
+            callback?(nextCommandError == nil ? NSNumber(value: true) : nil, nextCommandError)
+        }
+        func getCrossfadeState(_ callback: SPTAppRemoteCallback?) {
+            if let error = nextCrossfadeError {
+                callback?(nil, error)
+            } else {
+                callback?(stubCrossfadeState, nil)
+            }
+        }
     }
 
     private final class StubAppRemote: SPTAppRemote {
         let stubUserAPI: FakeUserAPI
         let stubPlayerAPI: FakePlayerAPI
+        let stubImageAPI: FakeImageAPI
+        let stubContentAPI: FakeContentAPI
+        var nilUserAPI = false
+        var nilPlayerAPI = false
+        var nilImageAPI = false
+        var nilContentAPI = false
         var stubIsConnected = false
         var onDisconnect: (() -> Void)?
 
-        init(userAPI: FakeUserAPI = FakeUserAPI(), playerAPI: FakePlayerAPI = FakePlayerAPI()) {
+        init(
+            userAPI: FakeUserAPI = FakeUserAPI(),
+            playerAPI: FakePlayerAPI = FakePlayerAPI(),
+            imageAPI: FakeImageAPI = FakeImageAPI(),
+            contentAPI: FakeContentAPI = FakeContentAPI()
+        ) {
             self.stubUserAPI = userAPI
             self.stubPlayerAPI = playerAPI
+            self.stubImageAPI = imageAPI
+            self.stubContentAPI = contentAPI
             let config = SPTConfiguration(
                 clientID: "client_123",
                 redirectURL: URL(string: "spotify-sdk://auth")!
@@ -846,11 +1022,19 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         }
 
         override var userAPI: SPTAppRemoteUserAPI? {
-            return stubUserAPI
+            return nilUserAPI ? nil : stubUserAPI
         }
 
         override var playerAPI: SPTAppRemotePlayerAPI? {
-            return stubPlayerAPI
+            return nilPlayerAPI ? nil : stubPlayerAPI
+        }
+
+        override var imageAPI: SPTAppRemoteImageAPI? {
+            return nilImageAPI ? nil : stubImageAPI
+        }
+
+        override var contentAPI: SPTAppRemoteContentAPI? {
+            return nilContentAPI ? nil : stubContentAPI
         }
     }
 
@@ -1332,5 +1516,349 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
             return XCTFail("Expected PigeonError when disconnected")
         }
         XCTAssertEqual(playPigeon.code, SpotifyErrorCode.spotifyAppRemoteNull)
+    }
+
+    // MARK: - Guarded Command Handlers (Player, Library, Image) & Nil Sub-API Fail-Fast
+
+    func testPlayerHandlerToggleShuffleToggleRepeatAndRelativeSeekClamping() {
+        let remote = StubAppRemote()
+        let remoteManager = RemoteManager()
+        remoteManager.attachAppRemote(remote)
+        let playerHandler = PlayerHandler(remoteManager: remoteManager)
+
+        // toggleShuffle: false -> true, then true -> false
+        remote.stubPlayerAPI.stubPlayerState = FakePlayerState(
+            playbackOptions: FakePlaybackOptions(isShuffling: false, repeatMode: .off)
+        )
+        var toggleShuffleResult1: Result<Void, Error>?
+        playerHandler.toggleShuffle { toggleShuffleResult1 = $0 }
+        if case .failure(let err) = toggleShuffleResult1 {
+            XCTFail("Unexpected error: \(err)")
+        }
+
+        remote.stubPlayerAPI.stubPlayerState = FakePlayerState(
+            playbackOptions: FakePlaybackOptions(isShuffling: true, repeatMode: .off)
+        )
+        var toggleShuffleResult2: Result<Void, Error>?
+        playerHandler.toggleShuffle { toggleShuffleResult2 = $0 }
+        if case .failure(let err) = toggleShuffleResult2 {
+            XCTFail("Unexpected error: \(err)")
+        }
+        XCTAssertEqual(remote.stubPlayerAPI.shuffleValues, [true, false])
+
+        // toggleRepeat: off -> context -> track -> off
+        for mode in [
+            SPTAppRemotePlaybackOptionsRepeatMode.off,
+            .context,
+            .track,
+        ] {
+            remote.stubPlayerAPI.stubPlayerState = FakePlayerState(
+                playbackOptions: FakePlaybackOptions(isShuffling: false, repeatMode: mode)
+            )
+            var res: Result<Void, Error>?
+            playerHandler.toggleRepeat { res = $0 }
+            if case .failure(let err) = res {
+                XCTFail("Unexpected error: \(err)")
+            }
+        }
+        XCTAssertEqual(remote.stubPlayerAPI.repeatModes, [.context, .track, .off])
+
+        // seekToRelativePosition: positive shift & clamping at 0 for negative overflow
+        remote.stubPlayerAPI.stubPlayerState = FakePlayerState(playbackPosition: 5_000)
+        var seekForward: Result<Void, Error>?
+        playerHandler.seekToRelativePosition(relativeMilliseconds: 3_000) { seekForward = $0 }
+        if case .failure(let err) = seekForward {
+            XCTFail("Unexpected error: \(err)")
+        }
+        var seekClamped: Result<Void, Error>?
+        playerHandler.seekToRelativePosition(relativeMilliseconds: -20_000) { seekClamped = $0 }
+        if case .failure(let err) = seekClamped {
+            XCTFail("Unexpected error: \(err)")
+        }
+        XCTAssertEqual(remote.stubPlayerAPI.seekPositions, [8_000, 0])
+    }
+
+    func testPlayerHandlerSkipToIndexCommandsAndCrossfadeState() {
+        let remote = StubAppRemote()
+        let remoteManager = RemoteManager()
+        remoteManager.attachAppRemote(remote)
+        let playerHandler = PlayerHandler(remoteManager: remoteManager)
+
+        // skipToIndex success
+        remote.stubContentAPI.stubContentItem = FakeContentItem(
+            id: "pl_1",
+            uri: "spotify:playlist:abc"
+        )
+        var skipResult: Result<Void, Error>?
+        playerHandler.skipToIndex(spotifyUri: "spotify:playlist:abc", trackIndex: 4) {
+            skipResult = $0
+        }
+        if case .failure(let err) = skipResult {
+            XCTFail("Expected skipToIndex success, got \(err)")
+        }
+        XCTAssertEqual(remote.stubContentAPI.fetchedURIs, ["spotify:playlist:abc"])
+        XCTAssertEqual(remote.stubPlayerAPI.skippedToIndexCalls.count, 1)
+        XCTAssertEqual(remote.stubPlayerAPI.skippedToIndexCalls.first?.uri, "spotify:playlist:abc")
+        XCTAssertEqual(remote.stubPlayerAPI.skippedToIndexCalls.first?.index, 4)
+
+        // skipToIndex with nil content item -> argumentError
+        remote.stubContentAPI.stubContentItem = nil
+        var missingItemResult: Result<Void, Error>?
+        playerHandler.skipToIndex(spotifyUri: "spotify:playlist:missing", trackIndex: 0) {
+            missingItemResult = $0
+        }
+        guard case .failure(let missingErr) = missingItemResult,
+              let missingPigeon = missingErr as? PigeonError else {
+            return XCTFail("Expected argumentError when content item is nil")
+        }
+        XCTAssertEqual(missingPigeon.code, SpotifyErrorCode.argumentError)
+
+        // getCrossfadeState success & empty error
+        remote.stubPlayerAPI.stubCrossfadeState = FakeCrossfadeState(isEnabled: true, duration: 4000)
+        var crossfadeResult: Result<CrossfadeStateDto?, Error>?
+        playerHandler.getCrossfadeState { crossfadeResult = $0 }
+        guard case .success(let crossfadeDto) = crossfadeResult else {
+            return XCTFail("Expected crossfadeState success")
+        }
+        XCTAssertEqual(crossfadeDto?.isEnabled, true)
+        XCTAssertEqual(crossfadeDto?.duration, 4000)
+
+        remote.stubPlayerAPI.stubCrossfadeState = nil
+        var emptyCrossfade: Result<CrossfadeStateDto?, Error>?
+        playerHandler.getCrossfadeState { emptyCrossfade = $0 }
+        guard case .failure(let emptyCfErr) = emptyCrossfade,
+              let emptyCfPigeon = emptyCfErr as? PigeonError else {
+            return XCTFail("Expected playerApiError when crossfade state is empty")
+        }
+        XCTAssertEqual(emptyCfPigeon.code, SpotifyErrorCode.playerApiError)
+
+        // Basic playback commands & error code mapping
+        var speedResult: Result<Void, Error>?
+        playerHandler.setPodcastPlaybackSpeed(speed: .speed150) { speedResult = $0 }
+        if case .failure(let err) = speedResult {
+            XCTFail("Expected setPodcastPlaybackSpeed success, got \(err)")
+        }
+        XCTAssertEqual(remote.stubPlayerAPI.podcastSpeeds, [1.5])
+
+        remote.stubPlayerAPI.nextCommandError = NSError(
+            domain: "SpotifyTest",
+            code: 1,
+            userInfo: [NSLocalizedDescriptionKey: "Playback command failed"]
+        )
+        var pauseErrResult: Result<Void, Error>?
+        playerHandler.pause { pauseErrResult = $0 }
+        guard case .failure(let pauseErr) = pauseErrResult,
+              let pausePigeon = pauseErr as? PigeonError else {
+            return XCTFail("Expected PigeonError on pause failure")
+        }
+        XCTAssertEqual(pausePigeon.code, SpotifyErrorCode.playerApiError)
+    }
+
+    func testPlayerHandlerFailsFastWhenSubApisAreNilWithoutHanging() {
+        let remote = StubAppRemote()
+        remote.nilPlayerAPI = true
+        let remoteManager = RemoteManager()
+        remoteManager.attachAppRemote(remote)
+        let playerHandler = PlayerHandler(remoteManager: remoteManager)
+
+        func assertPlayerApiNilFailsFast<T>(
+            expectedCode: String = SpotifyErrorCode.playerApiError,
+            _ invoke: (@escaping (Result<T, Error>) -> Void) -> Void,
+            file: StaticString = #filePath,
+            line: UInt = #line
+        ) {
+            var completed = false
+            invoke { result in
+                completed = true
+                guard case .failure(let err) = result, let pigeon = err as? PigeonError else {
+                    XCTFail("Expected PigeonError failure", file: file, line: line)
+                    return
+                }
+                XCTAssertEqual(pigeon.code, expectedCode, file: file, line: line)
+            }
+            XCTAssertTrue(completed, "Completion must be invoked immediately when sub-API is nil", file: file, line: line)
+        }
+
+        assertPlayerApiNilFailsFast { playerHandler.getPlayerState(completion: $0) }
+        assertPlayerApiNilFailsFast { playerHandler.play(spotifyUri: "spotify:track:1", asRadio: false, completion: $0) }
+        assertPlayerApiNilFailsFast { playerHandler.pause(completion: $0) }
+        assertPlayerApiNilFailsFast { playerHandler.resume(completion: $0) }
+        assertPlayerApiNilFailsFast { playerHandler.queueTrack(spotifyUri: "spotify:track:1", completion: $0) }
+        assertPlayerApiNilFailsFast { playerHandler.skipNext(completion: $0) }
+        assertPlayerApiNilFailsFast { playerHandler.skipPrevious(completion: $0) }
+        assertPlayerApiNilFailsFast { playerHandler.skipToIndex(spotifyUri: "spotify:playlist:1", trackIndex: 0, completion: $0) }
+        assertPlayerApiNilFailsFast { playerHandler.seekTo(positionedMilliseconds: 1000, completion: $0) }
+        assertPlayerApiNilFailsFast { playerHandler.seekToRelativePosition(relativeMilliseconds: 500, completion: $0) }
+        assertPlayerApiNilFailsFast { playerHandler.getCrossfadeState(completion: $0) }
+        assertPlayerApiNilFailsFast { playerHandler.setShuffle(shuffle: true, completion: $0) }
+        assertPlayerApiNilFailsFast { playerHandler.toggleShuffle(completion: $0) }
+        assertPlayerApiNilFailsFast { playerHandler.setRepeatMode(repeatMode: .track, completion: $0) }
+        assertPlayerApiNilFailsFast { playerHandler.toggleRepeat(completion: $0) }
+        assertPlayerApiNilFailsFast(expectedCode: SpotifyErrorCode.setPodcastPlaybackSpeedError) {
+            playerHandler.setPodcastPlaybackSpeed(speed: .speed200, completion: $0)
+        }
+
+        // Also verify skipToIndex fails fast when contentAPI is nil even if playerAPI is present.
+        remote.nilPlayerAPI = false
+        remote.nilContentAPI = true
+        assertPlayerApiNilFailsFast {
+            playerHandler.skipToIndex(spotifyUri: "spotify:playlist:1", trackIndex: 0, completion: $0)
+        }
+    }
+
+    func testLibraryHandlerSuccessErrorAndNilUserApiFailFast() {
+        let remote = StubAppRemote()
+        let remoteManager = RemoteManager()
+        remoteManager.attachAppRemote(remote)
+        let libraryHandler = LibraryHandler(remoteManager: remoteManager)
+
+        // addToLibrary & removeFromLibrary success
+        var addResult: Result<Void, Error>?
+        libraryHandler.addToLibrary(spotifyUri: "spotify:track:1") { addResult = $0 }
+        if case .failure(let err) = addResult { XCTFail("Unexpected error: \(err)") }
+        XCTAssertEqual(remote.stubUserAPI.addedURIs, ["spotify:track:1"])
+
+        var removeResult: Result<Void, Error>?
+        libraryHandler.removeFromLibrary(spotifyUri: "spotify:track:1") { removeResult = $0 }
+        if case .failure(let err) = removeResult { XCTFail("Unexpected error: \(err)") }
+        XCTAssertEqual(remote.stubUserAPI.removedURIs, ["spotify:track:1"])
+
+        // getCapabilities success
+        remote.stubUserAPI.stubCapabilities = FakeUserCapabilities(canPlayOnDemand: true)
+        var capResult: Result<CapabilitiesDto?, Error>?
+        libraryHandler.getCapabilities { capResult = $0 }
+        guard case .success(let capDto) = capResult else {
+            return XCTFail("Expected capabilities success")
+        }
+        XCTAssertEqual(capDto?.canPlayOnDemand, true)
+
+        // getLibraryState success
+        remote.stubUserAPI.stubLibraryState = FakeLibraryState(
+            uri: "spotify:track:1",
+            isAdded: true,
+            canAdd: true
+        )
+        var stateResult: Result<LibraryStateDto?, Error>?
+        libraryHandler.getLibraryState(spotifyUri: "spotify:track:1") { stateResult = $0 }
+        guard case .success(let stateDto) = stateResult else {
+            return XCTFail("Expected library state success")
+        }
+        XCTAssertEqual(stateDto?.uri, "spotify:track:1")
+        XCTAssertEqual(stateDto?.isSaved, true)
+        XCTAssertEqual(stateDto?.canSave, true)
+
+        // Error paths use centralized SpotifyErrorCode constants
+        let sdkError = NSError(
+            domain: "SpotifyTest",
+            code: 2,
+            userInfo: [NSLocalizedDescriptionKey: "UserAPI failure"]
+        )
+        remote.stubUserAPI.nextMutationError = sdkError
+        remote.stubUserAPI.nextCapabilitiesError = sdkError
+        remote.stubUserAPI.nextLibraryStateError = sdkError
+
+        var addErr: Result<Void, Error>?
+        libraryHandler.addToLibrary(spotifyUri: "spotify:track:1") { addErr = $0 }
+        if case .failure(let e) = addErr, let p = e as? PigeonError {
+            XCTAssertEqual(p.code, SpotifyErrorCode.libraryError)
+        } else {
+            XCTFail("Expected libraryError")
+        }
+
+        var capErr: Result<CapabilitiesDto?, Error>?
+        libraryHandler.getCapabilities { capErr = $0 }
+        if case .failure(let e) = capErr, let p = e as? PigeonError {
+            XCTAssertEqual(p.code, SpotifyErrorCode.getCapabilitiesError)
+        } else {
+            XCTFail("Expected getCapabilitiesError")
+        }
+
+        var stateErr: Result<LibraryStateDto?, Error>?
+        libraryHandler.getLibraryState(spotifyUri: "spotify:track:1") { stateErr = $0 }
+        if case .failure(let e) = stateErr, let p = e as? PigeonError {
+            XCTAssertEqual(p.code, SpotifyErrorCode.fetchLibraryStateError)
+        } else {
+            XCTFail("Expected fetchLibraryStateError")
+        }
+
+        // nil userAPI fail-fast across all 4 methods
+        remote.nilUserAPI = true
+        var nilAdd: Result<Void, Error>?
+        libraryHandler.addToLibrary(spotifyUri: "spotify:track:1") { nilAdd = $0 }
+        XCTAssertEqual(nilAdd?.errorCode, SpotifyErrorCode.libraryError)
+
+        var nilRemove: Result<Void, Error>?
+        libraryHandler.removeFromLibrary(spotifyUri: "spotify:track:1") { nilRemove = $0 }
+        XCTAssertEqual(nilRemove?.errorCode, SpotifyErrorCode.libraryError)
+
+        var nilCaps: Result<CapabilitiesDto?, Error>?
+        libraryHandler.getCapabilities { nilCaps = $0 }
+        XCTAssertEqual(nilCaps?.errorCode, SpotifyErrorCode.getCapabilitiesError)
+
+        var nilLibState: Result<LibraryStateDto?, Error>?
+        libraryHandler.getLibraryState(spotifyUri: "spotify:track:1") { nilLibState = $0 }
+        XCTAssertEqual(nilLibState?.errorCode, SpotifyErrorCode.fetchLibraryStateError)
+    }
+
+    func testImageHandlerSuccessErrorDisconnectedAndNilImageApiFailFast() {
+        let remoteManager = RemoteManager()
+        let imageHandler = ImageHandler(remoteManager: remoteManager)
+
+        // Disconnected remote -> spotifyAppRemoteNull
+        var disconnectedResult: Result<FlutterStandardTypedData?, Error>?
+        imageHandler.getImage(imageUri: "spotify:image:abc", dimension: .medium) {
+            disconnectedResult = $0
+        }
+        XCTAssertEqual(disconnectedResult?.errorCode, SpotifyErrorCode.spotifyAppRemoteNull)
+
+        let remote = StubAppRemote()
+        remoteManager.attachAppRemote(remote)
+
+        // Success with valid UIImage
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2))
+        remote.stubImageAPI.stubImage = renderer.image { ctx in
+            UIColor.green.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
+        }
+        var okResult: Result<FlutterStandardTypedData?, Error>?
+        imageHandler.getImage(imageUri: "spotify:image:abc", dimension: .medium) { okResult = $0 }
+        guard case .success(let typedData) = okResult else {
+            return XCTFail("Expected image fetch success")
+        }
+        XCTAssertNotNil(typedData)
+        XCTAssertFalse(typedData?.data.isEmpty ?? true)
+        XCTAssertEqual(remote.stubImageAPI.requestedIdentifiers, ["spotify:image:abc"])
+        XCTAssertEqual(remote.stubImageAPI.requestedSizes, [CGSize(width: 480, height: 480)])
+
+        // Empty image -> imageApiError
+        remote.stubImageAPI.stubImage = nil
+        var emptyResult: Result<FlutterStandardTypedData?, Error>?
+        imageHandler.getImage(imageUri: "spotify:image:empty", dimension: .small) { emptyResult = $0 }
+        XCTAssertEqual(emptyResult?.errorCode, SpotifyErrorCode.imageApiError)
+
+        // SDK error -> imageApiError
+        remote.stubImageAPI.nextError = NSError(
+            domain: "SpotifyTest",
+            code: 3,
+            userInfo: [NSLocalizedDescriptionKey: "Image load failed"]
+        )
+        var errResult: Result<FlutterStandardTypedData?, Error>?
+        imageHandler.getImage(imageUri: "spotify:image:err", dimension: .thumbnail) { errResult = $0 }
+        XCTAssertEqual(errResult?.errorCode, SpotifyErrorCode.imageApiError)
+
+        // nil imageAPI fail-fast -> imageApiError
+        remote.nilImageAPI = true
+        var nilApiResult: Result<FlutterStandardTypedData?, Error>?
+        imageHandler.getImage(imageUri: "spotify:image:nil", dimension: .large) { nilApiResult = $0 }
+        XCTAssertEqual(nilApiResult?.errorCode, SpotifyErrorCode.imageApiError)
+    }
+}
+
+private extension Result {
+    var errorCode: String? {
+        guard case .failure(let error) = self, let pigeonError = error as? PigeonError else {
+            return nil
+        }
+        return pigeonError.code
     }
 }
