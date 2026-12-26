@@ -192,7 +192,10 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     _logger.i('Connecting to Spotify...');
     final scopes = scope ?? defaultScopes;
 
-    _validateCredentials(clientId, redirectUrl);
+    SpotifyAuthClient.validateCredentials(
+      clientId: clientId,
+      redirectUrl: redirectUrl,
+    );
 
     connectionStatusEventController.add(
       const ConnectionStatus(
@@ -214,7 +217,7 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
           scopes: scopes,
         );
       } else {
-        final isManagedSession = await _isManagedSessionToken(
+        final isManagedSession = await _authSession.matchesStoredAccessToken(
           trimmedExternalToken,
         );
         _externalAccessToken = isManagedSession ? null : trimmedExternalToken;
@@ -247,18 +250,6 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     // Web Playback SDK handles browser socket recovery internally.
   }
 
-  Future<bool> _isManagedSessionToken(String accessToken) async {
-    if (_authSession.currentToken?.accessToken == accessToken) {
-      return true;
-    }
-    try {
-      final managed = await _authSession.getValidAccessToken();
-      return managed == accessToken;
-    } on Object {
-      return false;
-    }
-  }
-
   @override
   void configureAuth({
     SpotifyTokenStore? tokenStore,
@@ -268,22 +259,12 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     _authSession.configureAuth(tokenStore: tokenStore, authClient: authClient);
   }
 
-  void _validateCredentials(String clientId, String redirectUrl) {
-    if (clientId.trim().isEmpty || redirectUrl.trim().isEmpty) {
-      throw const SpotifyAuthenticationException(
-        'Client id or redirectUrl are not set or have invalid format',
-        code: 'authenticationError',
-      );
-    }
-  }
-
   Future<SpotifyToken> _authorizeInternal({
     required String clientId,
     required String redirectUrl,
     String? scope,
     bool showDialog = false,
   }) async {
-    _validateCredentials(clientId, redirectUrl);
     _externalAccessToken = null;
     final token = await _authSession.authorize(
       clientId: clientId,

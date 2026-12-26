@@ -66,8 +66,16 @@ void main() {
 
       await expectLater(
         () => adapter.authorize(
-          redirectUri: Uri.parse('http://127.0.0.1/callback'),
-          buildAuthorizationUri: (uri) => uri,
+          SpotifyAuthorizationRequest(
+            clientId: 'cid',
+            redirectUri: Uri.parse('http://127.0.0.1/callback'),
+            pkce: const SpotifyPkcePair(
+              codeVerifier: 'verifier_web_stub_012345678901234567890123456789',
+              codeChallenge: 'challenge_web_stub',
+            ),
+            state: 'state_web_stub',
+            buildAuthorizationUri: (uri) => uri,
+          ),
         ),
         throwsUnsupportedError,
       );

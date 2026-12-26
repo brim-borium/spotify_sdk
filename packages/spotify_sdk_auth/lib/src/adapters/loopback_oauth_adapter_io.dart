@@ -62,12 +62,11 @@ class LoopbackOAuthAdapter implements SpotifyOAuthAdapter {
 ''';
 
   @override
-  Future<SpotifyAuthorizationResult> authorize({
-    required Uri redirectUri,
-    required Uri Function(Uri effectiveRedirectUri) buildAuthorizationUri,
-  }) async {
+  Future<SpotifyCallbackAuthorizationResult> authorize(
+    SpotifyAuthorizationRequest request,
+  ) async {
     final validated = RedirectUriValidator.validateUri(
-      redirectUri,
+      request.redirectUri,
       requireLoopback: true,
     );
 
@@ -160,7 +159,9 @@ class LoopbackOAuthAdapter implements SpotifyOAuthAdapter {
         },
       );
 
-      final authorizationUri = buildAuthorizationUri(effectiveRedirectUri);
+      final authorizationUri = request.buildAuthorizationUri(
+        effectiveRedirectUri,
+      );
       try {
         await launchUrl(authorizationUri);
       } on SpotifyException {
@@ -184,7 +185,7 @@ class LoopbackOAuthAdapter implements SpotifyOAuthAdapter {
         },
       );
 
-      return SpotifyAuthorizationResult(
+      return SpotifyCallbackAuthorizationResult(
         callbackUri: callbackUri,
         effectiveRedirectUri: effectiveRedirectUri,
       );

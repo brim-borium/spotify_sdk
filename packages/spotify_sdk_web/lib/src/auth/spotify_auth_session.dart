@@ -98,6 +98,11 @@ class SpotifyAuthSession implements SpotifyAccessTokenProvider {
     return accessToken;
   }
 
+  /// Returns `true` when [accessToken] matches the stored managed PKCE token
+  /// without triggering a network refresh.
+  Future<bool> matchesStoredAccessToken(String accessToken) =>
+      _authClient.matchesStoredAccessToken(accessToken);
+
   /// Replaces the underlying [SpotifyTokenStore] or [SpotifyAuthClient] used
   /// by this session.
   void configureAuth({

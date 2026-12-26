@@ -12,27 +12,40 @@ class _FakeOAuthAdapter implements SpotifyOAuthAdapter {
     this.authCode = 'fake_code_123',
     this.overrideState,
     this.overrideRedirectPort,
+    this.returnDirectCode = false,
+    this.omitDirectState = false,
   });
 
   final String authCode;
   final String? overrideState;
   final int? overrideRedirectPort;
+  final bool returnDirectCode;
+  final bool omitDirectState;
+  SpotifyAuthorizationRequest? lastRequest;
   Uri? lastAuthorizationUri;
   Uri? lastEffectiveRedirectUri;
 
   @override
-  Future<SpotifyAuthorizationResult> authorize({
-    required Uri redirectUri,
-    required Uri Function(Uri effectiveRedirectUri) buildAuthorizationUri,
-  }) async {
+  Future<SpotifyAuthorizationResult> authorize(
+    SpotifyAuthorizationRequest request,
+  ) async {
+    lastRequest = request;
     final effectiveRedirect = overrideRedirectPort != null
-        ? redirectUri.replace(port: overrideRedirectPort)
-        : redirectUri;
-    final authUri = buildAuthorizationUri(effectiveRedirect);
+        ? request.redirectUri.replace(port: overrideRedirectPort)
+        : request.redirectUri;
+    final authUri = request.buildAuthorizationUri(effectiveRedirect);
     lastAuthorizationUri = authUri;
     lastEffectiveRedirectUri = effectiveRedirect;
 
-    final state = overrideState ?? authUri.queryParameters['state']!;
+    if (returnDirectCode) {
+      return SpotifyAuthorizationResult.code(
+        authorizationCode: authCode,
+        effectiveRedirectUri: effectiveRedirect,
+        state: omitDirectState ? null : (overrideState ?? request.state),
+      );
+    }
+
+    final state = overrideState ?? request.state;
     return SpotifyAuthorizationResult(
       callbackUri: effectiveRedirect.replace(
         queryParameters: {'code': authCode, 'state': state},
@@ -601,6 +614,164 @@ void main() {
 
         expect(client.cachedToken, isNull);
         expect(tokenStore.load(), isNull);
+      },
+    );
+
+    test(
+      'authorize forwards rich SpotifyAuthorizationRequest and supports '
+      'SpotifyAuthorizationResult.code (including legacy null state)',
+      () async {
+        final adapter = _FakeOAuthAdapter(
+          authCode: 'native_android_code',
+          returnDirectCode: true,
+          omitDirectState: true,
+        );
+        final client = SpotifyAuthClient(
+          tokenStore: tokenStore,
+          oauthAdapter: adapter,
+          clock: () => now,
+          random: math.Random(7),
+          httpClient: MockClient(
+            (request) async => http.Response(
+              jsonEncode({
+                'access_token': 'native_acc',
+                'refresh_token': 'native_ref',
+                'expires_in': 3600,
+              }),
+              200,
+            ),
+          ),
+        );
+        addTearDown(client.close);
+
+        final token = await client.authorize(
+          clientId: '  cid_native  ',
+          redirectUrl: 'spotify-sdk://auth',
+          scopes: 'user-read-email, streaming',
+          showDialog: true,
+          prefersEphemeralSession: true,
+        );
+        expect(token.accessToken, equals('native_acc'));
+
+        final req = adapter.lastRequest!;
+        expect(req.clientId, equals('cid_native'));
+        expect(req.redirectUri.toString(), equals('spotify-sdk://auth'));
+        expect(req.scopes, equals('user-read-email streaming'));
+        expect(req.showDialog, isTrue);
+        expect(req.prefersEphemeralSession, isTrue);
+        expect(
+          req.pkce.codeChallenge,
+          equals(SpotifyPkce.createCodeChallenge(req.pkce.codeVerifier)),
+        );
+        expect(req.state, isNotEmpty);
+
+        // Rejects empty authorization code from direct-code adapter.
+        await expectLater(
+          () => client.authorize(
+            clientId: 'cid_native',
+            redirectUrl: 'spotify-sdk://auth',
+            adapter: _FakeOAuthAdapter(authCode: '', returnDirectCode: true),
+          ),
+          throwsA(
+            isA<SpotifyAuthenticationException>().having(
+              (e) => e.code,
+              'code',
+              'missing_code',
+            ),
+          ),
+        );
+
+        // Rejects mismatched state from direct-code adapter.
+        await expectLater(
+          () => client.authorize(
+            clientId: 'cid_native',
+            redirectUrl: 'spotify-sdk://auth',
+            adapter: _FakeOAuthAdapter(
+              authCode: 'code_ok',
+              overrideState: 'bad_state',
+              returnDirectCode: true,
+            ),
+          ),
+          throwsA(
+            isA<SpotifyAuthenticationException>().having(
+              (e) => e.code,
+              'code',
+              'invalid_state',
+            ),
+          ),
+        );
+      },
+    );
+
+    test('validateCredentials trims clientId and validates redirectUrl', () {
+      final creds = SpotifyAuthClient.validateCredentials(
+        clientId: '  cid_123  ',
+        redirectUrl: 'spotify-sdk://auth',
+      );
+      expect(creds.clientId, equals('cid_123'));
+      expect(creds.redirectUri, equals(Uri.parse('spotify-sdk://auth')));
+
+      expect(
+        () => SpotifyAuthClient.validateCredentials(
+          clientId: '   ',
+          redirectUrl: 'spotify-sdk://auth',
+        ),
+        throwsA(
+          isA<SpotifyAuthenticationException>().having(
+            (e) => e.code,
+            'code',
+            'authenticationError',
+          ),
+        ),
+      );
+      expect(
+        () => SpotifyAuthClient.validateCredentials(
+          clientId: 'cid_123',
+          redirectUrl: '',
+        ),
+        throwsA(
+          isA<SpotifyAuthenticationException>().having(
+            (e) => e.code,
+            'code',
+            'invalid_redirect_uri',
+          ),
+        ),
+      );
+    });
+
+    test(
+      'matchesStoredAccessToken checks stored token without triggering refresh',
+      () async {
+        var httpCalls = 0;
+        final expiredToken = SpotifyToken(
+          clientId: 'cid',
+          accessToken: 'managed_expired_tok',
+          refreshToken: 'ref_1',
+          expiry: now.millisecondsSinceEpoch ~/ 1000 - 10,
+        );
+        tokenStore.save(expiredToken);
+
+        final client = SpotifyAuthClient(
+          tokenStore: tokenStore,
+          clock: () => now,
+          httpClient: MockClient((_) async {
+            httpCalls++;
+            return http.Response('{}', 500);
+          }),
+        );
+        addTearDown(client.close);
+
+        expect(
+          await client.matchesStoredAccessToken('managed_expired_tok'),
+          isTrue,
+        );
+        expect(
+          await client.matchesStoredAccessToken('  managed_expired_tok  '),
+          isTrue,
+        );
+        expect(await client.matchesStoredAccessToken('other_tok'), isFalse);
+        expect(await client.matchesStoredAccessToken('   '), isFalse);
+        expect(httpCalls, equals(0));
       },
     );
   });
