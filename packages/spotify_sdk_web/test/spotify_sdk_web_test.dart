@@ -96,7 +96,7 @@ class _FailingAuthClient extends SpotifyAuthClient {
 }
 
 class _FakeWebPlayerManager extends WebPlayerManager {
-  new({required super.authSession, required super.playerDispatcher});
+  new({required super.tokenProvider, required super.playerDispatcher});
 
   bool active = false;
   String? fakeDeviceId;
@@ -432,7 +432,7 @@ void main() {
         addTearDown(authClient.close);
 
         final playerManager = _FakeWebPlayerManager(
-          authSession: authClient,
+          tokenProvider: authClient,
           playerDispatcher: dispatcher,
         );
         final webPlugin = SpotifySdkPlugin(
@@ -483,7 +483,7 @@ void main() {
         return http.Response(jsonEncode({'devices': <dynamic>[]}), 200);
       });
       final playerManager = _FakeWebPlayerManager(
-        authSession: authClient,
+        tokenProvider: authClient,
         playerDispatcher: dispatcher,
       );
       final webPlugin = SpotifySdkPlugin(
@@ -521,7 +521,7 @@ void main() {
 
       // 2. Managed PKCE token passed to connectToSpotifyRemote stays wired to
       // authClient so subsequent 1h refreshes take effect automatically.
-      store.save(
+      await authClient.saveToken(
         const SpotifyToken(
           clientId: 'client_web',
           accessToken: 'managed_v1',
@@ -537,7 +537,7 @@ void main() {
         ),
         isTrue,
       );
-      store.save(
+      await authClient.saveToken(
         const SpotifyToken(
           clientId: 'client_web',
           accessToken: 'managed_v2_refreshed',
@@ -545,7 +545,6 @@ void main() {
           expiry: 4102448400,
         ),
       );
-      webPlugin.configureAuth(tokenStore: store);
       await webPlugin.getAvailableDevices();
       expect(seenAuthHeaders.last, equals('Bearer managed_v2_refreshed'));
     });
@@ -619,7 +618,7 @@ void main() {
           httpClient: mockHttp,
         );
         final webApiClient = SpotifyWebApiClient(
-          authSession: authClient,
+          tokenProvider: authClient,
           httpClient: mockHttp,
           connectApiClient: connectApiClient,
         );
@@ -632,7 +631,7 @@ void main() {
         );
         final playerManager =
             _FakeWebPlayerManager(
-                authSession: authClient,
+                tokenProvider: authClient,
                 playerDispatcher: dispatcher,
               )
               ..active = true

@@ -9,10 +9,10 @@ import 'package:spotify_sdk_web/src/player/web_player_dispatcher.dart';
 /// Manages Spotify Web Playback SDK Player instance lifecycle and device ID.
 class WebPlayerManager {
   /// Constructor
-  new({required this.authSession, required this.playerDispatcher});
+  new({required this.tokenProvider, required this.playerDispatcher});
 
   /// Authentication token provider.
-  final SpotifyAccessTokenProvider authSession;
+  final SpotifyAccessTokenProvider tokenProvider;
 
   /// Player event dispatcher.
   final WebPlayerDispatcher playerDispatcher;
@@ -58,7 +58,7 @@ class WebPlayerManager {
         name: playerName,
         getOAuthToken: ((JSFunction callback, JSAny? t) {
           unawaited(
-            authSession.getValidAccessToken().then(
+            tokenProvider.getValidAccessToken().then(
               (value) => callback.callAsFunction(null, value.toJS),
               onError: (Object error, StackTrace _) {
                 log('Failed to resolve Web Player OAuth token: $error');

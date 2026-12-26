@@ -13,24 +13,24 @@ import 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.da
 class SpotifyWebApiClient {
   /// Creates a [SpotifyWebApiClient].
   new({
-    SpotifyAccessTokenProvider? authSession,
+    SpotifyAccessTokenProvider? tokenProvider,
     http.Client? httpClient,
     SpotifyConnectApiClient? connectApiClient,
     Logger? logger,
-  }) : _authSession =
-           authSession ??
+  }) : _tokenProvider =
+           tokenProvider ??
            SpotifyAuthClient(tokenStore: const BrowserSpotifyTokenStore()),
        _httpClient = httpClient ?? http.Client(),
        _logger = logger ?? Logger() {
     _connectApiClient =
         connectApiClient ??
         SpotifyConnectApiClient(
-          tokenProvider: _authSession,
+          tokenProvider: _tokenProvider,
           httpClient: _httpClient,
         );
   }
 
-  final SpotifyAccessTokenProvider _authSession;
+  final SpotifyAccessTokenProvider _tokenProvider;
   final http.Client _httpClient;
   final Logger _logger;
   late final SpotifyConnectApiClient _connectApiClient;

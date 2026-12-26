@@ -11,7 +11,7 @@ import 'package:spotify_sdk_platform_interface/logging/logger.dart';
 import 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.dart'
     hide PlayerOptions;
 import 'package:spotify_sdk_web/src/api/spotify_web_api_client.dart';
-import 'package:spotify_sdk_web/src/auth/oauth_window_adapter.dart';
+import 'package:spotify_sdk_web/src/auth/browser_window_adapter.dart';
 import 'package:spotify_sdk_web/src/loader/web_sdk_loader.dart';
 import 'package:spotify_sdk_web/src/player/web_player_dispatcher.dart';
 import 'package:spotify_sdk_web/src/player/web_player_manager.dart';
@@ -21,7 +21,7 @@ export 'package:spotify_sdk_platform_interface/enums/image_dimension_enum.dart';
 export 'package:spotify_sdk_platform_interface/enums/repeat_mode_enum.dart';
 export 'package:spotify_sdk_platform_interface/extensions/image_dimension_extension.dart';
 export 'package:spotify_sdk_web/src/api/spotify_web_api_client.dart';
-export 'package:spotify_sdk_web/src/auth/oauth_window_adapter.dart';
+export 'package:spotify_sdk_web/src/auth/browser_window_adapter.dart';
 export 'package:spotify_sdk_web/src/interop/web_playback_sdk.dart';
 export 'package:spotify_sdk_web/src/loader/web_sdk_loader.dart';
 export 'package:spotify_sdk_web/src/player/web_player_dispatcher.dart';
@@ -55,7 +55,7 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
        _ownsAuthClient = authClient == null {
     _authClient = authClient ?? _createAuthClient(tokenStore: tokenStore);
     _tokenProvider = _WebTokenProvider(
-      authClientGetter: () => _activeAuthClient,
+      authClientGetter: _syncAndGetAuthClient,
       externalTokenGetter: () => _externalAccessToken,
     );
     _connectApiClient =
@@ -67,7 +67,7 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     _webApiClient =
         webApiClient ??
         SpotifyWebApiClient(
-          authSession: _tokenProvider,
+          tokenProvider: _tokenProvider,
           connectApiClient: _connectApiClient,
         );
     _playerDispatcher =
@@ -84,7 +84,7 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     _playerManager =
         playerManager ??
         WebPlayerManager(
-          authSession: _tokenProvider,
+          tokenProvider: _tokenProvider,
           playerDispatcher: _playerDispatcher,
         );
   }
@@ -112,7 +112,7 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
         tokenRefreshUrl: tokenRefreshURL,
       );
 
-  SpotifyAuthClient get _activeAuthClient {
+  SpotifyAuthClient _syncAndGetAuthClient() {
     if (_ownsAuthClient) {
       _authClient
         ..tokenSwapUrl = tokenSwapURL
@@ -227,14 +227,14 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
       final trimmedExternalToken = accessToken?.trim();
       if (trimmedExternalToken == null || trimmedExternalToken.isEmpty) {
         _externalAccessToken = null;
-        await _activeAuthClient.authorize(
+        await _syncAndGetAuthClient().authorize(
           clientId: clientId,
           redirectUrl: redirectUrl,
           scopes: scopes,
           adapter: _oauthAdapter,
         );
       } else {
-        final isManagedSession = await _activeAuthClient
+        final isManagedSession = await _syncAndGetAuthClient()
             .matchesStoredAccessToken(trimmedExternalToken);
         _externalAccessToken = isManagedSession ? null : trimmedExternalToken;
       }
@@ -291,7 +291,7 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     bool showDialog = false,
   }) async {
     _externalAccessToken = null;
-    final token = await _activeAuthClient.authorize(
+    final token = await _syncAndGetAuthClient().authorize(
       clientId: clientId,
       redirectUrl: redirectUrl,
       scopes: scope ?? defaultScopes,
@@ -324,13 +324,14 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
   @override
   Future<String> getValidAccessToken({bool forceRefresh = false}) => _guard(
     'getValidAccessToken',
-    () => _activeAuthClient.getValidAccessToken(forceRefresh: forceRefresh),
+    () =>
+        _syncAndGetAuthClient().getValidAccessToken(forceRefresh: forceRefresh),
   );
 
   @override
   Future<void> clearAuth() => _guard('clearAuth', () async {
     _externalAccessToken = null;
-    await _activeAuthClient.clearToken();
+    await _syncAndGetAuthClient().clearToken();
   });
 
   @override
@@ -373,7 +374,7 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     await _sdkLoader.ensureSdkLoaded();
     _logger.i('Disconnecting from Spotify...');
     _externalAccessToken = null;
-    await _activeAuthClient.clearToken();
+    await _syncAndGetAuthClient().clearToken();
     if (_playerManager.currentPlayer == null) {
       _lastCapabilities = null;
       userStateEventController.add(

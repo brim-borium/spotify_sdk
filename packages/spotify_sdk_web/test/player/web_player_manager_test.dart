@@ -30,7 +30,7 @@ void main() {
       );
 
       manager = WebPlayerManager(
-        authSession: authClient,
+        tokenProvider: authClient,
         playerDispatcher: dispatcher,
       );
     });

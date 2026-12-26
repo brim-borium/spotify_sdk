@@ -40,7 +40,7 @@ void main() {
       });
 
       client = SpotifyWebApiClient(
-        authSession: authClient,
+        tokenProvider: authClient,
         httpClient: httpClient,
       );
     });
@@ -132,7 +132,7 @@ void main() {
       'library methods surface HTTP >= 400 errors instead of swallowing',
       () async {
         final errClient = SpotifyWebApiClient(
-          authSession: authClient,
+          tokenProvider: authClient,
           httpClient: MockClient(
             (request) async => http.Response(
               jsonEncode({
@@ -173,7 +173,7 @@ void main() {
       'playback controls surface HTTP >= 400 errors as typed exceptions',
       () async {
         final premiumClient = SpotifyWebApiClient(
-          authSession: authClient,
+          tokenProvider: authClient,
           httpClient: MockClient(
             (request) async => http.Response(
               jsonEncode({
@@ -218,7 +218,7 @@ void main() {
       'playback controls map HTTP 429 rate limit with Retry-After',
       () async {
         final rateLimitClient = SpotifyWebApiClient(
-          authSession: authClient,
+          tokenProvider: authClient,
           httpClient: MockClient(
             (request) async => http.Response(
               jsonEncode({
