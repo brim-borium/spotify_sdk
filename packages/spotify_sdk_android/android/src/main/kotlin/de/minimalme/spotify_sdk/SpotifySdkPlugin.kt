@@ -13,15 +13,17 @@ import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.PluginRegistry
 
-class SpotifySdkPlugin :
-    SpotifyHostApi,
+class SpotifySdkPlugin internal constructor(
+    val remoteManager: RemoteManager = RemoteManager(),
+) : SpotifyHostApi,
     FlutterPlugin,
     ActivityAware,
     PluginRegistry.ActivityResultListener {
 
+    constructor() : this(RemoteManager())
+
     private var activityBinding: ActivityPluginBinding? = null
-    val remoteManager = RemoteManager()
-    val authHandler = AuthHandler(remoteManager)
+    val authHandler: AuthHandler = AuthHandler { activityBinding?.activity }
     val playerHandler = PlayerHandler(remoteManager)
     val libraryHandler = LibraryHandler(remoteManager)
     val imageHandler = ImageHandler(remoteManager)
@@ -37,33 +39,33 @@ class SpotifySdkPlugin :
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
-        SpotifyHostApi.setUp(binding.binaryMessenger, null)
-        remoteManager.detachAppRemote()
-        remoteManager.applicationContext = null
+        unregisterApi(binding.binaryMessenger)
+    }
+
+    internal fun unregisterApi(binaryMessenger: BinaryMessenger) {
+        SpotifyHostApi.setUp(binaryMessenger, null)
+        remoteManager.teardown()
+        authHandler.clearPendingOperation()
     }
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
         activityBinding = binding
         binding.addActivityResultListener(this)
-        remoteManager.applicationActivity = binding.activity
     }
 
     override fun onDetachedFromActivityForConfigChanges() {
         activityBinding?.removeActivityResultListener(this)
         activityBinding = null
-        remoteManager.applicationActivity = null
     }
 
     override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) {
         activityBinding = binding
         binding.addActivityResultListener(this)
-        remoteManager.applicationActivity = binding.activity
     }
 
     override fun onDetachedFromActivity() {
         activityBinding?.removeActivityResultListener(this)
         activityBinding = null
-        remoteManager.applicationActivity = null
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
@@ -74,7 +76,7 @@ class SpotifySdkPlugin :
     override fun connectToSpotifyRemote(
         request: ConnectRequestDto,
         callback: (Result<Boolean>) -> Unit,
-    ) = authHandler.connectToSpotify(request, callback)
+    ) = remoteManager.connect(request, callback)
 
     override fun authorizePkce(
         request: PkceAuthRequestDto,
@@ -86,10 +88,10 @@ class SpotifySdkPlugin :
         callback: (Result<String>) -> Unit,
     ) = authHandler.getSwapToken(request, callback)
 
-    override fun isSpotifyInstalled(): Boolean = authHandler.isSpotifyInstalled()
+    override fun isSpotifyInstalled(): Boolean = remoteManager.isSpotifyInstalled()
 
     override fun disconnect(callback: (Result<Boolean>) -> Unit) =
-        authHandler.disconnectFromSpotify(callback)
+        remoteManager.disconnect(callback)
 
     // Playback & Controls
     override fun getCrossFadeState(callback: (Result<CrossfadeStateDto?>) -> Unit) =

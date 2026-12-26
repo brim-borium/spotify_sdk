@@ -3,18 +3,17 @@ package de.minimalme.spotify_sdk.subscriptions
 import com.spotify.protocol.client.Subscription
 import de.minimalme.spotify_sdk.SpotifySdkApiPigeonEventSink
 
-abstract class BaseSubscriptionChannel<Api : Any, SdkEvent : Any, Dto : Any>(
+class AppRemoteSubscriptionChannel<Api : Any, SdkEvent : Any, Dto : Any>(
     private var api: Api? = null,
     private val errorCode: String,
     private val errorMessage: String,
+    private val createSubscription: (Api) -> Subscription<SdkEvent>,
+    private val mapEvent: (SdkEvent) -> Dto,
 ) {
 
     private var eventSink: SpotifySdkApiPigeonEventSink<Dto>? = null
     private var subscription: Subscription<SdkEvent>? = null
     private var failedApi: Api? = null
-
-    protected abstract fun createSubscription(api: Api): Subscription<SdkEvent>
-    protected abstract fun mapEvent(event: SdkEvent): Dto
 
     fun attachApi(newApi: Api?) {
         api = newApi
@@ -43,6 +42,11 @@ abstract class BaseSubscriptionChannel<Api : Any, SdkEvent : Any, Dto : Any>(
                 eventSink = null
             }
         }
+    }
+
+    fun clearSink() {
+        cancelSubscription()
+        eventSink = null
     }
 
     private fun subscribe(currentApi: Api, sink: SpotifySdkApiPigeonEventSink<Dto>) {
