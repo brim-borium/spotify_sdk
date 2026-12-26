@@ -1,6 +1,6 @@
 name: spotify_sdk_auth
 description: Pure-Dart, WASM-compatible Spotify OAuth 2.0 PKCE authentication, automatic token refresh, pluggable storage, and loopback callback handling.
-version: 5.0.0-dev.2
+version: 5.0.0-dev.3
 homepage: https://github.com/brim-borium/spotify_sdk
 repository: https://github.com/brim-borium/spotify_sdk/tree/main/packages/spotify_sdk_auth
 issue_tracker: https://github.com/brim-borium/spotify_sdk/issues
