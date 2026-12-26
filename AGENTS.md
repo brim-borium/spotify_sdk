@@ -34,7 +34,7 @@ Use the Flutter SDK pinned in [.fvmrc](.fvmrc) (via `.fvm/flutter_sdk/bin` or `f
 3. **Tests**: `melos run test:all` (plus `melos run test:ios` on macOS)
 4. **Code Generation**: `melos run generate:all`
 5. **README Sync**: `melos run sync:readme`
-6. **Pub Score Verification**: `melos run pana`
+6. **Pub Score Verification (CI / release only)**: `melos run pana` — skip during local development; CI runs it automatically on PRs and releases (run locally with `--scope=<pkg>` only when diagnosing a `pana` failure or preparing a release)
 7. **Manual Verification**: Run companion demo app in [example/](packages/spotify_sdk/example)
 
 ---

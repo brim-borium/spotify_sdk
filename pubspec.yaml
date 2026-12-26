@@ -81,9 +81,10 @@ melos:
       description: Run dry-run publish validation across all 6 publishable packages (including already-published versions).
 
     pana:
-      run: |
-        for pkg in packages/spotify_sdk packages/spotify_sdk_auth packages/spotify_sdk_platform_interface packages/spotify_sdk_android packages/spotify_sdk_ios packages/spotify_sdk_web; do
-          echo "Verifying Pana score for $pkg..."
-          (cd "$pkg" && ../../.github/scripts/verify_pub_score.sh 160) || exit 1
-        done
-      description: Verify 160/160 pub.dev scores across all publishable packages using pana.
+      exec:
+        command: $MELOS_ROOT_PATH/.github/scripts/verify_pub_score.sh 160
+        concurrency: 1
+        failFast: true
+      packageFilters:
+        noPrivate: true
+      description: Verify 160/160 pub.dev scores across publishable packages using pana (CI / release; supports --scope=<pkg> and --diff=<ref>).

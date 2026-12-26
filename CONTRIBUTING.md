@@ -31,8 +31,8 @@ Thank you for contributing to `spotify_sdk`.
    melos run analyze
    melos run test:all
    melos run test:ios   # macOS only
-   melos run pana
    ```
+   > **Note:** `melos run pana` runs automatically in CI on pull requests and releases — you do not need to run it locally during normal development (use `melos run pana --scope=<package>` if you need to debug a specific package's score locally).
 9. Open the pull request and confirm all CI checks pass.
 
 ## License
