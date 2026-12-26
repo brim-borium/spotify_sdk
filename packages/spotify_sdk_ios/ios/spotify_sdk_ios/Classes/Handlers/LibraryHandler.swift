@@ -9,7 +9,7 @@ class LibraryHandler: NSObject {
         super.init()
     }
 
-    private func voidCallback(_ completion: @escaping (Result<Void, Error>) -> Void) -> SPTAppRemoteCallback {
+    private static func voidCallback(_ completion: @escaping (Result<Void, Error>) -> Void) -> SPTAppRemoteCallback {
         return { _, error in
             if let error = error {
                 completion(.failure(SpotifyErrorMapper.makeError(code: SpotifyErrorCode.libraryError, message: error.localizedDescription)))
@@ -23,60 +23,86 @@ class LibraryHandler: NSObject {
         spotifyUri: String,
         completion: @escaping (Result<Void, Error>) -> Void
     ) {
-        guard let appRemote = remoteManager.appRemote else {
-            completion(.failure(SpotifyErrorMapper.notConnectedError()))
-            return
+        remoteManager.withUserAPI(completion: completion) { userAPI in
+            userAPI.addItemToLibrary(withURI: spotifyUri, callback: LibraryHandler.voidCallback(completion))
         }
-        appRemote.userAPI?.addItemToLibrary(withURI: spotifyUri, callback: voidCallback(completion))
     }
 
     func removeFromLibrary(
         spotifyUri: String,
         completion: @escaping (Result<Void, Error>) -> Void
     ) {
-        guard let appRemote = remoteManager.appRemote else {
-            completion(.failure(SpotifyErrorMapper.notConnectedError()))
-            return
+        remoteManager.withUserAPI(completion: completion) { userAPI in
+            userAPI.removeItemFromLibrary(withURI: spotifyUri, callback: LibraryHandler.voidCallback(completion))
         }
-        appRemote.userAPI?.removeItemFromLibrary(withURI: spotifyUri, callback: voidCallback(completion))
     }
 
     func getCapabilities(completion: @escaping (Result<CapabilitiesDto?, Error>) -> Void) {
-        guard let appRemote = remoteManager.appRemote else {
-            completion(.failure(SpotifyErrorMapper.notConnectedError()))
-            return
+        remoteManager.withUserAPI(
+            errorCode: SpotifyErrorCode.getCapabilitiesError,
+            completion: completion
+        ) { userAPI in
+            userAPI.fetchCapabilities { capabilitiesResult, error in
+                guard error == nil else {
+                    completion(
+                        .failure(
+                            SpotifyErrorMapper.makeError(
+                                code: SpotifyErrorCode.getCapabilitiesError,
+                                message: error?.localizedDescription ?? ""
+                            )
+                        )
+                    )
+                    return
+                }
+                guard let userCapabilities = capabilitiesResult as? SPTAppRemoteUserCapabilities else {
+                    completion(
+                        .failure(
+                            SpotifyErrorMapper.makeError(
+                                code: SpotifyErrorCode.getCapabilitiesError,
+                                message: "Capabilities result is empty"
+                            )
+                        )
+                    )
+                    return
+                }
+                completion(.success(SpotifyDtoMapper.capabilitiesDto(userCapabilities)))
+            }
         }
-        appRemote.userAPI?.fetchCapabilities(callback: { (capabilitiesResult, error) in
-            guard error == nil else {
-                completion(.failure(SpotifyErrorMapper.makeError(code: "getCapabilitiesError", message: error?.localizedDescription ?? "")))
-                return
-            }
-            guard let userCapabilities = capabilitiesResult as? SPTAppRemoteUserCapabilities else {
-                completion(.failure(SpotifyErrorMapper.makeError(code: "getCapabilitiesError", message: "Capabilities result is empty")))
-                return
-            }
-            completion(.success(SpotifyDtoMapper.capabilitiesDto(userCapabilities)))
-        })
     }
 
     func getLibraryState(
         spotifyUri: String,
         completion: @escaping (Result<LibraryStateDto?, Error>) -> Void
     ) {
-        guard let appRemote = remoteManager.appRemote else {
-            completion(.failure(SpotifyErrorMapper.notConnectedError()))
-            return
+        remoteManager.withUserAPI(
+            errorCode: SpotifyErrorCode.fetchLibraryStateError,
+            completion: completion
+        ) { userAPI in
+            userAPI.fetchLibraryState(forURI: spotifyUri) { libraryStateResult, error in
+                guard error == nil else {
+                    completion(
+                        .failure(
+                            SpotifyErrorMapper.makeError(
+                                code: SpotifyErrorCode.fetchLibraryStateError,
+                                message: error?.localizedDescription ?? ""
+                            )
+                        )
+                    )
+                    return
+                }
+                guard let libraryState = libraryStateResult as? SPTAppRemoteLibraryState else {
+                    completion(
+                        .failure(
+                            SpotifyErrorMapper.makeError(
+                                code: SpotifyErrorCode.fetchLibraryStateError,
+                                message: "LibraryState result is empty"
+                            )
+                        )
+                    )
+                    return
+                }
+                completion(.success(SpotifyDtoMapper.libraryStateDto(libraryState)))
+            }
         }
-        appRemote.userAPI?.fetchLibraryState(forURI: spotifyUri, callback: { libraryStateResult, error in
-            guard error == nil else {
-                completion(.failure(SpotifyErrorMapper.makeError(code: "fetchLibraryStateError", message: error?.localizedDescription ?? "")))
-                return
-            }
-            guard let libraryState = libraryStateResult as? SPTAppRemoteLibraryState else {
-                completion(.failure(SpotifyErrorMapper.makeError(code: "fetchLibraryStateError", message: "LibraryState result is empty")))
-                return
-            }
-            completion(.success(SpotifyDtoMapper.libraryStateDto(libraryState)))
-        })
     }
 }

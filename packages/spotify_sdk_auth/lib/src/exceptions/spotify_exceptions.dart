@@ -172,7 +172,10 @@ abstract class SpotifyException implements Exception {
         codeLower.contains('not ready') ||
         codeLower.contains('so_error') ||
         codeLower.contains('econnrefused') ||
-        codeLower.contains('epipe')) {
+        codeLower.contains('epipe') ||
+        codeLower.contains('switchtolocaldevice') ||
+        codeLower.contains('remoteservice') ||
+        codeLower.contains('offlinemode')) {
       return SpotifyConnectionException(
         msg,
         code: code,
@@ -206,7 +209,9 @@ abstract class SpotifyException implements Exception {
         codeLower.contains('seek') ||
         codeLower.contains('shuffle') ||
         codeLower.contains('repeat') ||
-        codeLower.contains('queue')) {
+        codeLower.contains('queue') ||
+        codeLower.contains('crossfade') ||
+        codeLower.contains('content')) {
       return SpotifyPlaybackException(
         msg,
         code: code,
@@ -215,7 +220,9 @@ abstract class SpotifyException implements Exception {
       );
     }
 
-    if (codeLower.contains('unimplemented') || codeLower == 'channel-error') {
+    if (codeLower.contains('unimplemented') ||
+        codeLower.contains('unsupportedfeature') ||
+        codeLower == 'channel-error') {
       return SpotifyUnimplementedException(
         msg,
         code: code,

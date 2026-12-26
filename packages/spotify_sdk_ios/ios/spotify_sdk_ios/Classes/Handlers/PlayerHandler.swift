@@ -9,32 +9,56 @@ class PlayerHandler: NSObject {
         super.init()
     }
 
-    private func voidCallback(_ completion: @escaping (Result<Void, Error>) -> Void) -> SPTAppRemoteCallback {
+    private static func voidCallback(
+        errorCode: String = SpotifyErrorCode.playerApiError,
+        _ completion: @escaping (Result<Void, Error>) -> Void
+    ) -> SPTAppRemoteCallback {
         return { _, error in
             if let error = error {
-                completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: error.localizedDescription)))
+                completion(.failure(SpotifyErrorMapper.makeError(code: errorCode, message: error.localizedDescription)))
             } else {
                 completion(.success(()))
             }
         }
     }
 
-    func getPlayerState(completion: @escaping (Result<PlayerStateDto?, Error>) -> Void) {
-        guard let appRemote = remoteManager.appRemote else {
-            completion(.failure(SpotifyErrorMapper.notConnectedError()))
-            return
+    private func withPlayerState<T>(
+        completion: @escaping (Result<T, Error>) -> Void,
+        _ block: @escaping (SPTAppRemotePlayerState, SPTAppRemotePlayerAPI) -> Void
+    ) {
+        remoteManager.withPlayerAPI(completion: completion) { playerAPI in
+            playerAPI.getPlayerState { playerState, error in
+                guard error == nil else {
+                    completion(
+                        .failure(
+                            SpotifyErrorMapper.makeError(
+                                code: SpotifyErrorCode.playerApiError,
+                                message: error?.localizedDescription ?? ""
+                            )
+                        )
+                    )
+                    return
+                }
+                guard let playerState = playerState as? SPTAppRemotePlayerState else {
+                    completion(
+                        .failure(
+                            SpotifyErrorMapper.makeError(
+                                code: SpotifyErrorCode.playerApiError,
+                                message: "PlayerState is empty"
+                            )
+                        )
+                    )
+                    return
+                }
+                block(playerState, playerAPI)
+            }
         }
-        appRemote.playerAPI?.getPlayerState({ (playerState, error) in
-            guard error == nil else {
-                completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: error?.localizedDescription ?? "")))
-                return
-            }
-            guard let playerState = playerState as? SPTAppRemotePlayerState else {
-                completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: "PlayerState is empty")))
-                return
-            }
+    }
+
+    func getPlayerState(completion: @escaping (Result<PlayerStateDto?, Error>) -> Void) {
+        withPlayerState(completion: completion) { playerState, _ in
             completion(.success(SpotifyDtoMapper.playerStateDto(playerState)))
-        })
+        }
     }
 
     func play(
@@ -42,54 +66,42 @@ class PlayerHandler: NSObject {
         asRadio: Bool,
         completion: @escaping (Result<Void, Error>) -> Void
     ) {
-        guard let appRemote = remoteManager.appRemote else {
-            completion(.failure(SpotifyErrorMapper.notConnectedError()))
-            return
+        remoteManager.withPlayerAPI(completion: completion) { playerAPI in
+            playerAPI.play(spotifyUri, asRadio: asRadio, callback: PlayerHandler.voidCallback(completion))
         }
-        appRemote.playerAPI?.play(spotifyUri, asRadio: asRadio, callback: voidCallback(completion))
     }
 
     func pause(completion: @escaping (Result<Void, Error>) -> Void) {
-        guard let appRemote = remoteManager.appRemote else {
-            completion(.failure(SpotifyErrorMapper.notConnectedError()))
-            return
+        remoteManager.withPlayerAPI(completion: completion) { playerAPI in
+            playerAPI.pause(PlayerHandler.voidCallback(completion))
         }
-        appRemote.playerAPI?.pause(voidCallback(completion))
     }
 
     func resume(completion: @escaping (Result<Void, Error>) -> Void) {
-        guard let appRemote = remoteManager.appRemote else {
-            completion(.failure(SpotifyErrorMapper.notConnectedError()))
-            return
+        remoteManager.withPlayerAPI(completion: completion) { playerAPI in
+            playerAPI.resume(PlayerHandler.voidCallback(completion))
         }
-        appRemote.playerAPI?.resume(voidCallback(completion))
     }
 
     func queueTrack(
         spotifyUri: String,
         completion: @escaping (Result<Void, Error>) -> Void
     ) {
-        guard let appRemote = remoteManager.appRemote else {
-            completion(.failure(SpotifyErrorMapper.notConnectedError()))
-            return
+        remoteManager.withPlayerAPI(completion: completion) { playerAPI in
+            playerAPI.enqueueTrackUri(spotifyUri, callback: PlayerHandler.voidCallback(completion))
         }
-        appRemote.playerAPI?.enqueueTrackUri(spotifyUri, callback: voidCallback(completion))
     }
 
     func skipNext(completion: @escaping (Result<Void, Error>) -> Void) {
-        guard let appRemote = remoteManager.appRemote else {
-            completion(.failure(SpotifyErrorMapper.notConnectedError()))
-            return
+        remoteManager.withPlayerAPI(completion: completion) { playerAPI in
+            playerAPI.skip(toNext: PlayerHandler.voidCallback(completion))
         }
-        appRemote.playerAPI?.skip(toNext: voidCallback(completion))
     }
 
     func skipPrevious(completion: @escaping (Result<Void, Error>) -> Void) {
-        guard let appRemote = remoteManager.appRemote else {
-            completion(.failure(SpotifyErrorMapper.notConnectedError()))
-            return
+        remoteManager.withPlayerAPI(completion: completion) { playerAPI in
+            playerAPI.skip(toPrevious: PlayerHandler.voidCallback(completion))
         }
-        appRemote.playerAPI?.skip(toPrevious: voidCallback(completion))
     }
 
     func skipToIndex(
@@ -97,134 +109,123 @@ class PlayerHandler: NSObject {
         trackIndex: Int64,
         completion: @escaping (Result<Void, Error>) -> Void
     ) {
-        guard let appRemote = remoteManager.appRemote else {
-            completion(.failure(SpotifyErrorMapper.notConnectedError()))
-            return
+        remoteManager.withContentAPI(
+            errorCode: SpotifyErrorCode.playerApiError,
+            completion: completion
+        ) { contentAPI in
+            remoteManager.withPlayerAPI(
+                errorCode: SpotifyErrorCode.playerApiError,
+                completion: completion
+            ) { playerAPI in
+                let index = Int(trackIndex)
+                contentAPI.fetchContentItem(forURI: spotifyUri) { contentItemResult, error in
+                    guard error == nil else {
+                        completion(
+                            .failure(
+                                SpotifyErrorMapper.makeError(
+                                    code: SpotifyErrorCode.playerApiError,
+                                    message: error?.localizedDescription ?? ""
+                                )
+                            )
+                        )
+                        return
+                    }
+                    guard let contentItem = contentItemResult as? SPTAppRemoteContentItem else {
+                        completion(.failure(SpotifyErrorMapper.argumentError("No URI was specified")))
+                        return
+                    }
+                    playerAPI.play(
+                        contentItem,
+                        skipToTrackIndex: index,
+                        callback: PlayerHandler.voidCallback(completion)
+                    )
+                }
+            }
         }
-        let index = Int(trackIndex)
-        appRemote.contentAPI?.fetchContentItem(forURI: spotifyUri, callback: { [weak self] (contentItemResult, error) in
-            guard let self = self else { return }
-            guard error == nil else {
-                completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: error?.localizedDescription ?? "")))
-                return
-            }
-            guard let contentItem = contentItemResult as? SPTAppRemoteContentItem else {
-                completion(.failure(SpotifyErrorMapper.argumentError("No URI was specified")))
-                return
-            }
-            appRemote.playerAPI?.play(contentItem, skipToTrackIndex: index, callback: self.voidCallback(completion))
-        })
     }
 
     func seekTo(
         positionedMilliseconds: Int64,
         completion: @escaping (Result<Void, Error>) -> Void
     ) {
-        guard let appRemote = remoteManager.appRemote else {
-            completion(.failure(SpotifyErrorMapper.notConnectedError()))
-            return
+        remoteManager.withPlayerAPI(completion: completion) { playerAPI in
+            playerAPI.seek(
+                toPosition: Int(positionedMilliseconds),
+                callback: PlayerHandler.voidCallback(completion)
+            )
         }
-        appRemote.playerAPI?.seek(toPosition: Int(positionedMilliseconds), callback: voidCallback(completion))
     }
 
     func seekToRelativePosition(
         relativeMilliseconds: Int64,
         completion: @escaping (Result<Void, Error>) -> Void
     ) {
-        guard let appRemote = remoteManager.appRemote else {
-            completion(.failure(SpotifyErrorMapper.notConnectedError()))
-            return
-        }
-        appRemote.playerAPI?.getPlayerState({ [weak self] (playerState, error) in
-            guard let self = self else { return }
-            guard error == nil else {
-                completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: error?.localizedDescription ?? "")))
-                return
-            }
-            guard let playerState = playerState as? SPTAppRemotePlayerState else {
-                completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: "PlayerState is empty")))
-                return
-            }
+        withPlayerState(completion: completion) { playerState, playerAPI in
             let targetPos = max(0, playerState.playbackPosition + Int(relativeMilliseconds))
-            appRemote.playerAPI?.seek(toPosition: targetPos, callback: self.voidCallback(completion))
-        })
+            playerAPI.seek(toPosition: targetPos, callback: PlayerHandler.voidCallback(completion))
+        }
     }
 
     func getCrossfadeState(completion: @escaping (Result<CrossfadeStateDto?, Error>) -> Void) {
-        guard let appRemote = remoteManager.appRemote else {
-            completion(.failure(SpotifyErrorMapper.notConnectedError()))
-            return
+        remoteManager.withPlayerAPI(completion: completion) { playerAPI in
+            playerAPI.getCrossfadeState { crossfadeState, error in
+                guard error == nil else {
+                    completion(
+                        .failure(
+                            SpotifyErrorMapper.makeError(
+                                code: SpotifyErrorCode.playerApiError,
+                                message: error?.localizedDescription ?? ""
+                            )
+                        )
+                    )
+                    return
+                }
+                guard let crossfadeState = crossfadeState as? SPTAppRemoteCrossfadeState else {
+                    completion(
+                        .failure(
+                            SpotifyErrorMapper.makeError(
+                                code: SpotifyErrorCode.playerApiError,
+                                message: "CrossfadeState is empty"
+                            )
+                        )
+                    )
+                    return
+                }
+                completion(.success(SpotifyDtoMapper.crossfadeStateDto(crossfadeState)))
+            }
         }
-        appRemote.playerAPI?.getCrossfadeState({ (crossfadeState, error) in
-            guard error == nil else {
-                completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: error?.localizedDescription ?? "")))
-                return
-            }
-            guard let crossfadeState = crossfadeState as? SPTAppRemoteCrossfadeState else {
-                completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: "CrossfadeState is empty")))
-                return
-            }
-            completion(.success(SpotifyDtoMapper.crossfadeStateDto(crossfadeState)))
-        })
     }
 
     func setShuffle(
         shuffle: Bool,
         completion: @escaping (Result<Void, Error>) -> Void
     ) {
-        guard let appRemote = remoteManager.appRemote else {
-            completion(.failure(SpotifyErrorMapper.notConnectedError()))
-            return
+        remoteManager.withPlayerAPI(completion: completion) { playerAPI in
+            playerAPI.setShuffle(shuffle, callback: PlayerHandler.voidCallback(completion))
         }
-        appRemote.playerAPI?.setShuffle(shuffle, callback: voidCallback(completion))
     }
 
     func toggleShuffle(completion: @escaping (Result<Void, Error>) -> Void) {
-        guard let appRemote = remoteManager.appRemote else {
-            completion(.failure(SpotifyErrorMapper.notConnectedError()))
-            return
-        }
-        appRemote.playerAPI?.getPlayerState({ [weak self] (playerState, error) in
-            guard let self = self else { return }
-            guard error == nil else {
-                completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: error?.localizedDescription ?? "")))
-                return
-            }
-            guard let playerState = playerState as? SPTAppRemotePlayerState else {
-                completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: "PlayerState is empty")))
-                return
-            }
+        withPlayerState(completion: completion) { playerState, playerAPI in
             let currentShuffle = playerState.playbackOptions.isShuffling
-            appRemote.playerAPI?.setShuffle(!currentShuffle, callback: self.voidCallback(completion))
-        })
+            playerAPI.setShuffle(!currentShuffle, callback: PlayerHandler.voidCallback(completion))
+        }
     }
 
     func setRepeatMode(
         repeatMode: RepeatModeDto,
         completion: @escaping (Result<Void, Error>) -> Void
     ) {
-        guard let appRemote = remoteManager.appRemote else {
-            completion(.failure(SpotifyErrorMapper.notConnectedError()))
-            return
+        remoteManager.withPlayerAPI(completion: completion) { playerAPI in
+            playerAPI.setRepeatMode(
+                SpotifyDtoMapper.sdkRepeatMode(repeatMode),
+                callback: PlayerHandler.voidCallback(completion)
+            )
         }
-        appRemote.playerAPI?.setRepeatMode(SpotifyDtoMapper.sdkRepeatMode(repeatMode), callback: voidCallback(completion))
     }
 
     func toggleRepeat(completion: @escaping (Result<Void, Error>) -> Void) {
-        guard let appRemote = remoteManager.appRemote else {
-            completion(.failure(SpotifyErrorMapper.notConnectedError()))
-            return
-        }
-        appRemote.playerAPI?.getPlayerState({ [weak self] (playerState, error) in
-            guard let self = self else { return }
-            guard error == nil else {
-                completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: error?.localizedDescription ?? "")))
-                return
-            }
-            guard let playerState = playerState as? SPTAppRemotePlayerState else {
-                completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: "PlayerState is empty")))
-                return
-            }
+        withPlayerState(completion: completion) { playerState, playerAPI in
             let nextMode: SPTAppRemotePlaybackOptionsRepeatMode
             switch playerState.playbackOptions.repeatMode {
             case .off: nextMode = .context
@@ -232,32 +233,26 @@ class PlayerHandler: NSObject {
             case .track: nextMode = .off
             @unknown default: nextMode = .off
             }
-            appRemote.playerAPI?.setRepeatMode(nextMode, callback: self.voidCallback(completion))
-        })
+            playerAPI.setRepeatMode(nextMode, callback: PlayerHandler.voidCallback(completion))
+        }
     }
 
     func setPodcastPlaybackSpeed(
         speed: PodcastPlaybackSpeedDto,
         completion: @escaping (Result<Void, Error>) -> Void
     ) {
-        guard let appRemote = remoteManager.appRemote else {
-            completion(.failure(SpotifyErrorMapper.notConnectedError()))
-            return
-        }
         let sdkSpeed = SpotifyDtoMapper.podcastPlaybackSpeed(speed)
-        appRemote.playerAPI?.setPodcastPlaybackSpeed(sdkSpeed) { _, error in
-            if let error = error {
-                completion(
-                    .failure(
-                        SpotifyErrorMapper.makeError(
-                            code: SpotifyErrorCode.setPodcastPlaybackSpeedError,
-                            message: error.localizedDescription
-                        )
-                    )
+        remoteManager.withPlayerAPI(
+            errorCode: SpotifyErrorCode.setPodcastPlaybackSpeedError,
+            completion: completion
+        ) { playerAPI in
+            playerAPI.setPodcastPlaybackSpeed(
+                sdkSpeed,
+                callback: PlayerHandler.voidCallback(
+                    errorCode: SpotifyErrorCode.setPodcastPlaybackSpeedError,
+                    completion
                 )
-            } else {
-                completion(.success(()))
-            }
+            )
         }
     }
 
