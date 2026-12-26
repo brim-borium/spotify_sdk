@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Spotify OAuth Callback</title>
+  <script>
+    if (window.opener && (window.location.search.includes('code=') || window.location.search.includes('error='))) {
+      window.opener.postMessage(window.location.search, window.location.origin);
+      window.close();
+    } else if (window.opener) {
+      window.close();
+    }
+  </script>
+</head>
+<body>
+  <p>Completing Spotify authentication&hellip; You may close this window.</p>
+</body>
+</html>

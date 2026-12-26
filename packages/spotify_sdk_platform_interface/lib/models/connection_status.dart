@@ -1,4 +1,5 @@
 import 'package:json_annotation/json_annotation.dart';
+import 'package:meta/meta.dart';
 import 'package:spotify_sdk_platform_interface/enums/connection_state_enum.dart';
 
 part 'connection_status.g.dart';
@@ -7,10 +8,11 @@ Object? _readConnectionState(Map map, String key) =>
     map['state'] ?? (map['connected'] == true ? 'connected' : 'disconnected');
 
 /// The connection status of the Spotify SDK.
+@immutable
 @JsonSerializable()
 class ConnectionStatus {
   /// Constructor for [ConnectionStatus].
-  new(
+  const new(
     this.message,
     this.errorCode,
     this.errorDetails, {
@@ -61,4 +63,31 @@ class ConnectionStatus {
 
   /// Converts a [ConnectionStatus] to a [Map<String, dynamic>].
   Map<String, dynamic> toJson() => _$ConnectionStatusToJson(this);
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ConnectionStatus &&
+          other.connected == connected &&
+          other.state == state &&
+          other.reconnectAttempt == reconnectAttempt &&
+          other.message == message &&
+          other.errorCode == errorCode &&
+          other.errorDetails == errorDetails;
+
+  @override
+  int get hashCode => Object.hash(
+    connected,
+    state,
+    reconnectAttempt,
+    message,
+    errorCode,
+    errorDetails,
+  );
+
+  @override
+  String toString() =>
+      'ConnectionStatus(connected: $connected, state: $state, '
+      'reconnectAttempt: $reconnectAttempt, message: $message, '
+      'errorCode: $errorCode)';
 }

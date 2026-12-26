@@ -58,9 +58,12 @@ class WebPlayerManager {
         name: playerName,
         getOAuthToken: ((JSFunction callback, JSAny? t) {
           unawaited(
-            authSession.getValidAccessToken().then((value) {
-              callback.callAsFunction(null, value.toJS);
-            }),
+            authSession.getValidAccessToken().then(
+              (value) => callback.callAsFunction(null, value.toJS),
+              onError: (Object error, StackTrace _) {
+                log('Failed to resolve Web Player OAuth token: $error');
+              },
+            ),
           );
         }).toJS,
       ),

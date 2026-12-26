@@ -7,7 +7,7 @@ import 'package:json_annotation/json_annotation.dart';
 /// Android-specific values: [automotive], [wake], [sleep] (fall back to
 /// default on iOS).
 /// iOS-specific values: [gaming] (falls back to default on Android).
-enum ContentType {
+enum SpotifyContentType {
   /// Default home/recommended feed.
   @JsonValue('default')
   defaultType,

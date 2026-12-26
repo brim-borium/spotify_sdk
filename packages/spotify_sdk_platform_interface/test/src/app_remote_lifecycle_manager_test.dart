@@ -147,7 +147,7 @@ void main() {
         equals(SpotifyConnectionState.disconnected),
       );
 
-      final reconnecting = ConnectionStatus(
+      const reconnecting = ConnectionStatus(
         'Reconnecting...',
         'SpotifyDisconnectedException',
         'idle timeout',

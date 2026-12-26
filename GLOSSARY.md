@@ -1,52 +1,113 @@
-# Domain Context: Spotify Client Integration
+# Spotify Client Integration
 
-This document defines the shared domain vocabulary, boundaries, and architectural patterns used across the `spotify_sdk` workspace.
+The shared domain vocabulary for authenticating users, controlling Spotify playback, and browsing App Remote content across Android, iOS, and Web.
 
-## Bounded Context
+## Language
 
-The entire repository operates under a single bounded context: **Spotify Client Integration**. This context maps native platform capabilities to a unified Flutter interface, supporting two primary capabilities:
+### Connection and lifecycle
 
-1. **App Remote Connection**: Managing local IPC connection to the Spotify player app on mobile, or instantiating/controlling the Web Playback SDK on Web.
-2. **Serverless PKCE Auth & Token Swap Flow**: The OAuth credential retrieval path, supporting serverless OAuth 2.0 PKCE with refreshable `SpotifyToken` bundles across Android (`AuthorizationResponse.Type.CODE` + `PKCEInformation.sha256`), iOS (silent `ASWebAuthenticationSession`), and Web (`SpotifySdk.authorize`, `SpotifySdk.getAccessToken`, `SpotifySdk.getValidAccessToken`, `SpotifySdk.configureAuth`), separate backend Token Swap codes (`getSwapToken`), and native installation checks (`isSpotifyInstalled`).
+**App Remote**:
+The local inter-process communication bridge to the installed Spotify mobile app for playback control, state observation, and **Content Item** browsing.
+_Avoid_: Remote API, IPC client, mobile player
 
-## Glossary
+**Web Playback Player**:
+The browser-hosted Spotify audio player instantiated on Web, addressable as a **Spotify Connect Device** with a configurable display name.
+_Avoid_: Browser remote, web IPC, HTML player
 
-To avoid ambiguity, the codebase aligns on the following terminology:
+**Connection State**:
+The deterministic lifecycle phase of an **App Remote** or **Web Playback Player** session: `connecting`, `connected`, `reconnecting`, or `disconnected`.
+_Avoid_: Connection phase, link status, ready state
 
-*   **App Remote Connection State** (represented in code by `ConnectionStatus`): Indicates whether the client app's connection to the local Spotify player service is active (`connected: true`) or not, along with optional native error codes.
-*   **User Session Status** (represented in code by `UserStatus`): Indicates the authentication state of the Spotify app on the device. Distinguishes logged-in state (`code: 0`, `isLoggedIn() == true`) from unauthenticated state (`code: 1`).
-*   **User Playback Capabilities** (represented in code by `Capabilities`): Refers to the product level/tier of the user (e.g. Free vs. Premium), specifically whether they can play tracks on demand (`canPlayOnDemand`).
-*   **Player State**: The dynamic, instantaneous playback status of the active player session. It tracks play/pause state, speed, time position, active track metadata, shuffle/repeat configurations (Player Options), and operation limitations (Player Restrictions).
-*   **Player Context** (represented in code by `PlayerContext`): The catalog container source holding the active item. Specifies display titles, container Spotify URI, and container type (`album`, `playlist`, `artist`, `show`).
-*   **Playable Item** (represented in code by `Track`): The active playable audio entity, encompassing both Music Tracks (`isEpisode: false`) and Podcast Episodes (`isEpisode: true`). May include a `linkedFromUri` when canonical track relinking occurs across geographic regions.
-*   **Crossfade Configuration**: The user setting determining if playback transitions between subsequent tracks overlap smoothly, defined by an enablement flag and transition duration.
-*   **Library State**: The status indicating whether a given Spotify resource is currently saved to the user's personal collection/library (`isSaved`) and whether the user's account tier allows saving this type of item (`canSave`).
-*   **Spotify URI**: A unique, resource-specific identifier string (e.g., `spotify:track:<id>`, `spotify:album:<id>`, `spotify:playlist:<id>`) used across all platform implementations to target playback, queueing, or library actions.
-*   **Podcast Playback Speed** (represented in code by `PodcastPlaybackSpeed`): Discrete playback rate multipliers applied exclusively during podcast episode playback.
-*   **Repeat Mode** (represented in code by `SpotifyRepeatMode`): The loop behavior of the current playback queue (`off`, `track`, `context`).
-*   **Player Options**: Toggleable flags governing player behavior, including shuffle state (`isShuffling`) and repeat mode (`repeatMode`).
-*   **Player Restrictions**: Operation permissions dictated by user subscription tier or resource licensing (e.g., `canSkipNext`, `canSeek`, `canToggleShuffle`).
-*   **Artwork Image**: Refers to raw cover art assets. Represented by a persistent identifier (`ImageUri.raw`) and requested at specific resolution constraints (`ImageDimension`: `large`, `medium`, `small`, `thumbnail`).
-*   **Domain Exceptions** (represented in code by `SpotifyException`): Strongly-typed domain errors categorized by failure context (`SpotifyAuthenticationException`, `SpotifyUserCancelledException`, `SpotifyNotInstalledException`, `SpotifyPremiumRequiredException`, `SpotifyRateLimitException`, `SpotifyQuotaExceededException`, `SpotifyConnectionException`, `SpotifyPlaybackException`, `SpotifyLibraryException`, `SpotifyImageException`, `SpotifyUnimplementedException`, `SpotifyGeneralException`) with underlying `cause` preservation and HTTP `Retry-After` support for rate limits and rolling quota exhaustion.
+**Connection Status**:
+The observable snapshot of an **App Remote** or **Web Playback Player** session, combining its active **Connection State**, reconnect attempt count, and any error details.
+_Avoid_: Connection info, socket status, link state
 
-## Deep Modules & Package Boundaries
+**Reconnect Policy**:
+Opt-in rules governing automatic exponential-backoff retries and foreground app-resume recovery after a non-terminal **App Remote** disconnect.
+_Avoid_: Retry config, backoff settings, auto-connect options
 
-For coding standards, channel synchronization, serialization, and exception rules, see [CODING_STANDARDS.md](CODING_STANDARDS.md).
+### Authentication
 
-1.  **Federated Monorepo Structure**: 
-    *   [spotify_sdk](packages/spotify_sdk): The public user-facing API package.
-    *   [spotify_sdk_auth](packages/spotify_sdk_auth): Pure-Dart, WASM-compatible OAuth 2.0 PKCE authentication, single-flight token refresh (`SpotifyAuthClient`, `SpotifyAccessTokenProvider`), pluggable `SpotifyTokenStore`, desktop `LoopbackOAuthAdapter`, redirect URI validation, and pure-Dart `SpotifyException` hierarchy.
-    *   [spotify_sdk_platform_interface](packages/spotify_sdk_platform_interface): The common contracts, model definitions, channels, and Flutter `SpotifyPlatformExceptionMapper` (re-exporting `spotify_sdk_auth`).
-    *   [spotify_sdk_android](packages/spotify_sdk_android), [spotify_sdk_ios](packages/spotify_sdk_ios), [spotify_sdk_web](packages/spotify_sdk_web): The platform-specific native implementations.
-2.  **Pigeon Platform Bridge (`PigeonSpotifySdk`, `SpotifyHostApi`)**:
-    *   Type-safe code-generated bridge defined in `spotify_sdk_platform_interface/pigeons/spotify_sdk_api.dart` (`SpotifyHostApi`, `@asyncCallback` methods and `Stream<T>` event streams) with generated Dart, Kotlin (`SpotifySdkApi.g.kt`), and Swift (`SpotifySdkApi.g.swift`) bindings. `PigeonSpotifySdk` maps internal `*Dto` wire types to public domain models, wraps Pigeon streams in shared ref-counted broadcast streams, and translates errors via `SpotifyPlatformExceptionMapper`.
-3.  **Shared Auth Client & Mobile/Web PKCE Integration (`SpotifyAuthClient`, `SpotifyAuthSession`, `PigeonSpotifySdk`)**:
-    *   `SpotifyAuthClient` in `spotify_sdk_auth` owns RFC 7636 PKCE verifier/challenge math, redirect URI validation (rejecting `http://localhost`), CSRF state verification, pluggable `SpotifyTokenStore`, desktop loopback OAuth handling, `invalid_grant` stale-token clearing, and single-flight reentrant refresh locks. `PigeonSpotifySdk` integrates `SpotifyAuthClient` with native mobile auth (`SpotifyHostApi.authorizePkce`: Android `Type.CODE` + `PKCEInformation.sha256` and iOS silent `ASWebAuthenticationSession`), while `SpotifyAuthSession` in `spotify_sdk_web` adapts browser popup OAuth (`OAuthWindowAdapter`) and `localStorage` onto `SpotifyAuthClient`.
-4.  **Web Player Dispatcher (`WebPlayerDispatcher`), Web SDK Loader (`WebSdkLoader`), and Player Manager (`WebPlayerManager`)**:
-    *   Isolated deep modules in `spotify_sdk_web`: `WebSdkLoader` encapsulates DOM script injection and SDK ready callback detection; `WebPlayerManager` manages device ID resolution via event-driven `Completer<String>` (eliminating polling loops); `WebPlayerDispatcher` directly emits typed Dart domain models (`PlayerState`, `PlayerContext`, `ConnectionStatus`) into broadcast stream controllers without intermediate JSON string encoding/decoding.
-5.  **Web API Client (`SpotifyWebApiClient`)**:
-    *   Dedicated deep module in `spotify_sdk_web` encapsulating Spotify REST Web API requests (library state, queueing, playback seeking, artwork HTTP fetching, device switching) with automatic bearer token authorization via `SpotifyAuthSession` and error translation.
-6.  **Native Remote Managers (`RemoteManager`)**:
-    *   Stateful native coordinators (`RemoteManager.kt` on Android, `RemoteManager.swift` on iOS) managing `SpotifyAppRemote` / `SPTAppRemote` connection lifecycles, stream handler API attachment, session parameters, and clean teardown.
-7.  **Native Domain Handlers (`AuthHandler`, `PlayerHandler`, `LibraryHandler`, `ImageHandler`, `CapabilitiesHandler`, `UserStatusHandler`)**:
-    *   Deep modular handlers on both Android and iOS that isolate method execution by domain boundaries, delegating to `RemoteManager` and mapping errors via `SpotifyErrorMapper`.
+**Serverless PKCE Auth**:
+Client-side OAuth 2.0 Authorization Code with PKCE (`S256`) flow that obtains and refreshes a **Spotify Token** directly with Spotify without a backend client secret.
+_Avoid_: Implicit grant, token login, web auth
+
+**Token Swap**:
+A backend OAuth flow that exchanges a short-lived authorization code on a developer-hosted server holding a Spotify client secret.
+_Avoid_: PKCE exchange, client auth, token refresh
+
+**Spotify Token**:
+A refreshable OAuth 2.0 credential bundle containing a bearer access token, refresh token, expiration timestamp, and granted scopes obtained via **Serverless PKCE Auth**.
+_Avoid_: Auth token, session token, bearer bundle, credentials
+
+### Playback, devices, and content
+
+**Spotify URI**:
+A resource-specific Spotify identifier (such as a track, album, playlist, episode, or show URI) used to target playback, queueing, or library actions.
+_Avoid_: Track URL, resource ID, media link
+
+**Player State**:
+The instantaneous playback snapshot of an active **App Remote** or **Web Playback Player** session, including the active **Playable Item**, pause state, playback speed, position, **Player Options**, and **Player Restrictions**.
+_Avoid_: Playback status, audio state, now playing
+
+**Player Context**:
+The catalog container holding the active **Playable Item**, identifying its display titles, container type, and **Spotify URI**.
+_Avoid_: Playback source, active playlist, container metadata
+
+**Playable Item**:
+A single playable audio entity, encompassing both music tracks and podcast episodes, with optional relinked **Spotify URI** metadata across regions.
+_Avoid_: Song, media item, audio entry
+
+**Player Options**:
+Toggleable playback flags controlling shuffle enablement and **Repeat Mode**.
+_Avoid_: Playback settings, shuffle config
+
+**Player Restrictions**:
+Playback action permissions dictated by **User Playback Capabilities** or catalog licensing, such as skipping, seeking, or toggling shuffle.
+_Avoid_: Playback limits, disabled controls
+
+**Repeat Mode**:
+The loop behavior of the active **Playback Queue**: off, single track, or full **Player Context**.
+_Avoid_: Loop state, repeat setting
+
+**Podcast Playback Speed**:
+A discrete playback rate multiplier applied during podcast episode playback.
+_Avoid_: Audio speed, playback rate, tempo
+
+**Crossfade Configuration**:
+The user setting controlling whether consecutive **Playable Items** overlap smoothly and for what duration.
+_Avoid_: Fade settings, gapless config
+
+**Spotify Connect Device**:
+A playback-capable endpoint registered to the user's account and addressable for playback transfer or remote volume control via Spotify Connect.
+_Avoid_: Output device, speaker, player target, remote device
+
+**Playback Queue**:
+The user's active listening sequence consisting of the currently playing **Playable Item** and the ordered list of upcoming **Playable Items**.
+_Avoid_: Up next, playlist queue, track list
+
+**Content Item**:
+A browsable or playable entry exposed by the native mobile **App Remote** content catalog, optionally containing nested child **Content Items**.
+_Avoid_: List item, catalog entry, recommendation item, media item
+
+**Content Type**:
+A contextual recommendation feed category (`default`, `navigation`, `fitness`, `automotive`, `wake`, `sleep`, `gaming`) used to query root **Content Items** from the mobile **App Remote**.
+_Avoid_: Feed type, recommendation filter, MIME type
+
+**Artwork Image**:
+Cover art bytes resolved from a persistent image **Spotify URI** at a requested display size.
+_Avoid_: Thumbnail, cover photo, album art blob
+
+### User and library
+
+**User Session Status**:
+Whether the user is currently logged in to the Spotify session on the device.
+_Avoid_: Login state, account status, auth status
+
+**User Playback Capabilities**:
+The user's account tier permission for on-demand playback (such as Free vs. Premium).
+_Avoid_: Account tier, subscription status, entitlements
+
+**Library State**:
+Whether a **Spotify URI** is currently saved to the user's personal library and whether saving that item is permitted.
+_Avoid_: Saved status, favorite state, collection flag

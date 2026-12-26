@@ -543,7 +543,23 @@ void main() {
       expect(iosToken.accessToken, equals('mock_pkce_access_token'));
       expect(fakeApi.lastPkceAuthRequest?.prefersEphemeralSession, isTrue);
       expect(fakeAuthClient.lastExchangeCode, equals('ios_pkce_code'));
-      // Empty scope omits the scope query param.
+      // Omitting scope defaults to PigeonSpotifySdk.defaultScopes.
+      expect(
+        fakeApi.lastPkceAuthRequest!.scope,
+        equals(PigeonSpotifySdk.defaultScopes),
+      );
+      expect(
+        Uri.parse(fakeApi.lastPkceAuthRequest!.authorizationUrl)
+            .queryParameters['scope'],
+        equals(PigeonSpotifySdk.defaultScopes),
+      );
+
+      // Passing explicit empty scope omits the scope query param.
+      await sdk.authorize(
+        clientId: 'cid_ios',
+        redirectUrl: 'spotify-sdk://auth',
+        scope: '',
+      );
       expect(
         Uri.parse(fakeApi.lastPkceAuthRequest!.authorizationUrl).queryParameters
             .containsKey('scope'),
@@ -643,6 +659,14 @@ void main() {
         );
       sdk.configureAuth(tokenStore: customStore);
       expect(await sdk.getValidAccessToken(), equals('custom_stored_token'));
+
+      // clearAuth clears cached and persisted PKCE tokens.
+      await sdk.clearAuth();
+      expect(customStore.load(), isNull);
+      await expectLater(
+        () => sdk.getValidAccessToken(),
+        throwsA(isA<SpotifyAuthenticationException>()),
+      );
     });
 
     test('getCrossFadeState and getPlayerState map DTOs and nulls', () async {
@@ -749,8 +773,11 @@ void main() {
       await sdk.removeFromLibrary(spotifyUri: 'spotify:track:lib');
 
       fakeApi.capabilitiesResult = CapabilitiesDto(canPlayOnDemand: true);
-      final caps = await sdk.getCapabilities(spotifyUri: 'unused');
+      final caps = await sdk.getCapabilities();
       expect(caps?.canPlayOnDemand, isTrue);
+      // Verify legacy spotifyUri parameter remains accepted (#328).
+      final legacyCaps = await sdk.getCapabilities(spotifyUri: 'unused');
+      expect(legacyCaps?.canPlayOnDemand, isTrue);
 
       fakeApi.libraryStateResult = LibraryStateDto(
         uri: 'spotify:track:lib',
@@ -774,7 +801,7 @@ void main() {
         ImageDimension.thumbnail: ImageDimensionDto.thumbnail,
       }.entries) {
         final image = await sdk.getImage(
-          imageUri: ImageUri('spotify:image:1'),
+          imageUri: const ImageUri('spotify:image:1'),
           dimension: entry.key,
         );
         expect(image, equals(bytes));
@@ -995,7 +1022,7 @@ void main() {
     });
 
     test(
-      'ContentApi methods map ContentType, ContentItem, and pagination',
+      'ContentApi methods map SpotifyContentType, ContentItem, and pagination',
       () async {
         fakeApi.contentItemsResult = [
           ContentItemDto(
@@ -1012,7 +1039,7 @@ void main() {
         ];
 
         final recommended = await sdk.getRecommendedContentItems(
-          ContentType.fitness,
+          SpotifyContentType.fitness,
         );
         expect(fakeApi.lastContentType, equals(ContentTypeDto.fitness));
         expect(recommended, hasLength(1));
@@ -1035,14 +1062,14 @@ void main() {
         expect(fakeApi.calledMethods, contains('playContentItem'));
         expect(fakeApi.lastContentItem?.id, equals('rec_1'));
 
-        for (final pair in <(ContentType, ContentTypeDto)>[
-          (ContentType.defaultType, ContentTypeDto.defaultType),
-          (ContentType.navigation, ContentTypeDto.navigation),
-          (ContentType.fitness, ContentTypeDto.fitness),
-          (ContentType.automotive, ContentTypeDto.automotive),
-          (ContentType.wake, ContentTypeDto.wake),
-          (ContentType.sleep, ContentTypeDto.sleep),
-          (ContentType.gaming, ContentTypeDto.gaming),
+        for (final pair in <(SpotifyContentType, ContentTypeDto)>[
+          (SpotifyContentType.defaultType, ContentTypeDto.defaultType),
+          (SpotifyContentType.navigation, ContentTypeDto.navigation),
+          (SpotifyContentType.fitness, ContentTypeDto.fitness),
+          (SpotifyContentType.automotive, ContentTypeDto.automotive),
+          (SpotifyContentType.wake, ContentTypeDto.wake),
+          (SpotifyContentType.sleep, ContentTypeDto.sleep),
+          (SpotifyContentType.gaming, ContentTypeDto.gaming),
         ]) {
           await sdk.getRecommendedContentItems(pair.$1);
           expect(fakeApi.lastContentType, equals(pair.$2));
@@ -1116,6 +1143,86 @@ void main() {
         throwsA(isA<SpotifyUnimplementedException>()),
       );
       expect(logger.errors, hasLength(1));
+    });
+
+    test('v5.0.0 value models implement ==, hashCode, and toString', () {
+      const statusA = ConnectionStatus(
+        'Reconnecting',
+        '',
+        '',
+        connected: false,
+        state: SpotifyConnectionState.reconnecting,
+        reconnectAttempt: 2,
+      );
+      const statusB = ConnectionStatus(
+        'Reconnecting',
+        '',
+        '',
+        connected: false,
+        state: SpotifyConnectionState.reconnecting,
+        reconnectAttempt: 2,
+      );
+      expect(statusA, equals(statusB));
+      expect(statusA.hashCode, equals(statusB.hashCode));
+      expect(statusA.toString(), contains('reconnecting'));
+
+      const imgA = ImageUri('spotify:image:1');
+      const imgB = ImageUri('spotify:image:1');
+      expect(imgA, equals(imgB));
+      expect(imgA.hashCode, equals(imgB.hashCode));
+      expect(imgA.toString(), contains('spotify:image:1'));
+
+      const itemA = ContentItem(
+        id: '1',
+        uri: 'spotify:playlist:1',
+        imageUri: imgA,
+        title: 'Mix',
+        subtitle: 'Sub',
+        playable: true,
+        hasChildren: false,
+      );
+      const itemB = ContentItem(
+        id: '1',
+        uri: 'spotify:playlist:1',
+        imageUri: imgB,
+        title: 'Mix',
+        subtitle: 'Sub',
+        playable: true,
+        hasChildren: false,
+      );
+      expect(itemA, equals(itemB));
+      expect(itemA.hashCode, equals(itemB.hashCode));
+      expect(itemA.toString(), contains('Mix'));
+
+      const devA = SpotifyDevice(
+        id: 'dev_1',
+        isActive: true,
+        isPrivateSession: false,
+        isRestricted: false,
+        name: 'Speaker',
+        type: 'Speaker',
+        volumePercent: 60,
+        supportsVolume: true,
+      );
+      const devB = SpotifyDevice(
+        id: 'dev_1',
+        isActive: true,
+        isPrivateSession: false,
+        isRestricted: false,
+        name: 'Speaker',
+        type: 'Speaker',
+        volumePercent: 60,
+        supportsVolume: true,
+      );
+      expect(devA, equals(devB));
+      expect(devA.hashCode, equals(devB.hashCode));
+      expect(devA.toString(), contains('Speaker'));
+
+      const queueA = PlaybackQueue();
+      const queueB = PlaybackQueue();
+      expect(queueA, equals(queueB));
+      expect(queueA.hashCode, equals(queueB.hashCode));
+      expect(queueA.toString(), contains('queueLength: 0'));
     });
   });
 }

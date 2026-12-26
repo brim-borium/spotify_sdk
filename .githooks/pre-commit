@@ -5,6 +5,15 @@ if [ -x ".fvm/flutter_sdk/bin/dart" ]; then
   export PATH="$PWD/.fvm/flutter_sdk/bin:$PATH"
 fi
 
+staged_readme=$(git diff --cached --name-only --diff-filter=ACMR -- 'README.md' 'packages/spotify_sdk/README.md')
+if [ -n "$staged_readme" ]; then
+  if ! cmp -s README.md packages/spotify_sdk/README.md; then
+    echo "README.md and packages/spotify_sdk/README.md are out of sync!"
+    echo "Run 'melos run sync:readme' and stage packages/spotify_sdk/README.md."
+    exit 1
+  fi
+fi
+
 staged_dart_files=$(git diff --cached --name-only --diff-filter=ACMR -- '*.dart')
 if [ -n "$staged_dart_files" ]; then
   echo "Checking Dart formatting on staged files..."

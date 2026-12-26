@@ -11,10 +11,11 @@ class _TestSpotifyController extends SpotifyController {
   double? get volume => _fakeVolume;
 
   @override
-  Future<void> setVolume(double volume, {String? deviceId}) async {
+  Future<bool> setVolume(double volume, {String? deviceId}) async {
     committedVolume = volume;
     _fakeVolume = volume;
     notifyListeners();
+    return true;
   }
 }
 

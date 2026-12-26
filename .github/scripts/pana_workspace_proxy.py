@@ -180,8 +180,20 @@ def build_local_registry(workspace_root: Path) -> dict[str, dict[str, Any]]:
 
 
 def main() -> None:
-    workspace_root = Path(sys.argv[1]).resolve()
-    port_file = Path(sys.argv[2]) if len(sys.argv) > 2 else None
+    args = sys.argv[1:]
+    for_publish_pkg: str | None = None
+    positional: list[str] = []
+    i = 0
+    while i < len(args):
+        if args[i] == "--for-publish" and i + 1 < len(args):
+            for_publish_pkg = args[i + 1]
+            i += 2
+        else:
+            positional.append(args[i])
+            i += 1
+
+    workspace_root = Path(positional[0]).resolve()
+    port_file = Path(positional[1]) if len(positional) > 1 else None
     registry = build_local_registry(workspace_root)
 
     class ProxyHandler(http.server.BaseHTTPRequestHandler):
@@ -194,7 +206,20 @@ def main() -> None:
 
             m_pkg = re.fullmatch(r"/api/packages/([a-zA-Z0-9_]+)", path)
             if m_pkg and m_pkg.group(1) in registry:
-                entry = registry[m_pkg.group(1)]
+                pkg_name = m_pkg.group(1)
+                if for_publish_pkg and pkg_name == for_publish_pkg:
+                    # Report unpublished so `dart pub publish --dry-run` runs
+                    # all archive & dependency validators even when this
+                    # version is already live on pub.dev.
+                    self.send_response(404)
+                    self.send_header("Content-Type", "application/json")
+                    body = b'{"error":{"code":"NotFound","message":"Not found"}}'
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+
+                entry = registry[pkg_name]
                 version_obj = {
                     "version": entry["version"],
                     "pubspec": entry["pubspec"],

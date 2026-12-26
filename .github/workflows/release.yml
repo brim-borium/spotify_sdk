@@ -30,6 +30,14 @@ jobs:
       - name: Verify Publish Dry Run
         run: melos run publish:dry-run
 
+      - name: Install Pana & Webp
+        run: |
+          flutter pub global activate pana
+          sudo apt-get install -y webp
+
+      - name: Verify Monorepo Pub Scores
+        run: melos run pana
+
   publish:
     needs: validate
     environment: 'pub.dev'

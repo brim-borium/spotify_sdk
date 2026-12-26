@@ -1,11 +1,11 @@
 {
-    "name": "spotify_sdk",
-    "short_name": "spotify_sdk",
+    "name": "Spotify SDK Example",
+    "short_name": "Spotify SDK",
     "start_url": ".",
     "display": "minimal-ui",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A flutter plugin that let's you communicate with the spotify sdk and auth lib.",
+    "description": "A Flutter plugin that lets you communicate with the Spotify SDK and auth library.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

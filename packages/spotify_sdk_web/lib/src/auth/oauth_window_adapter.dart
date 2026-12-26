@@ -83,18 +83,42 @@ class BrowserWindowAdapter implements OAuthWindowAdapter {
 
   /// Checks if the current window is an OAuth popup child window (opened via
   /// `window.opener`) and posts the callback query parameter payload back to
-  /// the opener before closing itself.
+  /// the opener using the current origin before closing itself.
   static void handlePopupCallback() {
     try {
       final search = web.window.location.search;
       if (web.window.opener != null &&
           (search.contains('code=') || search.contains('error='))) {
-        (web.window.opener as web.Window?)?.postMessage(search.toJS, '*'.toJS);
+        final targetOrigin = web.window.location.origin;
+        (web.window.opener as web.Window?)?.postMessage(
+          search.toJS,
+          targetOrigin.toJS,
+        );
         web.window.close();
       }
     } on Object catch (_) {
       // Ignore cross-origin or non-window opener errors gracefully
     }
+  }
+
+  /// Resolves the expected `MessageEvent.origin` for [authorizationUri] from
+  /// its `redirect_uri` query parameter, falling back to
+  /// `window.location.origin`.
+  static String? expectedCallbackOrigin(
+    Uri authorizationUri, {
+    String? fallbackOrigin,
+  }) {
+    final rawRedirect = authorizationUri.queryParameters['redirect_uri'];
+    if (rawRedirect != null && rawRedirect.isNotEmpty) {
+      final parsed = Uri.tryParse(rawRedirect);
+      if (parsed != null && parsed.hasScheme && parsed.host.isNotEmpty) {
+        return parsed.origin;
+      }
+    }
+    if (fallbackOrigin != null && fallbackOrigin.isNotEmpty) {
+      return fallbackOrigin;
+    }
+    return null;
   }
 
   /// Parses raw popup callback payloads (full URI or query string) and
@@ -139,9 +163,17 @@ class BrowserWindowAdapter implements OAuthWindowAdapter {
       );
     }
 
+    final expectedOrigin = expectedCallbackOrigin(
+      authorizationUri,
+      fallbackOrigin: web.window.location.origin,
+    );
+
     String? message;
     final sub = web.window.onMessage.listen((event) {
       try {
+        if (expectedOrigin != null && event.origin != expectedOrigin) {
+          return;
+        }
         final jsData = event.data;
         if (jsData != null) {
           String? data;

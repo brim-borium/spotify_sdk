@@ -16,19 +16,32 @@ class SpotifyController extends ChangeNotifier {
 
   final Logger _logger = Logger(printer: PrettyPrinter());
 
+  static const String _defaultScopes =
+      'app-remote-control, streaming, user-read-email, user-read-private, '
+      'user-read-playback-state, user-modify-playback-state, '
+      'user-read-currently-playing, user-library-read, user-library-modify, '
+      'playlist-read-private, playlist-modify-public';
+
   // State Properties
+  bool _isDisposed = false;
   bool _isLoading = false;
   bool _isConnected = false;
+  bool _autoReconnectEnabled = true;
+  bool _hasFetchedDevices = false;
+  int _unreadErrorCount = 0;
+  String? _lastErrorBanner;
   CrossfadeState? _crossfadeState;
   LibraryState? _lastLibraryState;
   Capabilities? _userCapabilities;
-  String? _accessToken;
+  SpotifyToken? _token;
   ConnectionStatus? _lastConnectionStatus;
   PlayerState? _lastPlayerState;
   List<SpotifyDevice> _devices = const [];
   double? _volume;
   PlaybackQueue? _playbackQueue;
   List<ContentItem> _contentItems = const [];
+  final List<({String title, List<ContentItem> items})> _contentHistory = [];
+  String? _currentContentTitle;
   final List<StatusLogEntry> _logs = [];
 
   StreamSubscription<ConnectionStatus>? _connectionSubscription;
@@ -43,18 +56,6 @@ class SpotifyController extends ChangeNotifier {
   late final Stream<PlayerState> playerStateStream =
       SpotifySdk.subscribePlayerState().asBroadcastStream();
 
-  /// Stream of player context updates.
-  late final Stream<PlayerContext> playerContextStream =
-      SpotifySdk.subscribePlayerContext().asBroadcastStream();
-
-  /// Stream of user status updates.
-  late final Stream<UserStatus> userStatusStream =
-      SpotifySdk.subscribeUserStatus().asBroadcastStream();
-
-  /// Stream of capabilities updates.
-  late final Stream<Capabilities> capabilitiesStream =
-      SpotifySdk.subscribeCapabilities().asBroadcastStream();
-
   // Getters
   /// Whether an async operation is currently executing.
   bool get isLoading => _isLoading;
@@ -62,8 +63,30 @@ class SpotifyController extends ChangeNotifier {
   /// Whether Spotify Remote is connected.
   bool get isConnected => _isConnected;
 
-  /// Cached access token.
-  String? get accessToken => _accessToken;
+  /// Whether `.env` credentials (`CLIENT_ID` and `REDIRECT_URL`) are
+  /// configured.
+  bool get isEnvConfigured =>
+      _envValue('CLIENT_ID').isNotEmpty && _envValue('REDIRECT_URL').isNotEmpty;
+
+  /// Whether opt-in mobile App Remote auto-reconnect is enabled.
+  bool get autoReconnectEnabled => _autoReconnectEnabled;
+
+  /// Active [ReconnectPolicy] applied to mobile App Remote sessions.
+  ReconnectPolicy get reconnectPolicy => _autoReconnectEnabled
+      ? const ReconnectPolicy()
+      : ReconnectPolicy.disabled;
+
+  /// Number of error logs recorded since the log console was last opened.
+  int get unreadErrorCount => _unreadErrorCount;
+
+  /// Latest user-facing error message shown in the top banner, if any.
+  String? get lastErrorBanner => _lastErrorBanner;
+
+  /// Active PKCE token bundle, if authorized.
+  SpotifyToken? get token => _token;
+
+  /// Cached access token string.
+  String? get accessToken => _token?.accessToken;
 
   /// Current crossfade state.
   CrossfadeState? get crossfadeState => _crossfadeState;
@@ -77,11 +100,21 @@ class SpotifyController extends ChangeNotifier {
   /// Last received connection status.
   ConnectionStatus? get lastConnectionStatus => _lastConnectionStatus;
 
+  /// Deterministic connection lifecycle state.
+  SpotifyConnectionState get connectionState =>
+      _lastConnectionStatus?.state ??
+      (_isConnected
+          ? SpotifyConnectionState.connected
+          : SpotifyConnectionState.disconnected);
+
   /// Last received player state.
   PlayerState? get lastPlayerState => _lastPlayerState;
 
   /// Last fetched Spotify Connect devices.
   List<SpotifyDevice> get devices => _devices;
+
+  /// Whether [getAvailableDevices] has completed at least once.
+  bool get hasFetchedDevices => _hasFetchedDevices;
 
   /// Last fetched or set volume (`0.0`..`1.0`).
   double? get volume => _volume;
@@ -92,8 +125,37 @@ class SpotifyController extends ChangeNotifier {
   /// Last fetched native App Remote content items.
   List<ContentItem> get contentItems => _contentItems;
 
+  /// Whether the content browser can step back to a parent list.
+  bool get canNavigateContentBack => _contentHistory.isNotEmpty;
+
+  /// Breadcrumb title of the current content list, if any.
+  String? get currentContentTitle => _currentContentTitle;
+
   /// Unmodifiable view of active log entries.
   List<StatusLogEntry> get logs => List.unmodifiable(_logs);
+
+  String _envValue(String key) {
+    if (!dotenv.isInitialized) {
+      return '';
+    }
+    return (dotenv.env[key] ?? '').trim();
+  }
+
+  void _safeNotify() {
+    if (!_isDisposed) {
+      notifyListeners();
+    }
+  }
+
+  void _schedulePlayerStateRefresh(Duration delay) {
+    unawaited(
+      Future<void>.delayed(delay, () {
+        if (!_isDisposed) {
+          unawaited(getPlayerState());
+        }
+      }),
+    );
+  }
 
   void _initConnectionLogging() {
     try {
@@ -106,6 +168,10 @@ class SpotifyController extends ChangeNotifier {
           if (status.message != null && status.message!.isNotEmpty) {
             details.add(status.message!);
           }
+          if (status.state == SpotifyConnectionState.reconnecting &&
+              status.reconnectAttempt > 0) {
+            details.add('Attempt #${status.reconnectAttempt}');
+          }
           if (status.errorCode != null && status.errorCode!.isNotEmpty) {
             details.add('[Code: ${status.errorCode}]');
           }
@@ -113,21 +179,30 @@ class SpotifyController extends ChangeNotifier {
             details.add('${status.errorDetails}');
           }
 
+          final severity = switch (status.state) {
+            SpotifyConnectionState.connected => LogSeverity.success,
+            SpotifyConnectionState.connecting => LogSeverity.info,
+            SpotifyConnectionState.reconnecting => LogSeverity.warning,
+            SpotifyConnectionState.disconnected =>
+              status.hasError() ? LogSeverity.error : LogSeverity.warning,
+          };
+
           log(
-            'Connection status: '
-            '${status.connected ? "Connected" : "Disconnected"}',
+            'Connection state: ${status.state.name}',
             detail: details.isNotEmpty ? details.join(' ') : null,
-            severity: status.connected
-                ? LogSeverity.success
-                : (status.hasError() ? LogSeverity.error : LogSeverity.warning),
+            severity: severity,
           );
-          notifyListeners();
+          _safeNotify();
         },
         onError: (Object error) {
-          log(
-            'Connection status stream error: $error',
-            severity: LogSeverity.error,
-          );
+          if (error is SpotifyException) {
+            _logSpotifyException('connection stream', error);
+          } else {
+            log(
+              'Connection status stream error: $error',
+              severity: LogSeverity.error,
+            );
+          }
         },
       );
     } on Object catch (e) {
@@ -143,7 +218,7 @@ class SpotifyController extends ChangeNotifier {
       _playerStateSubscription = playerStateStream.listen(
         (state) {
           _lastPlayerState = state;
-          notifyListeners();
+          _safeNotify();
         },
         onError: (Object error) {
           log('Player state stream error: $error', severity: LogSeverity.error);
@@ -154,6 +229,35 @@ class SpotifyController extends ChangeNotifier {
         'Could not initialize player state stream: $e',
         severity: LogSeverity.error,
       );
+    }
+  }
+
+  /// Toggles opt-in mobile App Remote auto-reconnect policy.
+  void setAutoReconnect({required bool enabled}) {
+    _autoReconnectEnabled = enabled;
+    SpotifySdk.configureReconnectPolicy(reconnectPolicy);
+    log(
+      enabled
+          ? 'Enabled App Remote auto-reconnect '
+                '(max 5 retries, resume on foreground)'
+          : 'Disabled App Remote auto-reconnect',
+    );
+    _safeNotify();
+  }
+
+  /// Clears unread error count after opening the log console.
+  void markErrorsRead() {
+    if (_unreadErrorCount > 0) {
+      _unreadErrorCount = 0;
+      _safeNotify();
+    }
+  }
+
+  /// Dismisses the visible error banner.
+  void dismissErrorBanner() {
+    if (_lastErrorBanner != null) {
+      _lastErrorBanner = null;
+      _safeNotify();
     }
   }
 
@@ -172,19 +276,26 @@ class SpotifyController extends ChangeNotifier {
     if (_logs.length > 100) {
       _logs.removeLast();
     }
+    if (severity == LogSeverity.error) {
+      _unreadErrorCount++;
+      _lastErrorBanner = detail != null && detail.isNotEmpty
+          ? '$message — $detail'
+          : message;
+    }
     _logger.i('$message ${detail ?? ""}');
-    notifyListeners();
+    _safeNotify();
   }
 
   /// Clears log history.
   void clearLogs() {
     _logs.clear();
-    notifyListeners();
+    _unreadErrorCount = 0;
+    _safeNotify();
   }
 
   void _setLoading(bool loading) {
     _isLoading = loading;
-    notifyListeners();
+    _safeNotify();
   }
 
   void _logSpotifyException(String actionName, SpotifyException e) {
@@ -224,6 +335,42 @@ class SpotifyController extends ChangeNotifier {
         detail: e.message,
         severity: LogSeverity.warning,
       );
+    } else if (e is SpotifyAuthenticationException) {
+      final hint = e.code == 'invalid_grant'
+          ? ' (refresh token expired/revoked — tap Authorize PKCE again)'
+          : '';
+      log(
+        'Authentication error while $actionName$hint',
+        detail: '${e.code ?? "auth"}: ${e.message}',
+        severity: LogSeverity.error,
+      );
+    } else if (e is SpotifyConnectionException) {
+      final hint = e.code == 'spotifyConnectionTerminated'
+          ? ' (Spotify terminated — tap Connect Remote to wake it)'
+          : '';
+      log(
+        'Connection error while $actionName$hint',
+        detail: '${e.code ?? "connection"}: ${e.message}',
+        severity: LogSeverity.error,
+      );
+    } else if (e is SpotifyPlaybackException) {
+      log(
+        'Playback error while $actionName',
+        detail: '${e.code ?? "playback"}: ${e.message}',
+        severity: LogSeverity.error,
+      );
+    } else if (e is SpotifyLibraryException) {
+      log(
+        'Library error while $actionName',
+        detail: '${e.code ?? "library"}: ${e.message}',
+        severity: LogSeverity.error,
+      );
+    } else if (e is SpotifyImageException) {
+      log(
+        'Image error while $actionName',
+        detail: '${e.code ?? "image"}: ${e.message}',
+        severity: LogSeverity.error,
+      );
     } else if (e is SpotifyUnimplementedException) {
       log(
         '$actionName not supported on this platform',
@@ -242,11 +389,13 @@ class SpotifyController extends ChangeNotifier {
   Future<T?> _runSdkCall<T>(
     String actionName,
     Future<T?> Function() call, {
-    void Function(T? result)? onSuccess,
+    FutureOr<void> Function(T? result)? onSuccess,
   }) async {
     try {
       final result = await call();
-      onSuccess?.call(result);
+      if (!_isDisposed && onSuccess != null) {
+        await onSuccess(result);
+      }
       return result;
     } on SpotifyException catch (e) {
       _logSpotifyException(actionName, e);
@@ -265,12 +414,14 @@ class SpotifyController extends ChangeNotifier {
   Future<bool> connectToSpotifyRemote() async {
     _setLoading(true);
     try {
-      final clientId = dotenv.env['CLIENT_ID'] ?? '';
-      final redirectUrl = dotenv.env['REDIRECT_URL'] ?? '';
+      final clientId = _envValue('CLIENT_ID');
+      final redirectUrl = _envValue('REDIRECT_URL');
 
       final success = await SpotifySdk.connectToSpotifyRemote(
         clientId: clientId,
         redirectUrl: redirectUrl,
+        accessToken: kIsWeb ? _token?.accessToken : null,
+        reconnectPolicy: reconnectPolicy,
       );
 
       _isConnected = success;
@@ -281,7 +432,7 @@ class SpotifyController extends ChangeNotifier {
       if (success) {
         unawaited(getPlayerState());
       }
-      notifyListeners();
+      _safeNotify();
       return success;
     } on SpotifyException catch (e) {
       _logSpotifyException('connecting to Spotify', e);
@@ -306,52 +457,96 @@ class SpotifyController extends ChangeNotifier {
       onSuccess: (state) {
         if (state != null) {
           _lastPlayerState = state;
-          notifyListeners();
+          _safeNotify();
         }
       },
     );
   }
 
-  /// Retrieves Spotify OAuth access token via serverless PKCE.
+  /// Retrieves Spotify OAuth token via serverless PKCE.
   Future<String?> getAccessToken() async {
     _setLoading(true);
     try {
-      final clientId = dotenv.env['CLIENT_ID'] ?? '';
-      final redirectUrl = dotenv.env['REDIRECT_URL'] ?? '';
-
-      const scope =
-          'app-remote-control, '
-          'user-read-playback-state, '
-          'user-modify-playback-state, '
-          'playlist-read-private, '
-          'playlist-modify-public,user-read-currently-playing';
+      final clientId = _envValue('CLIENT_ID');
+      final redirectUrl = _envValue('REDIRECT_URL');
 
       final token = await SpotifySdk.authorize(
         clientId: clientId,
         redirectUrl: redirectUrl,
-        scope: scope,
+        scope: _defaultScopes,
       );
 
-      _accessToken = token.accessToken;
+      _token = token;
       log(
         'Successfully acquired Spotify PKCE Token',
         detail: token.hasRefreshToken
             ? 'Refreshable token (expires ${token.expiresAt.toIso8601String()})'
-            : null,
+            : 'Expires ${token.expiresAt.toIso8601String()}',
         severity: LogSeverity.success,
       );
-      notifyListeners();
+      _safeNotify();
       return token.accessToken;
     } on SpotifyException catch (e) {
-      _logSpotifyException('getting access token', e);
+      _logSpotifyException('authorizing with PKCE', e);
       return null;
     } on Exception catch (e) {
       log(
-        'Error getting access token',
+        'Error authorizing with PKCE',
         detail: '$e',
         severity: LogSeverity.error,
       );
       return null;
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  /// Retrieves a valid PKCE access token, optionally forcing a refresh.
+  Future<String?> getValidAccessToken({bool forceRefresh = false}) async {
+    _setLoading(true);
+    try {
+      final refreshed = await SpotifySdk.getValidAccessToken(
+        forceRefresh: forceRefresh,
+      );
+      if (_token != null) {
+        _token = _token!.copyWith(accessToken: refreshed);
+      }
+      log(
+        forceRefresh
+            ? 'Forced PKCE token refresh succeeded'
+            : 'Retrieved valid PKCE access token',
+        severity: LogSeverity.success,
+      );
+      _safeNotify();
+      return refreshed;
+    } on SpotifyException catch (e) {
+      if (e is SpotifyAuthenticationException && e.code == 'invalid_grant') {
+        _token = null;
+      }
+      _logSpotifyException('refreshing PKCE token', e);
+      return null;
+    } on Exception catch (e) {
+      log(
+        'Error refreshing PKCE token',
+        detail: '$e',
+        severity: LogSeverity.error,
+      );
+      return null;
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  /// Clears cached and stored PKCE tokens.
+  Future<void> clearAuth() async {
+    _setLoading(true);
+    try {
+      await SpotifySdk.clearAuth();
+      _token = null;
+      log('Cleared PKCE auth session');
+      _safeNotify();
+    } on SpotifyException catch (e) {
+      _logSpotifyException('clearing auth session', e);
     } finally {
       _setLoading(false);
     }
@@ -367,6 +562,9 @@ class SpotifyController extends ChangeNotifier {
         severity: installed ? LogSeverity.success : LogSeverity.info,
       );
       return installed;
+    } on SpotifyException catch (e) {
+      _logSpotifyException('checking if Spotify is installed', e);
+      return false;
     } on Exception catch (e) {
       log(
         'Error checking if Spotify is installed',
@@ -384,20 +582,13 @@ class SpotifyController extends ChangeNotifier {
   Future<String?> getSwapToken() async {
     _setLoading(true);
     try {
-      final clientId = dotenv.env['CLIENT_ID'] ?? '';
-      final redirectUrl = dotenv.env['REDIRECT_URL'] ?? '';
-
-      const scope =
-          'app-remote-control, '
-          'user-read-playback-state, '
-          'user-modify-playback-state, '
-          'playlist-read-private, '
-          'playlist-modify-public,user-read-currently-playing';
+      final clientId = _envValue('CLIENT_ID');
+      final redirectUrl = _envValue('REDIRECT_URL');
 
       final token = await SpotifySdk.getSwapToken(
         clientId: clientId,
         redirectUrl: redirectUrl,
-        scope: scope,
+        scope: _defaultScopes,
       );
 
       log(
@@ -429,12 +620,21 @@ class SpotifyController extends ChangeNotifier {
       if (success) {
         _isConnected = false;
         _lastPlayerState = null;
+        _lastConnectionStatus = const ConnectionStatus(
+          'Disconnected',
+          '',
+          '',
+          connected: false,
+        );
+        if (kIsWeb) {
+          _token = null;
+        }
       }
       log(
         success ? 'Disconnected from Spotify' : 'Disconnect call failed',
         severity: success ? LogSeverity.info : LogSeverity.warning,
       );
-      notifyListeners();
+      _safeNotify();
       return success;
     } on SpotifyException catch (e) {
       _logSpotifyException('disconnecting from Spotify', e);
@@ -456,12 +656,10 @@ class SpotifyController extends ChangeNotifier {
     await _runSdkCall(
       'playing URI',
       () => SpotifySdk.play(spotifyUri: spotifyUri, asRadio: asRadio),
-      onSuccess: (_) async {
+      onSuccess: (_) {
         log('Started playing: $spotifyUri', severity: LogSeverity.success);
-        await Future<void>.delayed(const Duration(milliseconds: 300));
-        await getPlayerState();
-        await Future<void>.delayed(const Duration(milliseconds: 700));
-        await getPlayerState();
+        _schedulePlayerStateRefresh(const Duration(milliseconds: 300));
+        _schedulePlayerStateRefresh(const Duration(milliseconds: 1000));
       },
     );
   }
@@ -482,12 +680,9 @@ class SpotifyController extends ChangeNotifier {
             _lastPlayerState!.playbackRestrictions,
             isPaused: true,
           );
-          notifyListeners();
+          _safeNotify();
         }
-        unawaited(
-          Future<void>.delayed(const Duration(milliseconds: 250))
-              .then((_) => getPlayerState()),
-        );
+        _schedulePlayerStateRefresh(const Duration(milliseconds: 250));
       },
     );
   }
@@ -508,12 +703,9 @@ class SpotifyController extends ChangeNotifier {
             _lastPlayerState!.playbackRestrictions,
             isPaused: false,
           );
-          notifyListeners();
+          _safeNotify();
         }
-        unawaited(
-          Future<void>.delayed(const Duration(milliseconds: 250))
-              .then((_) => getPlayerState()),
-        );
+        _schedulePlayerStateRefresh(const Duration(milliseconds: 250));
       },
     );
   }
@@ -523,12 +715,10 @@ class SpotifyController extends ChangeNotifier {
     await _runSdkCall(
       'skipping next',
       SpotifySdk.skipNext,
-      onSuccess: (_) async {
+      onSuccess: (_) {
         log('Skipped to next track');
-        await Future<void>.delayed(const Duration(milliseconds: 300));
-        await getPlayerState();
-        await Future<void>.delayed(const Duration(milliseconds: 700));
-        await getPlayerState();
+        _schedulePlayerStateRefresh(const Duration(milliseconds: 300));
+        _schedulePlayerStateRefresh(const Duration(milliseconds: 1000));
       },
     );
   }
@@ -538,12 +728,10 @@ class SpotifyController extends ChangeNotifier {
     await _runSdkCall(
       'skipping previous',
       SpotifySdk.skipPrevious,
-      onSuccess: (_) async {
+      onSuccess: (_) {
         log('Skipped to previous track');
-        await Future<void>.delayed(const Duration(milliseconds: 300));
-        await getPlayerState();
-        await Future<void>.delayed(const Duration(milliseconds: 700));
-        await getPlayerState();
+        _schedulePlayerStateRefresh(const Duration(milliseconds: 300));
+        _schedulePlayerStateRefresh(const Duration(milliseconds: 1000));
       },
     );
   }
@@ -556,12 +744,10 @@ class SpotifyController extends ChangeNotifier {
     await _runSdkCall(
       'skipping to index',
       () => SpotifySdk.skipToIndex(spotifyUri: spotifyUri, trackIndex: index),
-      onSuccess: (_) async {
+      onSuccess: (_) {
         log('Skipped to index $index in $spotifyUri');
-        await Future<void>.delayed(const Duration(milliseconds: 300));
-        await getPlayerState();
-        await Future<void>.delayed(const Duration(milliseconds: 700));
-        await getPlayerState();
+        _schedulePlayerStateRefresh(const Duration(milliseconds: 300));
+        _schedulePlayerStateRefresh(const Duration(milliseconds: 1000));
       },
     );
   }
@@ -573,10 +759,7 @@ class SpotifyController extends ChangeNotifier {
       () => SpotifySdk.queue(spotifyUri: spotifyUri),
       onSuccess: (_) {
         log('Queued URI: $spotifyUri', severity: LogSeverity.success);
-        unawaited(
-          Future<void>.delayed(const Duration(milliseconds: 250))
-              .then((_) => getPlayerState()),
-        );
+        _schedulePlayerStateRefresh(const Duration(milliseconds: 250));
       },
     );
   }
@@ -597,12 +780,9 @@ class SpotifyController extends ChangeNotifier {
             _lastPlayerState!.playbackRestrictions,
             isPaused: _lastPlayerState!.isPaused,
           );
-          notifyListeners();
+          _safeNotify();
         }
-        unawaited(
-          Future<void>.delayed(const Duration(milliseconds: 250))
-              .then((_) => getPlayerState()),
-        );
+        _schedulePlayerStateRefresh(const Duration(milliseconds: 250));
       },
     );
   }
@@ -626,12 +806,9 @@ class SpotifyController extends ChangeNotifier {
             _lastPlayerState!.playbackRestrictions,
             isPaused: _lastPlayerState!.isPaused,
           );
-          notifyListeners();
+          _safeNotify();
         }
-        unawaited(
-          Future<void>.delayed(const Duration(milliseconds: 250))
-              .then((_) => getPlayerState()),
-        );
+        _schedulePlayerStateRefresh(const Duration(milliseconds: 250));
       },
     );
   }
@@ -657,42 +834,9 @@ class SpotifyController extends ChangeNotifier {
             _lastPlayerState!.playbackRestrictions,
             isPaused: _lastPlayerState!.isPaused,
           );
-          notifyListeners();
+          _safeNotify();
         }
-        unawaited(
-          Future<void>.delayed(const Duration(milliseconds: 250))
-              .then((_) => getPlayerState()),
-        );
-      },
-    );
-  }
-
-  /// Explicitly sets shuffle status.
-  Future<void> setShuffle({required bool shuffle}) async {
-    await _runSdkCall(
-      'setting shuffle',
-      () => SpotifySdk.setShuffle(shuffle: shuffle),
-      onSuccess: (_) {
-        log('Set shuffle to $shuffle');
-        if (_lastPlayerState != null) {
-          final newOptions = PlayerOptions(
-            _lastPlayerState!.playbackOptions.repeatMode,
-            isShuffling: shuffle,
-          );
-          _lastPlayerState = PlayerState(
-            _lastPlayerState!.track,
-            _lastPlayerState!.playbackSpeed,
-            _lastPlayerState!.playbackPosition,
-            newOptions,
-            _lastPlayerState!.playbackRestrictions,
-            isPaused: _lastPlayerState!.isPaused,
-          );
-          notifyListeners();
-        }
-        unawaited(
-          Future<void>.delayed(const Duration(milliseconds: 250))
-              .then((_) => getPlayerState()),
-        );
+        _schedulePlayerStateRefresh(const Duration(milliseconds: 250));
       },
     );
   }
@@ -723,42 +867,9 @@ class SpotifyController extends ChangeNotifier {
             _lastPlayerState!.playbackRestrictions,
             isPaused: _lastPlayerState!.isPaused,
           );
-          notifyListeners();
+          _safeNotify();
         }
-        unawaited(
-          Future<void>.delayed(const Duration(milliseconds: 250))
-              .then((_) => getPlayerState()),
-        );
-      },
-    );
-  }
-
-  /// Sets explicit repeat mode.
-  Future<void> setRepeatMode(SpotifyRepeatMode mode) async {
-    await _runSdkCall(
-      'setting repeat mode',
-      () => SpotifySdk.setRepeatMode(repeatMode: mode),
-      onSuccess: (_) {
-        log('Set repeat mode to ${mode.name}');
-        if (_lastPlayerState != null) {
-          final newOptions = PlayerOptions(
-            mode,
-            isShuffling: _lastPlayerState!.playbackOptions.isShuffling,
-          );
-          _lastPlayerState = PlayerState(
-            _lastPlayerState!.track,
-            _lastPlayerState!.playbackSpeed,
-            _lastPlayerState!.playbackPosition,
-            newOptions,
-            _lastPlayerState!.playbackRestrictions,
-            isPaused: _lastPlayerState!.isPaused,
-          );
-          notifyListeners();
-        }
-        unawaited(
-          Future<void>.delayed(const Duration(milliseconds: 250))
-              .then((_) => getPlayerState()),
-        );
+        _schedulePlayerStateRefresh(const Duration(milliseconds: 250));
       },
     );
   }
@@ -770,10 +881,7 @@ class SpotifyController extends ChangeNotifier {
       () => SpotifySdk.setPodcastPlaybackSpeed(podcastPlaybackSpeed: speed),
       onSuccess: (_) {
         log('Set podcast speed to ${speed.name}');
-        unawaited(
-          Future<void>.delayed(const Duration(milliseconds: 250))
-              .then((_) => getPlayerState()),
-        );
+        _schedulePlayerStateRefresh(const Duration(milliseconds: 250));
       },
     );
   }
@@ -808,20 +916,20 @@ class SpotifyController extends ChangeNotifier {
       onSuccess: (state) {
         _lastLibraryState = state;
         log('Fetched library state for $spotifyUri');
-        notifyListeners();
+        _safeNotify();
       },
     );
   }
 
-  /// Gets user capabilities for URI.
-  Future<Capabilities?> getCapabilities({required String spotifyUri}) async {
+  /// Gets user capabilities.
+  Future<Capabilities?> getCapabilities() async {
     return await _runSdkCall(
       'getting capabilities',
-      () => SpotifySdk.getCapabilities(spotifyUri: spotifyUri),
+      SpotifySdk.getCapabilities,
       onSuccess: (capabilities) {
         _userCapabilities = capabilities;
-        log('Fetched capabilities for $spotifyUri');
-        notifyListeners();
+        log('Fetched user capabilities');
+        _safeNotify();
       },
     );
   }
@@ -834,7 +942,7 @@ class SpotifyController extends ChangeNotifier {
       onSuccess: (state) {
         _crossfadeState = state;
         log('Fetched crossfade state: enabled=${state?.isEnabled}');
-        notifyListeners();
+        _safeNotify();
       },
     );
   }
@@ -857,12 +965,13 @@ class SpotifyController extends ChangeNotifier {
       SpotifySdk.getAvailableDevices,
       onSuccess: (devices) {
         if (devices != null) {
+          _hasFetchedDevices = true;
           _devices = devices;
           log(
             'Fetched ${devices.length} Spotify Connect device(s)',
             severity: LogSeverity.success,
           );
-          notifyListeners();
+          _safeNotify();
         }
       },
     );
@@ -895,25 +1004,28 @@ class SpotifyController extends ChangeNotifier {
               ? 'Current volume: ${(value * 100).round()}%'
               : 'No active device volume reported',
         );
-        notifyListeners();
+        _safeNotify();
       },
     );
   }
 
-  /// Sets playback volume (`0.0`..`1.0`).
-  Future<void> setVolume(double volume, {String? deviceId}) async {
+  /// Sets playback volume (`0.0`..`1.0`). Returns `true` on success.
+  Future<bool> setVolume(double volume, {String? deviceId}) async {
+    var succeeded = false;
     await _runSdkCall(
       'setting volume',
       () => SpotifySdk.setVolume(volume, deviceId: deviceId),
       onSuccess: (_) {
+        succeeded = true;
         _volume = volume;
         log(
           'Set volume to ${(volume * 100).round()}%',
           severity: LogSeverity.success,
         );
-        notifyListeners();
+        _safeNotify();
       },
     );
+    return succeeded;
   }
 
   /// Fetches the user's current playback queue.
@@ -928,7 +1040,7 @@ class SpotifyController extends ChangeNotifier {
             'Fetched queue (${queue.queue.length} upcoming item(s))',
             severity: LogSeverity.success,
           );
-          notifyListeners();
+          _safeNotify();
         }
       },
     );
@@ -947,19 +1059,21 @@ class SpotifyController extends ChangeNotifier {
 
   /// Fetches recommended native ContentApi items.
   Future<List<ContentItem>?> getRecommendedContentItems([
-    ContentType contentType = ContentType.defaultType,
+    SpotifyContentType contentType = SpotifyContentType.defaultType,
   ]) async {
     return await _runSdkCall(
       'getting recommended content items',
       () => SpotifySdk.getRecommendedContentItems(contentType),
       onSuccess: (items) {
         if (items != null) {
+          _contentHistory.clear();
+          _currentContentTitle = contentType.name;
           _contentItems = items;
           log(
             'Loaded ${items.length} recommended ${contentType.name} item(s)',
             severity: LogSeverity.success,
           );
-          notifyListeners();
+          _safeNotify();
         }
       },
     );
@@ -972,15 +1086,31 @@ class SpotifyController extends ChangeNotifier {
       () => SpotifySdk.getChildrenOfContentItem(item),
       onSuccess: (items) {
         if (items != null) {
+          _contentHistory.add((
+            title: _currentContentTitle ?? 'Recommended',
+            items: _contentItems,
+          ));
+          _currentContentTitle = item.title;
           _contentItems = items;
           log(
             'Loaded ${items.length} child item(s) for "${item.title}"',
             severity: LogSeverity.success,
           );
-          notifyListeners();
+          _safeNotify();
         }
       },
     );
+  }
+
+  /// Steps back one level in the native ContentApi browser history.
+  void navigateContentBack() {
+    if (_contentHistory.isEmpty) {
+      return;
+    }
+    final previous = _contentHistory.removeLast();
+    _currentContentTitle = previous.title;
+    _contentItems = previous.items;
+    _safeNotify();
   }
 
   /// Plays a native ContentApi item.
@@ -999,6 +1129,7 @@ class SpotifyController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _isDisposed = true;
     unawaited(_connectionSubscription?.cancel());
     unawaited(_playerStateSubscription?.cancel());
     super.dispose();

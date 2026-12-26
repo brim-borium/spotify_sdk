@@ -10,9 +10,10 @@ The Spotify App Remote SDK (`spotify-app-remote-*.aar`) is automatically downloa
 ## Gradle Resolution
 
 When the project builds:
-1. The plugin checks for the AAR in `packages/spotify_sdk_android/android/m2repository/`.
-2. If missing, Gradle fetches it from Spotify GitHub Releases (`v0.8.0-appremote_v2.1.0-auth`).
-3. Registers local Maven repository in `rootProject.allprojects` for transitive resolution.
+1. The plugin checks for the App Remote AAR in `packages/spotify_sdk_android/android/m2repository/`.
+2. If missing, Gradle fetches `spotify-app-remote-0.8.0.aar` from Spotify GitHub Releases (`v0.8.0-appremote_v2.1.0-auth`).
+3. `com.spotify.android:auth:5.0.0` is resolved separately from Maven Central and enforces `RedirectUriReceiverActivity` manifest validation at runtime.
+4. To force a clean AAR re-download, remove `packages/spotify_sdk_android/android/m2repository/` and rebuild.
 
 ## Manifest Configuration
 

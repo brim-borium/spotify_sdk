@@ -150,34 +150,35 @@ class _PlayerControlsBarState extends State<PlayerControlsBar> {
                     max: duration > 0 ? duration : 1.0,
                     activeColor: SpotifyTheme.pastelMint,
                     inactiveColor: SpotifyTheme.backgroundLight,
-                    onChangeStart: (val) {
-                      setState(() {
-                        _isDragging = true;
-                        _draggedPosition = val;
-                      });
-                    },
-                    onChanged: (val) {
-                      setState(() {
-                        _draggedPosition = val;
-                      });
-                    },
-                    onChangeEnd: (val) {
-                      if (widget.controller.isConnected) {
-                        unawaited(
-                          widget.controller.seekTo(val.toInt()).then((_) {
-                            if (mounted) {
-                              setState(() {
-                                _isDragging = false;
-                              });
-                            }
-                          }),
-                        );
-                      } else {
-                        setState(() {
-                          _isDragging = false;
-                        });
-                      }
-                    },
+                    onChangeStart:
+                        (widget.controller.isConnected && duration > 0)
+                        ? (val) {
+                            setState(() {
+                              _isDragging = true;
+                              _draggedPosition = val;
+                            });
+                          }
+                        : null,
+                    onChanged: (widget.controller.isConnected && duration > 0)
+                        ? (val) {
+                            setState(() {
+                              _draggedPosition = val;
+                            });
+                          }
+                        : null,
+                    onChangeEnd: (widget.controller.isConnected && duration > 0)
+                        ? (val) {
+                            unawaited(
+                              widget.controller.seekTo(val.toInt()).then((_) {
+                                if (mounted) {
+                                  setState(() {
+                                    _isDragging = false;
+                                  });
+                                }
+                              }),
+                            );
+                          }
+                        : null,
                   ),
 
                   // Relative Seek Buttons (+/- 15 seconds)
@@ -190,7 +191,7 @@ class _PlayerControlsBarState extends State<PlayerControlsBar> {
                                 widget.controller.seekToRelative(-15000),
                               )
                             : null,
-                        icon: const Icon(Icons.replay_10_rounded),
+                        icon: const Icon(Icons.fast_rewind_rounded),
                         label: const Text('-15s'),
                       ),
                       OutlinedButton.icon(
@@ -199,7 +200,7 @@ class _PlayerControlsBarState extends State<PlayerControlsBar> {
                                 widget.controller.seekToRelative(15000),
                               )
                             : null,
-                        icon: const Icon(Icons.forward_10_rounded),
+                        icon: const Icon(Icons.fast_forward_rounded),
                         label: const Text('+15s'),
                       ),
                     ],

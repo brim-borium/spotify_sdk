@@ -16,132 +16,147 @@ class LogConsoleSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final logs = controller.logs;
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final logs = controller.logs;
 
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.65,
-      decoration: const BoxDecoration(
-        color: SpotifyTheme.surfaceWhite,
-        borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(24),
-          topRight: Radius.circular(24),
-        ),
-      ),
-      child: Column(
-        children: [
-          // Drag Handle
-          const SizedBox(height: 12),
-          Container(
-            width: 36,
-            height: 4,
-            decoration: BoxDecoration(
-              color: SpotifyTheme.borderLight,
-              borderRadius: BorderRadius.circular(2),
+        return Container(
+          height: MediaQuery.of(context).size.height * 0.65,
+          decoration: const BoxDecoration(
+            color: SpotifyTheme.surfaceWhite,
+            borderRadius: BorderRadius.only(
+              topLeft: Radius.circular(24),
+              topRight: Radius.circular(24),
             ),
           ),
-          const SizedBox(height: 12),
+          child: Column(
+            children: [
+              // Drag Handle
+              const SizedBox(height: 12),
+              Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: SpotifyTheme.borderLight,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 12),
 
-          // Title & Actions Bar
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
+              // Title & Actions Bar
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Icon(
-                      Icons.terminal_rounded,
-                      color: SpotifyTheme.pastelMint,
-                    ),
-                    const SizedBox(width: 8),
-                    const Text(
-                      'Live SDK Log Console',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: SpotifyTheme.textDarkPrimary,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: SpotifyTheme.pastelMint.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        '${logs.length}',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.terminal_rounded,
                           color: SpotifyTheme.pastelMint,
                         ),
-                      ),
+                        const SizedBox(width: 8),
+                        const Text(
+                          'Live SDK Log Console',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: SpotifyTheme.textDarkPrimary,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: SpotifyTheme.pastelMint.withValues(
+                              alpha: 0.2,
+                            ),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '${logs.length}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: SpotifyTheme.pastelMint,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.copy_rounded, size: 20),
+                          tooltip: 'Copy all logs',
+                          onPressed: logs.isEmpty
+                              ? null
+                              : () {
+                                  final text = logs
+                                      .map((l) {
+                                        final ts = l.timestamp
+                                            .toIso8601String();
+                                        return '[$ts] ${l.message} '
+                                            '${l.detail ?? ""}';
+                                      })
+                                      .join('\n');
+                                  unawaited(
+                                    Clipboard.setData(
+                                      ClipboardData(text: text),
+                                    ),
+                                  );
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Logs copied to clipboard'),
+                                      duration: Duration(seconds: 2),
+                                    ),
+                                  );
+                                },
+                        ),
+                        IconButton(
+                          icon: const Icon(
+                            Icons.delete_outline_rounded,
+                            size: 20,
+                          ),
+                          tooltip: 'Clear logs',
+                          onPressed: logs.isEmpty ? null : controller.clearLogs,
+                        ),
+                      ],
                     ),
                   ],
                 ),
-                Row(
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.copy_rounded, size: 20),
-                      tooltip: 'Copy all logs',
-                      onPressed: logs.isEmpty
-                          ? null
-                          : () {
-                              final text = logs
-                                  .map(
-                                    (l) =>
-                                        '[${l.timestamp.toIso8601String()}] '
-                                        '${l.message} ${l.detail ?? ""}',
-                                  )
-                                  .join('\n');
-                              unawaited(
-                                Clipboard.setData(ClipboardData(text: text)),
-                              );
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Logs copied to clipboard'),
-                                  duration: Duration(seconds: 2),
-                                ),
-                              );
-                            },
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.delete_outline_rounded, size: 20),
-                      tooltip: 'Clear logs',
-                      onPressed: logs.isEmpty ? null : controller.clearLogs,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const Divider(color: SpotifyTheme.borderLight),
+              ),
+              const Divider(color: SpotifyTheme.borderLight),
 
-          // Log Entries List
-          Expanded(
-            child: logs.isEmpty
-                ? const Center(
-                    child: Text(
-                      'No SDK logs recorded yet.',
-                      style: TextStyle(color: SpotifyTheme.textDarkSecondary),
-                    ),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: logs.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final entry = logs[index];
-                      return _buildLogItem(entry);
-                    },
-                  ),
+              // Log Entries List
+              Expanded(
+                child: logs.isEmpty
+                    ? const Center(
+                        child: Text(
+                          'No SDK logs recorded yet.',
+                          style: TextStyle(
+                            color: SpotifyTheme.textDarkSecondary,
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.all(16),
+                        itemCount: logs.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        itemBuilder: (context, index) {
+                          final entry = logs[index];
+                          return _buildLogItem(entry);
+                        },
+                      ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 

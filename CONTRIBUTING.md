@@ -1,49 +1,40 @@
-# How you can contribute to spotify_sdk 
+# Contributing to `spotify_sdk`
 
-Hi nice to see you here. 🙌🎉
+Thank you for contributing to `spotify_sdk`.
 
-Thank you for taking the time to contribute to this package ! 👍
+## Proposing a change
 
-This document should be a set of guidelines that can help you to create a meaningful
-pull request or issue. Don't see this as any kind of rules, this is a living document,
-so if you have an idea how to optimize this propose changes in a pull request.
+- For public API changes, open a GitHub issue first so we can align on the design before you invest time implementing it.
+- For bug fixes, opening an issue or a direct pull request is welcome.
 
-## How do I propose a change?
+## Before opening a pull request
 
-Changes to the public API should be done via an issue. So we can discuss the proposed 
-changes before you put any work into them.
-
-If you are fixing a bug, you can just submit a pull request. We do recommend filing an issue
-as well to get an overview what it is that you are fixing.
-This is helpful in case we don’t accept that specific fix but want to keep
-track of the issue.
-
-## What do I do before creating a pull request
-
-1. Fork the repository and branch out of `main`, using a descriptive branch name (e.g., `feat/`, `fix/`, `chore/`).
-1. Bootstrap the workspace (`melos bootstrap`)
-1. Ensure you have a meaningful PR name using the [imperative mood](https://chris.beams.io/posts/git-commit/#imperative) as all your commits will be squashed upon merge and the PR's name will be used as the merge commit's message.
-1. If the PR can be broken down into multiple meaningful PRs please do so so that it is easier to review.
-1. If you’ve fixed a bug or added code that should be tested, add tests!
-1. If you've changed the public API, make sure to update/add documentation (for now that is the [Readme](README.md))
-1. If you've made breaking changes give us a heads up in the pull request. Try to provide a compatibility path for the deprecated APIs and if necessary provide migration instructions in the [Readme](README.md).
-1. Format your code (`melos run format`)
-1. Analyze your code (`melos run analyze`)
-1. Run tests (`melos run test:all`)
-1. Create the Pull Request
-1. Verify that all status checks are passing
-
-While the prerequisites above must be satisfied prior to having your
-pull request reviewed, the reviewer(s) may ask you to complete additional
-design work, tests, or other changes before your pull request can be ultimately
-accepted.
-
-## Getting in Touch
-
-If you want to just ask a question or get feedback on an idea you can post it
-on [Slack](https://join.slack.com/t/spotifysdk/shared_invite/zt-gibgpkf9-o2ZEJBMPqXNTvqqPONYUQA).
+1. Fork the repository and branch off `main` using a descriptive branch name (for example `feat/...`, `fix/...`, `docs/...`, `chore/...`).
+2. Use the Flutter SDK version pinned in [.fvmrc](.fvmrc) (via `fvm` or `.fvm/flutter_sdk/bin`) so local checks match CI.
+3. Bootstrap the workspace:
+   ```sh
+   melos bootstrap
+   ```
+4. Use a [Conventional Commit](https://www.conventionalcommits.org/) PR title (`feat(scope): ...`, `fix(scope): ...`, `docs(scope): ...`, `refactor(scope)!: ...`). Pull requests are squash-merged, and `melos version` generates `CHANGELOG.md` entries directly from those commit messages. Do **not** edit existing packages' `CHANGELOG.md` files manually.
+5. Add or update unit tests for every bug fix or new feature.
+6. If you changed models or `pigeons/spotify_sdk_api.dart`, regenerate code:
+   ```sh
+   melos run generate:all
+   ```
+7. If you edited the root [README.md](README.md), sync it into `packages/spotify_sdk/README.md`:
+   ```sh
+   melos run sync:readme
+   ```
+8. Run local verification gates:
+   ```sh
+   melos run format
+   melos run analyze
+   melos run test:all
+   melos run test:ios   # macOS only
+   melos run pana
+   ```
+9. Open the pull request and confirm all CI checks pass.
 
 ## License
 
-By contributing to spotify_sdk, you agree that your contributions will be licensed
-under its [MIT license](LICENSE).
+By contributing to `spotify_sdk`, you agree that your contributions will be licensed under the [Apache License 2.0](LICENSE).

@@ -1,8 +1,8 @@
 # `spotify_sdk_platform_interface` Example
 
-This package defines the common platform interface, data models, channel
-constants, and `SpotifyException` hierarchy shared by `spotify_sdk` and its
-federated platform implementations (`spotify_sdk_android`, `spotify_sdk_ios`,
+This package defines the common platform interface, Pigeon bridge, data models,
+and `SpotifyException` hierarchy shared by `spotify_sdk` and its federated
+platform implementations (`spotify_sdk_android`, `spotify_sdk_ios`,
 `spotify_sdk_web`).
 
 App developers should depend on [`spotify_sdk`](https://pub.dev/packages/spotify_sdk)

@@ -208,7 +208,7 @@ class SpotifyConnectApiClient {
     );
 
     if (response.statusCode == 204 || response.body.trim().isEmpty) {
-      return PlaybackQueue();
+      return const PlaybackQueue();
     }
 
     try {

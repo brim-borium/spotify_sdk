@@ -1,25 +1,23 @@
 ---
 name: build-runner
-description: Generate Dart JSON models and *.g.dart files using build_runner.
+description: Generate Dart JSON models and Pigeon bridge bindings using melos run generate:all.
 ---
 
-# Build Runner (`build-runner`)
+# Code Generation (`build-runner`)
 
-Run `build_runner` to generate serialization models in [packages/spotify_sdk_platform_interface/lib/models/](packages/spotify_sdk_platform_interface/lib/models).
+Regenerate `json_serializable` (`*.g.dart`) models in [packages/spotify_sdk_platform_interface/lib/models/](packages/spotify_sdk_platform_interface/lib/models) and Pigeon bindings (`spotify_sdk_api.g.dart`, `SpotifySdkApi.g.kt`, `SpotifySdkApi.g.swift`) together from the repo root.
 
 ## Invocation
 
-Run from repo root:
+Run from repo root using the pinned Flutter SDK (`.fvm/flutter_sdk/bin`):
 ```bash
-flutter pub run build_runner build --delete-conflicting-outputs
+melos run generate:all
 ```
 
-> [!NOTE]
-> Pass `--delete-conflicting-outputs` to replace stale generated code automatically.
+This runs `dart run build_runner build` inside `packages/spotify_sdk_platform_interface`, runs `dart run pigeon --input pigeons/spotify_sdk_api.dart`, and formats `lib/src/generated`.
 
 ## Rules
 
-- Auto-generate `*.g.dart` files via `build_runner` (do not edit `.g.dart` manually).
+- Never edit `*.g.dart`, `*.g.kt`, or `*.g.swift` files manually.
 - Ensure model files carry matching `part` directives (e.g. `part 'track.g.dart';`).
 - Annotate fields with `@JsonKey(name: 'snake_case')` for Spotify SDK JSON payloads.
-

@@ -184,7 +184,7 @@ class AppRemoteLifecycleManager {
     _syncPolicyMonitoring();
 
     _emitStatus(
-      ConnectionStatus(
+      const ConnectionStatus(
         'Connecting to Spotify...',
         null,
         null,
@@ -208,7 +208,7 @@ class AppRemoteLifecycleManager {
         _retryCount = 0;
         _allowResumeReconnect = true;
         _emitStatus(
-          ConnectionStatus(
+          const ConnectionStatus(
             'Successfully connected to Spotify.',
             null,
             null,
@@ -219,7 +219,7 @@ class AppRemoteLifecycleManager {
       } else {
         _allowResumeReconnect = false;
         _emitStatus(
-          ConnectionStatus(
+          const ConnectionStatus(
             'Failed to connect to Spotify.',
             'errorConnection',
             null,
@@ -261,7 +261,7 @@ class AppRemoteLifecycleManager {
       final result = await _disconnectNative();
       if (!_disposed) {
         _emitStatus(
-          ConnectionStatus(
+          const ConnectionStatus(
             'Successfully disconnected from Spotify.',
             null,
             null,
@@ -685,7 +685,7 @@ class AppRemoteLifecycleManager {
         _retryCount = 0;
         _allowResumeReconnect = true;
         _emitStatus(
-          ConnectionStatus(
+          const ConnectionStatus(
             'Reconnected to Spotify.',
             null,
             null,

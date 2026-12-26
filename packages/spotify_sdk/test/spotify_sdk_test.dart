@@ -64,6 +64,11 @@ class MockSpotifySdkPlatform extends SpotifySdkPlatform
   }
 
   @override
+  Future<void> clearAuth() async {
+    calls.add('clearAuth');
+  }
+
+  @override
   Future<String> getAccessToken({
     required String clientId,
     required String redirectUrl,
@@ -207,7 +212,7 @@ class MockSpotifySdkPlatform extends SpotifySdkPlatform
   }
 
   @override
-  Future<Capabilities?> getCapabilities({required String spotifyUri}) async {
+  Future<Capabilities?> getCapabilities({String spotifyUri = ''}) async {
     calls.add('getCapabilities');
     return Capabilities(canPlayOnDemand: true);
   }
@@ -241,7 +246,7 @@ class MockSpotifySdkPlatform extends SpotifySdkPlatform
   Future<List<SpotifyDevice>> getAvailableDevices() async {
     calls.add('getAvailableDevices');
     return [
-      SpotifyDevice(
+      const SpotifyDevice(
         id: 'dev_1',
         isActive: true,
         isPrivateSession: false,
@@ -273,16 +278,16 @@ class MockSpotifySdkPlatform extends SpotifySdkPlatform
   @override
   Future<PlaybackQueue> getQueue() async {
     calls.add('getQueue');
-    return PlaybackQueue();
+    return const PlaybackQueue();
   }
 
   @override
   Future<List<ContentItem>> getRecommendedContentItems([
-    ContentType contentType = ContentType.defaultType,
+    SpotifyContentType contentType = SpotifyContentType.defaultType,
   ]) async {
     calls.add('getRecommendedContentItems');
     return [
-      ContentItem(
+      const ContentItem(
         id: 'item_1',
         uri: 'spotify:playlist:1',
         imageUri: ImageUri('spotify:image:1'),
@@ -329,7 +334,9 @@ class MockSpotifySdkPlatform extends SpotifySdkPlatform
   @override
   Stream<ConnectionStatus> subscribeConnectionStatus() {
     calls.add('subscribeConnectionStatus');
-    return Stream.value(ConnectionStatus('OK', null, null, connected: true));
+    return Stream.value(
+      const ConnectionStatus('OK', null, null, connected: true),
+    );
   }
 
   @override
@@ -510,11 +517,20 @@ void main() {
     });
 
     test('getCapabilities delegates to platform', () async {
-      final capabilities = await SpotifySdk.getCapabilities(
+      final capabilities = await SpotifySdk.getCapabilities();
+      expect(capabilities?.canPlayOnDemand, true);
+      final legacyCapabilities = await SpotifySdk.getCapabilities(
+        // Verify deprecated spotifyUri parameter stays accepted (#328).
+        // ignore: deprecated_member_use_from_same_package
         spotifyUri: 'spotify:track:123',
       );
-      expect(capabilities?.canPlayOnDemand, true);
+      expect(legacyCapabilities?.canPlayOnDemand, true);
       expect(mockPlatform.calls, contains('getCapabilities'));
+    });
+
+    test('clearAuth delegates to platform', () async {
+      await SpotifySdk.clearAuth();
+      expect(mockPlatform.calls, contains('clearAuth'));
     });
 
     test('getLibraryState delegates to platform', () async {
@@ -527,7 +543,7 @@ void main() {
 
     test('getImage delegates to platform', () async {
       final image = await SpotifySdk.getImage(
-        imageUri: ImageUri('spotify:image:123'),
+        imageUri: const ImageUri('spotify:image:123'),
       );
       expect(image, equals(Uint8List.fromList([1, 2, 3])));
       expect(mockPlatform.calls, contains('getImage'));
@@ -569,7 +585,7 @@ void main() {
 
     test('ContentApi methods delegate to platform', () async {
       final items = await SpotifySdk.getRecommendedContentItems(
-        ContentType.fitness,
+        SpotifyContentType.fitness,
       );
       expect(items, hasLength(1));
       await SpotifySdk.getChildrenOfContentItem(items.single);

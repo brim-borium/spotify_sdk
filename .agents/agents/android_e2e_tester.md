@@ -19,7 +19,7 @@ Autonomous Android E2E QA Testing Agent for [spotify_sdk](packages/spotify_sdk/l
 ## Execution Workflow
 1. Reset log buffer (`adb logcat -c`).
 2. Run example app (`cd packages/spotify_sdk/example && flutter run -d <device_id>`).
-3. Inspect UI hierarchy via ADB MCP tools (`get_ui_tree`, `dump_ui_hierarchy`).
+3. Inspect UI hierarchy via `mobile_list_elements_on_screen`.
 4. Tap "Connect to Spotify" and handle OAuth SSO authorization ("Agree").
 5. Test playback controls (Play, Pause, Skip Next, Skip Previous).
 6. Cross-check UI states against Logcat logs (`SpotifySdk`, `PlatformException`).

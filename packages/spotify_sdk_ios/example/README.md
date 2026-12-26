@@ -15,6 +15,7 @@ Future<void> connectOnIos() async {
 }
 ```
 
-For a complete runnable Flutter application demonstrating iOS setup,
-`SPTSessionManager` token swap, playback controls, and podcast playback speed,
-see the [`spotify_sdk` example app](https://github.com/brim-borium/spotify_sdk/tree/main/packages/spotify_sdk/example).
+For a complete runnable Flutter application demonstrating iOS setup, silent
+`ASWebAuthenticationSession` PKCE (`authorize`), `SPTSessionManager` token swap,
+`ReconnectPolicy`, playback controls, native `ContentApi`, and podcast playback
+speed, see the [`spotify_sdk` example app](https://github.com/brim-borium/spotify_sdk/tree/main/packages/spotify_sdk/example).

@@ -502,6 +502,69 @@ void main() {
         expect(BrowserWindowAdapter.handlePopupCallback, returnsNormally);
       });
 
+      test('expectedCallbackOrigin derives origin from redirect_uri or '
+          'falls back cleanly', () {
+        expect(
+          BrowserWindowAdapter.expectedCallbackOrigin(
+            Uri.https('accounts.spotify.com', '/authorize', {
+              'redirect_uri': 'http://127.0.0.1:8080/callback.html',
+            }),
+            fallbackOrigin: 'https://fallback.example.com',
+          ),
+          equals('http://127.0.0.1:8080'),
+        );
+        expect(
+          BrowserWindowAdapter.expectedCallbackOrigin(
+            Uri.https('accounts.spotify.com', '/authorize'),
+            fallbackOrigin: 'https://fallback.example.com',
+          ),
+          equals('https://fallback.example.com'),
+        );
+      });
+
+      test(
+        'requestAuthCode ignores messages from unexpected origins',
+        () async {
+          var closed = false;
+          final adapter = BrowserWindowAdapter(
+            pollInterval: const Duration(milliseconds: 10),
+            openWindow: (url, name) {
+              unawaited(
+                Future<void>.delayed(const Duration(milliseconds: 15), () {
+                  web.window.postMessage(
+                    '?code=untrusted_code&state=popup_state'.toJS,
+                    web.window.location.origin.toJS,
+                  );
+                }),
+              );
+              unawaited(
+                Future<void>.delayed(const Duration(milliseconds: 40), () {
+                  closed = true;
+                }),
+              );
+              return (
+                isClosed: () => closed,
+                close: () {
+                  closed = true;
+                },
+              );
+            },
+          );
+
+          await expectLater(
+            () => adapter.requestAuthCode(
+              authorizationUri: Uri.https(
+                'accounts.spotify.com',
+                '/authorize',
+                {'redirect_uri': 'https://other-origin.example.com/callback'},
+              ),
+              expectedState: 'popup_state',
+            ),
+            throwsA(isA<SpotifyUserCancelledException>()),
+          );
+        },
+      );
+
       test('parseCallbackMessage handles query, full URI, and errors', () {
         expect(
           BrowserWindowAdapter.parseCallbackMessage(

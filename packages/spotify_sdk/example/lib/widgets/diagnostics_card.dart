@@ -67,12 +67,7 @@ class DiagnosticsCard extends StatelessWidget {
                   OutlinedButton.icon(
                     onPressed: controller.isConnected
                         ? () {
-                            unawaited(
-                              controller.getCapabilities(
-                                spotifyUri:
-                                    'spotify:track:65xvfgI2nNrOYHhGUzw9XP',
-                              ),
-                            );
+                            unawaited(controller.getCapabilities());
                           }
                         : null,
                     icon: const Icon(Icons.verified_user_rounded),
@@ -108,9 +103,9 @@ class DiagnosticsCard extends StatelessWidget {
                       ],
                       if (capabilities != null) ...[
                         Text(
-                          'Capabilities: '
-                          '${capabilities.canPlayOnDemand ? "On-Demand" : """
-Restricted"""}',
+                          capabilities.canPlayOnDemand
+                              ? 'Capabilities: On-Demand'
+                              : 'Capabilities: Restricted',
                           style: const TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,

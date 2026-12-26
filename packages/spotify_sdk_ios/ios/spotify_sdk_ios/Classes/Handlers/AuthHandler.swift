@@ -547,6 +547,14 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
             .joined(separator: " ")
     }
 
+    static func parseAdditionalScopes(_ additionalScopes: String?) -> [String]? {
+        let normalized = normalizeRawScope(additionalScopes)
+        guard !normalized.isEmpty else {
+            return nil
+        }
+        return normalized.components(separatedBy: " ")
+    }
+
     /// Fallback callback handler for `getSwapToken` when
     /// `SPTSessionManager.application(_:open:options:)` returns `false`
     /// (for example, when Spotify redirects back with `error=access_denied`
@@ -723,10 +731,7 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
         appRemote.connectionParameters.accessToken = accessToken
         remoteManager.prepareAppRemote(appRemote)
 
-        var scopes: [String]?
-        if let additionalScopes = additionalScopes {
-            scopes = additionalScopes.components(separatedBy: ",")
-        }
+        let scopes = AuthHandler.parseAdditionalScopes(additionalScopes)
 
         if accessToken != nil {
             appRemote.connect()

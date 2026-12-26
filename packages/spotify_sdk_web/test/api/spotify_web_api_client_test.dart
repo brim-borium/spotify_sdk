@@ -291,7 +291,7 @@ void main() {
 
     test('getImage fetches byte data for spotify image URI', () async {
       final bytes = await client.getImage(
-        imageUri: ImageUri('spotify:image:abc123hash'),
+        imageUri: const ImageUri('spotify:image:abc123hash'),
       );
 
       expect(bytes, isNotNull);

@@ -56,6 +56,10 @@ melos:
       run: (test -f packages/spotify_sdk/example/android/gradlew || (cd packages/spotify_sdk/example && flutter build apk --debug)) && ./packages/spotify_sdk/example/android/gradlew -p packages/spotify_sdk/example/android :spotify_sdk_android:testDebugUnitTest
       description: Run Android native JUnit unit tests.
 
+    test:ios:
+      run: ./.github/scripts/run_ios_tests.sh
+      description: Run iOS native Swift XCTests on an iOS Simulator (macOS only).
+
     test:all:
       run: melos exec --dir-exists="test" --depends-on="flutter" --ignore="spotify_sdk_web" -- flutter test && melos exec --dir-exists="test" --no-depends-on="flutter" -- dart test && melos exec --scope="spotify_sdk_auth" -- dart test -p chrome && melos exec --scope="spotify_sdk_web" -- flutter test --platform chrome && melos run test:android
       description: Run all package tests (Dart, Web, and Android native JUnit).
@@ -73,8 +77,8 @@ melos:
       description: Sync the root README.md into packages/spotify_sdk for pub.dev and pana compatibility.
 
     publish:dry-run:
-      run: melos publish --dry-run --yes
-      description: Run dry-run package publishing check across all packages in the workspace.
+      run: ./.github/scripts/verify_publish_dry_run.sh
+      description: Run dry-run publish validation across all 6 publishable packages (including already-published versions).
 
     pana:
       run: |

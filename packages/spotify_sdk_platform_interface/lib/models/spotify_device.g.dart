@@ -8,12 +8,12 @@ part of 'spotify_device.dart';
 
 SpotifyDevice _$SpotifyDeviceFromJson(Map<String, dynamic> json) =>
     SpotifyDevice(
-      id: json['id'] as String?,
       isActive: json['is_active'] as bool? ?? false,
       isPrivateSession: json['is_private_session'] as bool? ?? false,
       isRestricted: json['is_restricted'] as bool? ?? false,
       name: json['name'] as String? ?? '',
       type: json['type'] as String? ?? '',
+      id: json['id'] as String?,
       volumePercent: (json['volume_percent'] as num?)?.toInt(),
       supportsVolume: json['supports_volume'] as bool? ?? false,
     );

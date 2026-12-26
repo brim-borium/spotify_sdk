@@ -1,6 +1,6 @@
 # 2. Synchronized Event Channels and Typed Web Dispatch
 
-- **Status**: Accepted
+- **Status**: Accepted (Decision #1 superseded by [ADR-0005](0005-pigeon-platform-channels.md))
 - **Date**: 2026-08-13
 
 ## Context
