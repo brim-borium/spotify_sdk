@@ -1,11 +1,11 @@
 import SpotifyiOS
 
 class PlayerSubscriptionHandler<Dto>: NSObject {
-    private weak var appRemote: SPTAppRemote?
-    private weak var subscribedAppRemote: SPTAppRemote?
+    private let subscriptionTracker = RemoteSubscriptionTracker()
     private let playerDelegate: PlayerDelegate
     private let sinkKeyPath: ReferenceWritableKeyPath<PlayerDelegate, SpotifySdkApiPigeonEventSink<Dto>?>
     private var eventSink: SpotifySdkApiPigeonEventSink<Dto>?
+    private var isListeningForTesting = false
 
     init(
         playerDelegate: PlayerDelegate,
@@ -17,17 +17,12 @@ class PlayerSubscriptionHandler<Dto>: NSObject {
     }
 
     func setAppRemote(_ appRemote: SPTAppRemote?) {
-        if let previous = self.appRemote, previous !== appRemote {
+        subscriptionTracker.setAppRemote(appRemote) { [playerDelegate] previous in
             if previous.playerAPI?.delegate === playerDelegate {
                 previous.playerAPI?.delegate = nil
             }
-            if subscribedAppRemote === previous {
-                subscribedAppRemote = nil
-            }
         }
-        self.appRemote = appRemote
         if appRemote == nil {
-            subscribedAppRemote = nil
             return
         }
         subscribeIfListening()
@@ -42,23 +37,35 @@ class PlayerSubscriptionHandler<Dto>: NSObject {
             if self.eventSink === sink {
                 self.eventSink = nil
                 self.playerDelegate[keyPath: self.sinkKeyPath] = nil
-                self.subscribedAppRemote = nil
+                self.subscriptionTracker.resetSubscription()
             }
         }
     }
 
+    /// Test seam enabling subscription lifecycle unit tests without constructing
+    /// a `fileprivate` Pigeon event sink.
+    internal func startListeningForTesting() -> () -> Void {
+        isListeningForTesting = true
+        subscribeIfListening()
+        return { [weak self] in
+            guard let self = self else { return }
+            self.isListeningForTesting = false
+            self.subscriptionTracker.resetSubscription()
+        }
+    }
+
     private func subscribeIfListening() {
-        guard eventSink != nil, let currentRemote = appRemote, let playerAPI = currentRemote.playerAPI else {
+        guard (eventSink != nil || isListeningForTesting),
+              let currentRemote = subscriptionTracker.appRemote,
+              let playerAPI = currentRemote.playerAPI else {
             return
         }
-        if subscribedAppRemote === currentRemote {
-            return
-        }
-        subscribedAppRemote = currentRemote
-        playerAPI.delegate = playerDelegate
-        playerAPI.subscribe { [weak self, weak currentRemote] (_, error) in
-            if error != nil, self?.subscribedAppRemote === currentRemote {
-                self?.subscribedAppRemote = nil
+        subscriptionTracker.subscribeIfNeeded(for: currentRemote) { onError in
+            playerAPI.delegate = playerDelegate
+            playerAPI.subscribe { (_, error) in
+                if let error = error {
+                    onError(error)
+                }
             }
         }
     }

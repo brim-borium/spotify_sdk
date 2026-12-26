@@ -38,7 +38,7 @@ class ConnectionStatusHandler: NSObject, SPTAppRemoteDelegate {
     }
 
     func appRemoteDidEstablishConnection(_ appRemote: SPTAppRemote) {
-        if let active = remoteManager.appRemote, active !== appRemote {
+        guard remoteManager.appRemote === appRemote else {
             return
         }
         remoteManager.attachAppRemote(appRemote)
@@ -58,12 +58,10 @@ class ConnectionStatusHandler: NSObject, SPTAppRemoteDelegate {
     }
 
     func appRemote(_ appRemote: SPTAppRemote, didFailConnectionAttemptWithError error: Error?) {
-        if let active = remoteManager.appRemote, active !== appRemote {
+        guard remoteManager.appRemote === appRemote else {
             return
         }
-        if remoteManager.appRemote === appRemote {
-            remoteManager.detachAppRemote()
-        }
+        remoteManager.detachAppRemote()
         remoteManager.userStatusHandler.updateConnectionStatus(isConnected: false)
         defer {
             connectionCompletion = nil
@@ -71,16 +69,14 @@ class ConnectionStatusHandler: NSObject, SPTAppRemoteDelegate {
 
         let mapped = SpotifyErrorMapper.mapConnectionError(error)
         eventSink?.success(makeDisconnectedStatus(mapped: mapped))
-        connectionCompletion?(.failure(SpotifyErrorMapper.connectionPigeonError(error)))
+        connectionCompletion?(.failure(SpotifyErrorMapper.connectionPigeonError(from: mapped)))
     }
 
     func appRemote(_ appRemote: SPTAppRemote, didDisconnectWithError error: Error?) {
-        if let active = remoteManager.appRemote, active !== appRemote {
+        guard remoteManager.appRemote === appRemote else {
             return
         }
-        if remoteManager.appRemote === appRemote {
-            remoteManager.detachAppRemote()
-        }
+        remoteManager.detachAppRemote()
         remoteManager.userStatusHandler.updateConnectionStatus(isConnected: false)
         let mapped = SpotifyErrorMapper.mapConnectionError(error)
         eventSink?.success(makeDisconnectedStatus(mapped: mapped))

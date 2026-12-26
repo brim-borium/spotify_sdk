@@ -16,8 +16,75 @@ typedef ReconnectTimerFactory = Timer Function(
 /// Callback that performs the underlying native App Remote connection attempt.
 typedef AppRemoteConnector = Future<bool> Function(ConnectRequestDto request);
 
+/// Callback that checks whether a caller-supplied access token is managed by
+/// the configured PKCE auth client and therefore eligible for automatic
+/// refresh on reconnect.
+typedef ManagedAccessTokenMatcher = Future<bool> Function(String accessToken);
+
 /// Callback that attempts to obtain a fresh access token before reconnecting.
 typedef AccessTokenRefresher = Future<String?> Function();
+
+/// Structured error tuple passed through lifecycle classification and emission.
+final class _ConnectionError {
+  const new({this.code, this.message, this.details});
+
+  factory fromStatus(ConnectionStatus status) => _ConnectionError(
+    code: status.errorCode,
+    message: status.message,
+    details: status.errorDetails,
+  );
+
+  factory fromException(SpotifyException error) => _ConnectionError(
+    code: error.code,
+    message: error.message,
+    details: error.details?.toString(),
+  );
+
+  final String? code;
+  final String? message;
+  final String? details;
+
+  static const String terminalCode = 'spotifyConnectionTerminated';
+
+  bool get isTerminalSocketOrApp =>
+      AppRemoteLifecycleManager.isTerminalSocketOrAppError(
+        errorCode: code,
+        message: message,
+        details: details,
+      );
+
+  bool get isPermanentAuthOrInstall =>
+      AppRemoteLifecycleManager.isPermanentAuthOrInstallError(
+        errorCode: code,
+        message: message,
+        details: details,
+      );
+
+  String? get effectiveErrorCode {
+    if (isTerminalSocketOrApp && (code?.isEmpty ?? true)) {
+      return terminalCode;
+    }
+    return code;
+  }
+
+  String get effectiveMessage {
+    final value = message;
+    if (value != null && value.isNotEmpty) {
+      return value;
+    }
+    return isTerminalSocketOrApp
+        ? 'Spotify App Remote connection terminated.'
+        : 'Spotify App Remote disconnected.';
+  }
+
+  SpotifyConnectionException toTerminalException({Object? cause}) =>
+      SpotifyConnectionException(
+        effectiveMessage,
+        code: (code != null && code!.isNotEmpty) ? code : terminalCode,
+        details: details ?? code,
+        cause: cause,
+      );
+}
 
 /// Deep module managing App Remote connection lifecycle state transitions,
 /// opt-in exponential-backoff auto-reconnect, app-resume recovery, and
@@ -30,6 +97,7 @@ class AppRemoteLifecycleManager {
     required this._disconnectNative,
     required this._nativeConnectionStatusStream,
     required this._mapAndLogError,
+    this._isManagedAccessToken,
     this._refreshAccessToken,
     this._appLifecycleStream,
     ReconnectTimerFactory? timerFactory,
@@ -45,6 +113,7 @@ class AppRemoteLifecycleManager {
   final Stream<ConnectionStatus> Function() _nativeConnectionStatusStream;
   final SpotifyException Function(String method, Exception error)
   _mapAndLogError;
+  final ManagedAccessTokenMatcher? _isManagedAccessToken;
   final AccessTokenRefresher? _refreshAccessToken;
   final Stream<AppLifecycleState>? _appLifecycleStream;
   final ReconnectTimerFactory _timerFactory;
@@ -66,6 +135,7 @@ class AppRemoteLifecycleManager {
   bool _userDisconnected = false;
   bool _isConnectInFlight = false;
   bool _allowResumeReconnect = false;
+  bool _usesManagedAuthToken = false;
   bool _disposed = false;
   Timer? _retryTimer;
 
@@ -87,16 +157,8 @@ class AppRemoteLifecycleManager {
     _policy = policy;
     if (!policy.enabled) {
       _cancelRetryTimer();
-      _detachLifecycleObserver();
-      _maybeReleaseNativeMonitoring();
-    } else if (_lastRequest != null && !_userDisconnected) {
-      _ensureNativeMonitoring();
-      if (policy.reconnectOnAppResume) {
-        _attachLifecycleObserver();
-      } else {
-        _detachLifecycleObserver();
-      }
     }
+    _syncPolicyMonitoring();
   }
 
   /// Connects to Spotify App Remote using [request] and optional
@@ -116,18 +178,10 @@ class AppRemoteLifecycleManager {
     _userDisconnected = false;
     _retryCount = 0;
     _allowResumeReconnect = false;
+    _usesManagedAuthToken = false;
     _isConnectInFlight = true;
 
-    if (_policy.enabled) {
-      _ensureNativeMonitoring();
-      if (_policy.reconnectOnAppResume) {
-        _attachLifecycleObserver();
-      } else {
-        _detachLifecycleObserver();
-      }
-    } else {
-      _detachLifecycleObserver();
-    }
+    _syncPolicyMonitoring();
 
     _emitStatus(
       ConnectionStatus(
@@ -138,6 +192,11 @@ class AppRemoteLifecycleManager {
         state: SpotifyConnectionState.connecting,
       ),
     );
+
+    _usesManagedAuthToken = await _resolveUsesManagedAuthToken(request);
+    if (_disposed || generation != _sessionGeneration) {
+      return false;
+    }
 
     try {
       final connected = await _connectNative(request);
@@ -176,19 +235,9 @@ class AppRemoteLifecycleManager {
       );
       if (!_disposed && generation == _sessionGeneration) {
         _isConnectInFlight = false;
-        _allowResumeReconnect = isTerminalSocketOrAppError(
-          errorCode: mapped.code,
-          message: mapped.message,
-          details: mapped.details?.toString(),
-        );
-        _emitStatus(
-          ConnectionStatus(
-            mapped.message,
-            mapped.code,
-            mapped.details?.toString(),
-            connected: false,
-            state: SpotifyConnectionState.disconnected,
-          ),
+        _failFastDisconnect(
+          _ConnectionError.fromException(mapped),
+          reconnectAttempt: 0,
         );
       }
       throw mapped;
@@ -200,6 +249,7 @@ class AppRemoteLifecycleManager {
   Future<bool> disconnect() async {
     _userDisconnected = true;
     _allowResumeReconnect = false;
+    _usesManagedAuthToken = false;
     _retryCount = 0;
     _lastRequest = null;
     _isConnectInFlight = false;
@@ -256,6 +306,7 @@ class AppRemoteLifecycleManager {
         codeLower == 'spotifyappterminated' ||
         codeLower == 'connectionterminated' ||
         codeLower == 'econnrefused' ||
+        codeLower == 'epipe' ||
         codeLower == 'so_error') {
       return true;
     }
@@ -269,8 +320,9 @@ class AppRemoteLifecycleManager {
         combined.contains('broken pipe') ||
         combined.contains('background wakeup') ||
         combined.contains('spotify app terminated') ||
+        combined.contains('app terminated') ||
         combined.contains('spotify app is not running') ||
-        combined.contains('stream error');
+        combined.contains('app is not running');
   }
 
   /// Returns `true` when [errorCode], [message], or [details] represents a
@@ -282,23 +334,19 @@ class AppRemoteLifecycleManager {
     String? details,
   }) {
     final code = errorCode ?? '';
-    if (code.isNotEmpty) {
-      final mapped = SpotifyException.fromErrorCode(
-        code: code,
-        message: message,
-        details: details,
-      );
-      if (mapped is SpotifyNotInstalledException ||
-          mapped is SpotifyAuthenticationException ||
-          mapped is SpotifyUserCancelledException ||
-          mapped is SpotifyPremiumRequiredException ||
-          mapped is SpotifyUnimplementedException) {
-        return true;
-      }
+    if (code.isEmpty) {
+      return false;
     }
-    final codeLower = code.toLowerCase();
-    return codeLower == 'notloggedinexception' ||
-        codeLower == 'usernotauthorizedexception';
+    final mapped = SpotifyException.fromErrorCode(
+      code: code,
+      message: message,
+      details: details,
+    );
+    return mapped is SpotifyNotInstalledException ||
+        mapped is SpotifyAuthenticationException ||
+        mapped is SpotifyUserCancelledException ||
+        mapped is SpotifyPremiumRequiredException ||
+        mapped is SpotifyUnimplementedException;
   }
 
   static SpotifyException _normalizeConnectionException(
@@ -307,14 +355,11 @@ class AppRemoteLifecycleManager {
     if (error is SpotifyConnectionException) {
       return error;
     }
-    if (isTerminalSocketOrAppError(
-      errorCode: error.code,
-      message: error.message,
-      details: error.details?.toString(),
-    )) {
+    final info = _ConnectionError.fromException(error);
+    if (info.isTerminalSocketOrApp) {
       return SpotifyConnectionException(
         error.message,
-        code: 'spotifyConnectionTerminated',
+        code: _ConnectionError.terminalCode,
         details: error.details ?? error.code,
         cause: error.cause ?? error,
       );
@@ -326,6 +371,20 @@ class AppRemoteLifecycleManager {
       !_disposed &&
       (_statusController.hasListener ||
           (_policy.enabled && _lastRequest != null && !_userDisconnected));
+
+  void _syncPolicyMonitoring() {
+    if (_policy.enabled && _lastRequest != null && !_userDisconnected) {
+      _ensureNativeMonitoring();
+      if (_policy.reconnectOnAppResume) {
+        _attachLifecycleObserver();
+      } else {
+        _detachLifecycleObserver();
+      }
+    } else {
+      _detachLifecycleObserver();
+      _maybeReleaseNativeMonitoring();
+    }
+  }
 
   void _ensureNativeMonitoring() {
     if (_disposed || _nativeStatusSubscription != null) {
@@ -372,12 +431,47 @@ class AppRemoteLifecycleManager {
     _bindingObserver?.detach();
   }
 
+  void _failFastDisconnect(
+    _ConnectionError error, {
+    required int reconnectAttempt,
+    SpotifyConnectionException? streamError,
+  }) {
+    _cancelRetryTimer();
+    _allowResumeReconnect =
+        error.isTerminalSocketOrApp && !error.isPermanentAuthOrInstall;
+    _emitStatus(
+      ConnectionStatus(
+        error.effectiveMessage,
+        error.effectiveErrorCode,
+        error.details,
+        connected: false,
+        state: SpotifyConnectionState.disconnected,
+        reconnectAttempt: reconnectAttempt,
+      ),
+    );
+    if (streamError != null) {
+      _emitStreamError(streamError);
+    }
+  }
+
+  void _emitStreamError(Object error, [StackTrace? stackTrace]) {
+    if (_disposed ||
+        _statusController.isClosed ||
+        !_statusController.hasListener) {
+      return;
+    }
+    _statusController.addError(error, stackTrace);
+  }
+
   void _handleNativeStatus(ConnectionStatus status) {
     if (_disposed) {
       return;
     }
 
     if (status.connected) {
+      if (_userDisconnected) {
+        return;
+      }
       _cancelRetryTimer();
       _retryCount = 0;
       _allowResumeReconnect = true;
@@ -396,55 +490,39 @@ class AppRemoteLifecycleManager {
     // Native disconnect while connect/reconnect attempt is in flight or after
     // explicit user disconnect: let the active operation drive state cleanly.
     if (_userDisconnected || _isConnectInFlight) {
-      if (_userDisconnected && _state != SpotifyConnectionState.disconnected) {
-        _emitStatus(
-          ConnectionStatus(
-            status.message,
-            status.errorCode,
-            status.errorDetails,
-            connected: false,
-            state: SpotifyConnectionState.disconnected,
-          ),
-        );
-      }
       return;
     }
 
-    final isPermanentAuthOrInstall = isPermanentAuthOrInstallError(
-      errorCode: status.errorCode,
-      message: status.message,
-      details: status.errorDetails,
-    );
-    final isTerminalSocket = isTerminalSocketOrAppError(
-      errorCode: status.errorCode,
-      message: status.message,
-      details: status.errorDetails,
-    );
+    // Ignore late native disconnect callbacks once a session has already
+    // settled into disconnected (e.g., async event arriving after an initial
+    // connect() failure rejected the method call, or after maxRetries).
+    if (_state == SpotifyConnectionState.disconnected && _lastRequest != null) {
+      return;
+    }
 
-    if (isPermanentAuthOrInstall || isTerminalSocket) {
-      _cancelRetryTimer();
-      _allowResumeReconnect = isTerminalSocket && !isPermanentAuthOrInstall;
-      _emitStatus(
-        ConnectionStatus(
-          status.message,
-          isTerminalSocket && (status.errorCode?.isEmpty ?? true)
-              ? 'spotifyConnectionTerminated'
-              : status.errorCode,
-          status.errorDetails,
-          connected: false,
-          state: SpotifyConnectionState.disconnected,
-          reconnectAttempt: _retryCount,
-        ),
+    final error = _ConnectionError.fromStatus(status);
+    if (error.isPermanentAuthOrInstall || error.isTerminalSocketOrApp) {
+      final streamException =
+          error.isTerminalSocketOrApp && !error.isPermanentAuthOrInstall
+          ? error.toTerminalException()
+          : null;
+      _failFastDisconnect(
+        error,
+        reconnectAttempt: _retryCount,
+        streamError: streamException,
       );
+      return;
+    }
+
+    // If a reconnect cycle is already scheduled, ignore duplicate transient
+    // disconnects so we do not burn retry attempts or reset backoff.
+    if (_state == SpotifyConnectionState.reconnecting || _retryTimer != null) {
       return;
     }
 
     if (_policy.enabled && _policy.maxRetries > 0 && _lastRequest != null) {
       _allowResumeReconnect = true;
-      _scheduleReconnect(
-        errorCode: status.errorCode,
-        errorDetails: status.errorDetails,
-      );
+      _scheduleReconnect(error);
       return;
     }
 
@@ -464,22 +542,13 @@ class AppRemoteLifecycleManager {
     if (_disposed) {
       return;
     }
-    if (error is SpotifyException &&
-        (isPermanentAuthOrInstallError(
-              errorCode: error.code,
-              message: error.message,
-              details: error.details?.toString(),
-            ) ||
-            isTerminalSocketOrAppError(
-              errorCode: error.code,
-              message: error.message,
-              details: error.details?.toString(),
-            ))) {
-      _cancelRetryTimer();
+    if (error is SpotifyException) {
+      final info = _ConnectionError.fromException(error);
+      if (info.isPermanentAuthOrInstall || info.isTerminalSocketOrApp) {
+        _cancelRetryTimer();
+      }
     }
-    if (!_statusController.isClosed) {
-      _statusController.addError(error, stackTrace);
-    }
+    _emitStreamError(error, stackTrace);
   }
 
   void _handleAppLifecycleState(AppLifecycleState lifecycleState) {
@@ -526,7 +595,7 @@ class AppRemoteLifecycleManager {
     }
   }
 
-  void _scheduleReconnect({String? errorCode, String? errorDetails}) {
+  void _scheduleReconnect(_ConnectionError error) {
     if (_disposed ||
         !_policy.enabled ||
         _userDisconnected ||
@@ -540,8 +609,8 @@ class AppRemoteLifecycleManager {
       _emitStatus(
         ConnectionStatus(
           'Reconnect failed after ${_policy.maxRetries} attempt(s).',
-          errorCode,
-          errorDetails,
+          error.code,
+          error.details,
           connected: false,
           state: SpotifyConnectionState.disconnected,
           reconnectAttempt: _retryCount,
@@ -558,8 +627,8 @@ class AppRemoteLifecycleManager {
       ConnectionStatus(
         'Reconnecting to Spotify '
         '(attempt $nextAttempt/${_policy.maxRetries})...',
-        errorCode,
-        errorDetails,
+        error.code,
+        error.details,
         connected: false,
         state: SpotifyConnectionState.reconnecting,
         reconnectAttempt: nextAttempt,
@@ -597,7 +666,10 @@ class AppRemoteLifecycleManager {
 
     _isConnectInFlight = true;
     try {
-      final effectiveRequest = await _prepareReconnectRequest(baseRequest);
+      final effectiveRequest = await _prepareReconnectRequest(
+        baseRequest,
+        generation: generation,
+      );
       if (_disposed || generation != _sessionGeneration || _userDisconnected) {
         _isConnectInFlight = false;
         return;
@@ -623,8 +695,10 @@ class AppRemoteLifecycleManager {
         );
       } else if (_policy.maxRetries > 0 && attempt < _policy.maxRetries) {
         _scheduleReconnect(
-          errorCode: 'errorConnection',
-          errorDetails: 'Reconnect attempt $attempt returned false',
+          _ConnectionError(
+            code: 'errorConnection',
+            details: 'Reconnect attempt $attempt returned false',
+          ),
         );
       } else {
         _emitStatus(
@@ -646,37 +720,30 @@ class AppRemoteLifecycleManager {
       final mapped = _normalizeConnectionException(
         _mapAndLogError('connectToSpotifyRemote', e),
       );
-      final isPermanent = isPermanentAuthOrInstallError(
-        errorCode: mapped.code,
-        message: mapped.message,
-        details: mapped.details?.toString(),
-      );
-      final isTerminalSocket = isTerminalSocketOrAppError(
-        errorCode: mapped.code,
-        message: mapped.message,
-        details: mapped.details?.toString(),
-      );
+      final error = _ConnectionError.fromException(mapped);
 
-      if (isPermanent || isTerminalSocket) {
-        _cancelRetryTimer();
-        _allowResumeReconnect = isTerminalSocket && !isPermanent;
-        _emitStatus(
-          ConnectionStatus(
-            mapped.message,
-            mapped.code,
-            mapped.details?.toString(),
-            connected: false,
-            state: SpotifyConnectionState.disconnected,
-            reconnectAttempt: attempt,
-          ),
+      if (error.isPermanentAuthOrInstall || error.isTerminalSocketOrApp) {
+        final streamException =
+            error.isTerminalSocketOrApp && !error.isPermanentAuthOrInstall
+            ? (mapped is SpotifyConnectionException
+                  ? mapped
+                  : error.toTerminalException(cause: mapped))
+            : null;
+        _failFastDisconnect(
+          error,
+          reconnectAttempt: attempt,
+          streamError: streamException,
         );
         return;
       }
 
       if (_policy.maxRetries > 0 && attempt < _policy.maxRetries) {
         _scheduleReconnect(
-          errorCode: mapped.code,
-          errorDetails: mapped.details?.toString() ?? mapped.message,
+          _ConnectionError(
+            code: mapped.code,
+            message: mapped.message,
+            details: mapped.details?.toString() ?? mapped.message,
+          ),
         );
       } else {
         _emitStatus(
@@ -693,11 +760,31 @@ class AppRemoteLifecycleManager {
     }
   }
 
+  Future<bool> _resolveUsesManagedAuthToken(ConnectRequestDto request) async {
+    final accessToken = request.accessToken;
+    if (_refreshAccessToken == null ||
+        accessToken == null ||
+        accessToken.isEmpty) {
+      return false;
+    }
+    final matcher = _isManagedAccessToken;
+    if (matcher == null) {
+      return true;
+    }
+    try {
+      return await matcher(accessToken);
+    } on Object {
+      return false;
+    }
+  }
+
   Future<ConnectRequestDto> _prepareReconnectRequest(
-    ConnectRequestDto request,
-  ) async {
+    ConnectRequestDto request, {
+    required int generation,
+  }) async {
     final refresher = _refreshAccessToken;
-    if (refresher == null ||
+    if (!_usesManagedAuthToken ||
+        refresher == null ||
         request.accessToken == null ||
         request.accessToken!.isEmpty) {
       return request;
@@ -705,7 +792,7 @@ class AppRemoteLifecycleManager {
     try {
       final freshToken = await refresher();
       if (freshToken != null && freshToken.isNotEmpty) {
-        return ConnectRequestDto(
+        final updated = ConnectRequestDto(
           clientId: request.clientId,
           redirectUrl: request.redirectUrl,
           spotifyUri: request.spotifyUri,
@@ -714,9 +801,18 @@ class AppRemoteLifecycleManager {
           scope: request.scope,
           accessToken: freshToken,
         );
+        if (!_disposed && generation == _sessionGeneration) {
+          _lastRequest = updated;
+        }
+        return updated;
+      }
+    } on SpotifyAuthenticationException catch (e) {
+      if (e.code?.toLowerCase() == 'invalid_grant') {
+        rethrow;
       }
     } on Object {
-      // Keep the caller-supplied accessToken when no PKCE session is stored.
+      // Keep the current accessToken when refresh fails transiently (e.g.
+      // offline network) so backoff retries can continue safely.
     }
     return request;
   }
@@ -725,10 +821,16 @@ class AppRemoteLifecycleManager {
     if (_disposed || _statusController.isClosed) {
       return;
     }
-    // Avoid emitting duplicate back-to-back connected states when both the
-    // native stream and connect future report success for the same handshake.
+    // Avoid emitting duplicate back-to-back connected states (native stream +
+    // connect future) or redundant clean disconnected states (native stream +
+    // disconnect future).
     if (status.state == SpotifyConnectionState.connected &&
         _state == SpotifyConnectionState.connected) {
+      return;
+    }
+    if (status.state == SpotifyConnectionState.disconnected &&
+        _state == SpotifyConnectionState.disconnected &&
+        !status.hasError()) {
       return;
     }
     _state = status.state;

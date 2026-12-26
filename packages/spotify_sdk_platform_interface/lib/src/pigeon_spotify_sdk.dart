@@ -37,10 +37,16 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
       disconnectNative: _api.disconnect,
       nativeConnectionStatusStream: _getNativeConnectionStatusStream,
       mapAndLogError: _mapAndLogException,
+      isManagedAccessToken: _isManagedAccessToken,
       refreshAccessToken: () => _authClient.getValidAccessToken(),
       appLifecycleStream: appLifecycleStream,
       timerFactory: reconnectTimerFactory,
     );
+  }
+
+  Future<bool> _isManagedAccessToken(String accessToken) async {
+    final stored = await _authClient.loadToken();
+    return stored != null && stored.accessToken == accessToken;
   }
 
   final SpotifyHostApi _api;

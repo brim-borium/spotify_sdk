@@ -152,7 +152,10 @@ abstract class SpotifyException implements Exception {
       );
     }
 
-    if (codeLower.contains('auth') || codeLower.contains('token')) {
+    if (codeLower.contains('auth') ||
+        codeLower.contains('token') ||
+        codeLower.contains('notloggedin') ||
+        codeLower.contains('not_logged_in')) {
       return SpotifyAuthenticationException(
         msg,
         code: code,
@@ -166,7 +169,10 @@ abstract class SpotifyException implements Exception {
         codeLower.contains('disconnect') ||
         codeLower.contains('appremotenull') ||
         codeLower.contains('pendingoperation') ||
-        codeLower.contains('not ready')) {
+        codeLower.contains('not ready') ||
+        codeLower.contains('so_error') ||
+        codeLower.contains('econnrefused') ||
+        codeLower.contains('epipe')) {
       return SpotifyConnectionException(
         msg,
         code: code,

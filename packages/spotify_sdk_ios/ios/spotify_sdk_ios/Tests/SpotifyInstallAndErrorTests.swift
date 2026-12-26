@@ -229,4 +229,31 @@ final class SpotifyInstallAndErrorTests: XCTestCase {
         XCTAssertFalse(mapped.isTerminal)
         XCTAssertTrue(mapped.details?.contains("-9999") == true)
     }
+
+    func testMapConnectionErrorTreatsIdleSocketResetsAndGenericStreamErrorAsTransient() {
+        let transientCodes: [Int32] = [ECONNRESET, ENOTCONN, ECONNABORTED]
+        for posixCode in transientCodes {
+            let err = NSError(
+                domain: NSPOSIXErrorDomain,
+                code: Int(posixCode),
+                userInfo: [NSLocalizedDescriptionKey: "Connection reset by peer"]
+            )
+            let mapped = SpotifyErrorMapper.mapConnectionError(err)
+            XCTAssertEqual(
+                mapped.code,
+                SpotifyErrorCode.errorConnection,
+                "Expected POSIX code \(posixCode) to be retryable"
+            )
+            XCTAssertFalse(mapped.isTerminal)
+        }
+
+        let genericStreamError = NSError(
+            domain: "com.spotify.app-remote",
+            code: -1000,
+            userInfo: [NSLocalizedDescriptionKey: "Stream error"]
+        )
+        let mappedStream = SpotifyErrorMapper.mapConnectionError(genericStreamError)
+        XCTAssertEqual(mappedStream.code, SpotifyErrorCode.errorConnection)
+        XCTAssertFalse(mappedStream.isTerminal)
+    }
 }

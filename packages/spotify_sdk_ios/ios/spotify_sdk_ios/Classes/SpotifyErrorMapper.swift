@@ -102,8 +102,7 @@ struct SpotifyErrorMapper {
         )
     }
 
-    static func connectionPigeonError(_ error: Error?) -> PigeonError {
-        let mapped = mapConnectionError(error)
+    static func connectionPigeonError(from mapped: MappedConnectionError) -> PigeonError {
         return makeError(
             code: mapped.code,
             message: mapped.message,
@@ -111,29 +110,45 @@ struct SpotifyErrorMapper {
         )
     }
 
+    static func connectionPigeonError(_ error: Error?) -> PigeonError {
+        return connectionPigeonError(from: mapConnectionError(error))
+    }
+
+    // POSIX codes indicating the Spotify app socket is refused, broken, or
+    // unreachable (not transient idle/background resets like ECONNRESET).
     private static let terminalPosixCodes: Set<Int> = [
         Int(ECONNREFUSED),
-        Int(ECONNRESET),
         Int(EPIPE),
-        Int(ENOTCONN),
-        Int(ECONNABORTED),
         Int(EHOSTDOWN),
         Int(EHOSTUNREACH),
     ]
 
-    private static func isTerminalSocketOrAppError(_ error: NSError) -> Bool {
+    private static let maxErrorChainDepth = 8
+
+    private static func errorChain(_ error: NSError) -> [NSError] {
+        var chain: [NSError] = []
         var current: NSError? = error
-        var depth = 0
-        while let err = current, depth < 8 {
+        while let err = current, chain.count < maxErrorChainDepth {
+            chain.append(err)
+            current = err.userInfo[NSUnderlyingErrorKey] as? NSError
+        }
+        return chain
+    }
+
+    private static func combinedDescription(_ error: NSError) -> String {
+        return [
+            error.domain,
+            error.localizedDescription,
+            error.localizedFailureReason ?? "",
+        ].joined(separator: " ").lowercased()
+    }
+
+    private static func isTerminalSocketOrAppError(_ error: NSError) -> Bool {
+        for err in errorChain(error) {
             if err.domain == NSPOSIXErrorDomain && terminalPosixCodes.contains(err.code) {
                 return true
             }
-            let combined = [
-                err.domain,
-                err.localizedDescription,
-                err.localizedFailureReason ?? "",
-            ].joined(separator: " ").lowercased()
-
+            let combined = combinedDescription(err)
             if combined.contains("so_error") ||
                 combined.contains("socket error") ||
                 combined.contains("econnrefused") ||
@@ -141,49 +156,33 @@ struct SpotifyErrorMapper {
                 combined.contains("broken pipe") ||
                 combined.contains("epipe") ||
                 combined.contains("background wakeup") ||
-                combined.contains("stream error") ||
-                combined.contains("terminated") ||
-                combined.contains("not running") {
+                combined.contains("spotify app terminated") ||
+                combined.contains("app terminated") ||
+                combined.contains("spotify app is not running") ||
+                combined.contains("app is not running") {
                 return true
             }
-            current = err.userInfo[NSUnderlyingErrorKey] as? NSError
-            depth += 1
         }
         return false
     }
 
     private static func isAuthenticationConnectionError(_ error: NSError) -> Bool {
-        var current: NSError? = error
-        var depth = 0
-        while let err = current, depth < 8 {
-            let combined = [
-                err.domain,
-                err.localizedDescription,
-                err.localizedFailureReason ?? "",
-            ].joined(separator: " ").lowercased()
-
+        for err in errorChain(error) {
+            let combined = combinedDescription(err)
             if combined.contains("access token") ||
                 combined.contains("unauthorized") ||
                 combined.contains("authentication") ||
                 combined.contains("not logged in") {
                 return true
             }
-            current = err.userInfo[NSUnderlyingErrorKey] as? NSError
-            depth += 1
         }
         return false
     }
 
     private static func formatErrorChain(_ error: NSError) -> String {
-        var parts: [String] = []
-        var current: NSError? = error
-        var depth = 0
-        while let err = current, depth < 8 {
-            parts.append("\(err.domain) (\(err.code)): \(err.localizedDescription)")
-            current = err.userInfo[NSUnderlyingErrorKey] as? NSError
-            depth += 1
-        }
-        return parts.joined(separator: " -> ")
+        return errorChain(error)
+            .map { "\($0.domain) (\($0.code)): \($0.localizedDescription)" }
+            .joined(separator: " -> ")
     }
 
     /// Maps an `SPTSessionManager` failure into a typed `PigeonError`,

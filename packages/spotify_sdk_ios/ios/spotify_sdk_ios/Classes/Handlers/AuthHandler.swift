@@ -696,13 +696,7 @@ class AuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPrese
     }
 
     func disconnect(completion: @escaping (Result<Bool, Error>) -> Void) {
-        if let existing = remoteManager.appRemote {
-            existing.delegate = nil
-            if existing.isConnected {
-                existing.disconnect()
-            }
-        }
-        remoteManager.detachAppRemote()
+        remoteManager.teardownAppRemote()
         remoteManager.userStatusHandler.updateConnectionStatus(isConnected: false)
         remoteManager.connectionStatusHandler.emitDisconnected(
             message: "Successfully disconnected from Spotify."

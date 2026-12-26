@@ -101,13 +101,16 @@ class _FakeLifecycleHostApi extends SpotifyHostApi {
 }
 
 class _FakeAuthClient extends SpotifyAuthClient {
-  new();
+  new({super.tokenStore});
 
   String nextValidToken = 'refreshed_pkce_token';
+  int getValidAccessTokenCalls = 0;
 
   @override
-  Future<String> getValidAccessToken({bool forceRefresh = false}) async =>
-      nextValidToken;
+  Future<String> getValidAccessToken({bool forceRefresh = false}) async {
+    getValidAccessTokenCalls++;
+    return nextValidToken;
+  }
 }
 
 void main() {
@@ -371,7 +374,11 @@ void main() {
       'without looping retries',
       () async {
         final events = <ConnectionStatus>[];
-        final sub = sdk.subscribeConnectionStatus().listen(events.add);
+        final streamErrors = <Object>[];
+        final sub = sdk.subscribeConnectionStatus().listen(
+          events.add,
+          onError: streamErrors.add,
+        );
 
         // Case 1: Initial connect fails with raw iOS Socket SO_ERROR code.
         fakeApi.onConnect = (_) async {
@@ -396,10 +403,13 @@ void main() {
           ),
         );
         expect(timers, isEmpty);
+        expect(streamErrors, isEmpty);
 
         // Case 2: Connected session drops with terminal iOS socket error ->
-        // fails fast directly to disconnected with zero retry timers.
+        // fails fast directly to disconnected with zero retry timers and
+        // surfaces typed SpotifyConnectionException on the status stream.
         events.clear();
+        streamErrors.clear();
         fakeApi.onConnect = (_) async => true;
         await sdk.connectToSpotifyRemote(
           clientId: 'cid',
@@ -419,10 +429,21 @@ void main() {
         expect(timers, isEmpty);
         expect(events.last.state, equals(SpotifyConnectionState.disconnected));
         expect(events.last.errorCode, equals('spotifyConnectionTerminated'));
+        expect(streamErrors, hasLength(1));
+        expect(
+          streamErrors.single,
+          isA<SpotifyConnectionException>().having(
+            (e) => e.code,
+            'code',
+            equals('spotifyConnectionTerminated'),
+          ),
+        );
 
         // Case 3: Transient disconnect starts retry 1, which hits terminated
-        // Spotify app -> fails fast immediately without scheduling retry 2.
+        // Spotify app -> fails fast immediately without scheduling retry 2 and
+        // surfaces typed SpotifyConnectionException on the status stream.
         events.clear();
+        streamErrors.clear();
         var calls = 0;
         fakeApi.onConnect = (_) async {
           calls++;
@@ -454,6 +475,15 @@ void main() {
         expect(timers, hasLength(1));
         expect(events.last.state, equals(SpotifyConnectionState.disconnected));
         expect(events.last.errorCode, equals('spotifyConnectionTerminated'));
+        expect(streamErrors, hasLength(1));
+        expect(
+          streamErrors.single,
+          isA<SpotifyConnectionException>().having(
+            (e) => e.code,
+            'code',
+            equals('spotifyConnectionTerminated'),
+          ),
+        );
 
         await sub.cancel();
       },
@@ -498,8 +528,17 @@ void main() {
     });
 
     test('app resume wakes an active backoff timer immediately and refreshes '
-        'PKCE access token on reconnect', () async {
-      final fakeAuth = _FakeAuthClient();
+        'managed PKCE access token on reconnect', () async {
+      final tokenStore = InMemorySpotifyTokenStore()
+        ..save(
+          const SpotifyToken(
+            clientId: 'cid',
+            accessToken: 'initial_token',
+            refreshToken: 'refresh_token',
+            expiry: 4102444800,
+          ),
+        );
+      final fakeAuth = _FakeAuthClient(tokenStore: tokenStore);
       final authedSdk = PigeonSpotifySdk(
         api: fakeApi,
         authClient: fakeAuth,
@@ -539,10 +578,190 @@ void main() {
 
       expect(timers[0].cancelled, isTrue);
       expect(fakeApi.connectCalls, equals(2));
+      expect(fakeAuth.getValidAccessTokenCalls, equals(1));
       expect(
         fakeApi.lastConnectRequest?.accessToken,
         equals('refreshed_pkce_token'),
       );
+    });
+
+    test('preserves caller-supplied non-PKCE accessToken on reconnect even '
+        'when SpotifyTokenStore holds a different PKCE token', () async {
+      final tokenStore = InMemorySpotifyTokenStore()
+        ..save(
+          const SpotifyToken(
+            clientId: 'cid',
+            accessToken: 'unrelated_stored_pkce_token',
+            refreshToken: 'refresh_token',
+            expiry: 4102444800,
+          ),
+        );
+      final fakeAuth = _FakeAuthClient(tokenStore: tokenStore);
+      final authedSdk = PigeonSpotifySdk(
+        api: fakeApi,
+        authClient: fakeAuth,
+        logger: logger,
+        appLifecycleStream: lifecycleController.stream,
+        reconnectTimerFactory: (duration, callback) {
+          final timer = _FakeTimer(duration, callback);
+          timers.add(timer);
+          return timer;
+        },
+      );
+      addTearDown(authedSdk.dispose);
+
+      await authedSdk.connectToSpotifyRemote(
+        clientId: 'cid',
+        redirectUrl: 'app://cb',
+        accessToken: 'external_swap_token',
+        reconnectPolicy: const ReconnectPolicy(),
+      );
+
+      fakeApi.connectionStatusController!.add(
+        ConnectionStatusDto(
+          connected: false,
+          errorCode: 'SpotifyDisconnectedException',
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      timers.single.fire();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(fakeAuth.getValidAccessTokenCalls, equals(0));
+      expect(
+        fakeApi.lastConnectRequest?.accessToken,
+        equals('external_swap_token'),
+      );
+    });
+
+    test(
+      'reconnectOnAppResume: false does not reconnect on app resume',
+      () async {
+        final events = <ConnectionStatus>[];
+        final sub = sdk.subscribeConnectionStatus().listen(events.add);
+
+        await sdk.connectToSpotifyRemote(
+          clientId: 'cid',
+          redirectUrl: 'app://cb',
+          reconnectPolicy: const ReconnectPolicy(
+            maxRetries: 0,
+            reconnectOnAppResume: false,
+          ),
+        );
+
+        fakeApi.connectionStatusController!.add(
+          ConnectionStatusDto(
+            connected: false,
+            errorCode: 'SpotifyDisconnectedException',
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(events.last.state, equals(SpotifyConnectionState.disconnected));
+
+        lifecycleController.add(AppLifecycleState.resumed);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(fakeApi.connectCalls, equals(1));
+        expect(events.last.state, equals(SpotifyConnectionState.disconnected));
+        await sub.cancel();
+      },
+    );
+
+    test('explicit disconnect emits a single disconnected status even when '
+        'native also emits disconnected before returning', () async {
+      final events = <ConnectionStatus>[];
+      final sub = sdk.subscribeConnectionStatus().listen(events.add);
+
+      await sdk.connectToSpotifyRemote(
+        clientId: 'cid',
+        redirectUrl: 'app://cb',
+      );
+
+      // Simulate iOS/Android AuthHandler emitting native disconnected
+      // before disconnect() resolves.
+      fakeApi.connectionStatusController!.add(
+        ConnectionStatusDto(
+          connected: false,
+          message: 'Successfully disconnected from Spotify.',
+        ),
+      );
+      await sdk.disconnect();
+      await Future<void>.delayed(Duration.zero);
+
+      final disconnectedEvents = events
+          .where((e) => e.state == SpotifyConnectionState.disconnected)
+          .toList();
+      expect(disconnectedEvents, hasLength(1));
+      await sub.cancel();
+    });
+
+    test('late native disconnect after initial connect() throws does not start '
+        'a reconnect loop, and duplicate disconnects while reconnecting do not '
+        'burn retries', () async {
+      final events = <ConnectionStatus>[];
+      final sub = sdk.subscribeConnectionStatus().listen(events.add);
+
+      // Case 1: Initial connect throws; late native event arrives after.
+      fakeApi.onConnect = (_) async {
+        throw PlatformException(
+          code: 'errorConnection',
+          message: 'Initial handshake failed',
+        );
+      };
+      await expectLater(
+        () => sdk.connectToSpotifyRemote(
+          clientId: 'cid',
+          redirectUrl: 'app://cb',
+          reconnectPolicy: const ReconnectPolicy(),
+        ),
+        throwsA(isA<SpotifyConnectionException>()),
+      );
+      fakeApi.connectionStatusController!.add(
+        ConnectionStatusDto(
+          connected: false,
+          message: 'Initial handshake failed',
+          errorCode: 'errorConnection',
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(timers, isEmpty);
+      expect(fakeApi.connectCalls, equals(1));
+
+      // Case 2: Duplicate transient disconnect while backoff timer is active
+      // must not burn retry attempts or schedule a second timer.
+      events.clear();
+      fakeApi.onConnect = (_) async => true;
+      await sdk.connectToSpotifyRemote(
+        clientId: 'cid',
+        redirectUrl: 'app://cb',
+        reconnectPolicy: const ReconnectPolicy(maxRetries: 3),
+      );
+      fakeApi.connectionStatusController!.add(
+        ConnectionStatusDto(
+          connected: false,
+          message: 'Stream error',
+          errorCode: 'errorConnection',
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(timers, hasLength(1));
+
+      // Second transient disconnect while timer[0] is sleeping.
+      fakeApi.connectionStatusController!.add(
+        ConnectionStatusDto(
+          connected: false,
+          message: 'Stream error',
+          errorCode: 'errorConnection',
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(timers, hasLength(1));
+      expect(
+        events.where((e) => e.state == SpotifyConnectionState.reconnecting),
+        hasLength(1),
+      );
+
+      await sub.cancel();
     });
 
     test(
