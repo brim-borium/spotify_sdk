@@ -560,6 +560,23 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         remoteManager.connectionStatusHandler.appRemote(activeRemote, didDisconnectWithError: nil)
         XCTAssertNil(remoteManager.appRemote)
 
+        // Late callbacks after detachAppRemote() sets appRemote = nil must be ignored.
+        var lateCompletionCalled = false
+        remoteManager.connectionStatusHandler.connectionCompletion = { _ in
+            lateCompletionCalled = true
+        }
+        remoteManager.connectionStatusHandler.appRemoteDidEstablishConnection(activeRemote)
+        XCTAssertNil(remoteManager.appRemote)
+        XCTAssertFalse(lateCompletionCalled)
+
+        remoteManager.connectionStatusHandler.appRemote(
+            activeRemote,
+            didFailConnectionAttemptWithError: nil
+        )
+        XCTAssertNil(remoteManager.appRemote)
+        XCTAssertFalse(lateCompletionCalled)
+        remoteManager.connectionStatusHandler.connectionCompletion = nil
+
         // Failed connection attempt on active remote also detaches appRemote.
         remoteManager.attachAppRemote(activeRemote)
         var completionResult: Result<Bool, Error>?
@@ -573,6 +590,152 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
             return XCTFail("Expected PigeonError on failed connection attempt")
         }
         XCTAssertEqual(pigeonError.code, SpotifyErrorCode.errorConnection)
+    }
+
+    // MARK: - Subscription Deduplication Across Reconnects
+
+    private final class FakeUserAPI: NSObject, SPTAppRemoteUserAPI {
+        weak var delegate: SPTAppRemoteUserAPIDelegate?
+        var subscribeCount = 0
+        var nextSubscribeError: Error?
+
+        func fetchCapabilities(callback: SPTAppRemoteCallback?) {
+            callback?(nil, nil)
+        }
+
+        func subscribe(toCapabilityChanges callback: SPTAppRemoteCallback?) {
+            subscribeCount += 1
+            callback?(nextSubscribeError == nil ? NSNumber(value: true) : nil, nextSubscribeError)
+        }
+
+        func unsubscribe(toCapabilityChanges callback: SPTAppRemoteCallback?) {
+            callback?(NSNumber(value: true), nil)
+        }
+
+        func fetchLibraryState(forURI URI: String, callback: @escaping SPTAppRemoteCallback) {
+            callback(nil, nil)
+        }
+
+        func addItemToLibrary(withURI URI: String, callback: SPTAppRemoteCallback?) {
+            callback?(nil, nil)
+        }
+
+        func removeItemFromLibrary(withURI URI: String, callback: SPTAppRemoteCallback?) {
+            callback?(nil, nil)
+        }
+    }
+
+    private final class FakePlayerAPI: NSObject, SPTAppRemotePlayerAPI {
+        weak var delegate: SPTAppRemotePlayerStateDelegate?
+        var subscribeCount = 0
+        var nextSubscribeError: Error?
+
+        func play(_ entityIdentifier: String, callback: SPTAppRemoteCallback?) {}
+        func play(_ trackUri: String, asRadio: Bool, callback: @escaping SPTAppRemoteCallback) {}
+        func play(_ contentItem: SPTAppRemoteContentItem, callback: SPTAppRemoteCallback?) {}
+        func play(
+            _ contentItem: SPTAppRemoteContentItem,
+            skipToTrackIndex index: Int,
+            callback: SPTAppRemoteCallback?
+        ) {}
+        func resume(_ callback: SPTAppRemoteCallback?) {}
+        func pause(_ callback: SPTAppRemoteCallback?) {}
+        func skip(toNext callback: SPTAppRemoteCallback?) {}
+        func skip(toPrevious callback: SPTAppRemoteCallback?) {}
+        func seek(toPosition position: Int, callback: SPTAppRemoteCallback?) {}
+        func seekForward15Seconds(_ callback: SPTAppRemoteCallback?) {}
+        func seekBackward15Seconds(_ callback: SPTAppRemoteCallback?) {}
+        func setShuffle(_ shuffle: Bool, callback: SPTAppRemoteCallback?) {}
+        func setRepeatMode(
+            _ repeatMode: SPTAppRemotePlaybackOptionsRepeatMode,
+            callback: SPTAppRemoteCallback?
+        ) {}
+        func getPlayerState(_ callback: SPTAppRemoteCallback?) {}
+        func subscribe(toPlayerState callback: SPTAppRemoteCallback?) {
+            subscribeCount += 1
+            callback?(nextSubscribeError == nil ? NSNumber(value: true) : nil, nextSubscribeError)
+        }
+        func unsubscribe(toPlayerState callback: SPTAppRemoteCallback?) {}
+        func enqueueTrackUri(_ trackUri: String, callback: SPTAppRemoteCallback?) {}
+        func getAvailablePodcastPlaybackSpeeds(_ callback: SPTAppRemoteCallback?) {}
+        func getCurrentPodcastPlaybackSpeed(_ callback: SPTAppRemoteCallback?) {}
+        func setPodcastPlaybackSpeed(
+            _ speed: SPTAppRemotePodcastPlaybackSpeed,
+            callback: SPTAppRemoteCallback?
+        ) {}
+        func getCrossfadeState(_ callback: SPTAppRemoteCallback?) {}
+    }
+
+    private final class StubAppRemote: SPTAppRemote {
+        let stubUserAPI: FakeUserAPI
+        let stubPlayerAPI: FakePlayerAPI
+
+        init(userAPI: FakeUserAPI = FakeUserAPI(), playerAPI: FakePlayerAPI = FakePlayerAPI()) {
+            self.stubUserAPI = userAPI
+            self.stubPlayerAPI = playerAPI
+            let config = SPTConfiguration(
+                clientID: "client_123",
+                redirectURL: URL(string: "spotify-sdk://auth")!
+            )
+            let params = SPTAppRemoteConnectionParams(
+                accessToken: nil,
+                defaultImageSize: .zero,
+                imageFormat: .JPEG
+            )
+            super.init(configuration: config, connectionParameters: params, logLevel: .none)
+        }
+
+        override var userAPI: SPTAppRemoteUserAPI? {
+            return stubUserAPI
+        }
+
+        override var playerAPI: SPTAppRemotePlayerAPI? {
+            return stubPlayerAPI
+        }
+    }
+
+    func testCapabilitiesAndPlayerHandlersDeduplicateSubscriptionsAcrossReconnects() {
+        let remote1 = StubAppRemote()
+        let remote2 = StubAppRemote()
+
+        // CapabilitiesHandler deduplicates repeated attach for same remote,
+        // clears delegate on swap, and re-subscribes cleanly on new remote.
+        let capabilitiesHandler = CapabilitiesHandler()
+        capabilitiesHandler.setAppRemote(remote1)
+        capabilitiesHandler.setAppRemote(remote1)
+        XCTAssertEqual(remote1.stubUserAPI.subscribeCount, 1)
+        XCTAssertTrue(remote1.stubUserAPI.delegate === capabilitiesHandler)
+
+        capabilitiesHandler.setAppRemote(remote2)
+        XCTAssertNil(remote1.stubUserAPI.delegate)
+        XCTAssertEqual(remote2.stubUserAPI.subscribeCount, 1)
+        XCTAssertTrue(remote2.stubUserAPI.delegate === capabilitiesHandler)
+
+        capabilitiesHandler.setAppRemote(nil)
+        XCTAssertNil(remote2.stubUserAPI.delegate)
+
+        // PlayerSubscriptionHandler deduplicates when listening + attaching,
+        // clears old delegate on swap, and re-subscribes cleanly on new remote.
+        let playerDelegate = PlayerDelegate()
+        let playerHandler = PlayerSubscriptionHandler<PlayerStateDto>(
+            playerDelegate: playerDelegate,
+            sinkKeyPath: \.playerStateSink
+        )
+        let cancelListen = playerHandler.startListeningForTesting()
+
+        playerHandler.setAppRemote(remote1)
+        playerHandler.setAppRemote(remote1)
+        XCTAssertEqual(remote1.stubPlayerAPI.subscribeCount, 1)
+        XCTAssertTrue(remote1.stubPlayerAPI.delegate === playerDelegate)
+
+        playerHandler.setAppRemote(remote2)
+        XCTAssertNil(remote1.stubPlayerAPI.delegate)
+        XCTAssertEqual(remote2.stubPlayerAPI.subscribeCount, 1)
+        XCTAssertTrue(remote2.stubPlayerAPI.delegate === playerDelegate)
+
+        cancelListen()
+        playerHandler.setAppRemote(nil)
+        XCTAssertNil(remote2.stubPlayerAPI.delegate)
     }
 
     // MARK: - ContentApi (State mapping, pagination slicing, cache & disconnected errors)

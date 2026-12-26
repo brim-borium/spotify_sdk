@@ -39,6 +39,8 @@ class MockSpotifySdkPlatform extends SpotifySdkPlatform
     return 'mock_valid_token';
   }
 
+  ReconnectPolicy? lastReconnectPolicy;
+
   @override
   Future<bool> connectToSpotifyRemote({
     required String clientId,
@@ -48,9 +50,17 @@ class MockSpotifySdkPlatform extends SpotifySdkPlatform
     String? scope,
     String playerName = 'Spotify SDK',
     String? accessToken,
+    ReconnectPolicy? reconnectPolicy,
   }) async {
     calls.add('connectToSpotifyRemote');
+    lastReconnectPolicy = reconnectPolicy;
     return true;
+  }
+
+  @override
+  void configureReconnectPolicy(ReconnectPolicy policy) {
+    calls.add('configureReconnectPolicy');
+    lastReconnectPolicy = policy;
   }
 
   @override
@@ -611,6 +621,31 @@ void main() {
       expect(userStatus.code, 0);
       expect(mockPlatform.calls, contains('subscribeUserStatus'));
     });
+  });
+
+  group('ReconnectPolicy forwarding in public API', () {
+    test(
+      'connectToSpotifyRemote and configureReconnectPolicy forward policy',
+      () async {
+        const policy = ReconnectPolicy(
+          maxRetries: 3,
+          initialDelay: Duration(seconds: 2),
+          reconnectOnAppResume: false,
+        );
+        await SpotifySdk.connectToSpotifyRemote(
+          clientId: 'cid',
+          redirectUrl: 'app://cb',
+          reconnectPolicy: policy,
+        );
+        expect(mockPlatform.lastReconnectPolicy, equals(policy));
+
+        SpotifySdk.configureReconnectPolicy(ReconnectPolicy.disabled);
+        expect(
+          mockPlatform.lastReconnectPolicy,
+          equals(ReconnectPolicy.disabled),
+        );
+      },
+    );
   });
 
   group('SpotifyException domain hierarchy in public API', () {

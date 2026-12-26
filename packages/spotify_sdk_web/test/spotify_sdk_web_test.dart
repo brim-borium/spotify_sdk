@@ -53,6 +53,24 @@ class _FakeAuthClient extends SpotifyAuthClient {
   );
 }
 
+class _FailingAuthClient extends SpotifyAuthClient {
+  new() : super(tokenStore: InMemorySpotifyTokenStore());
+
+  @override
+  Future<SpotifyToken> authorize({
+    required String clientId,
+    required String redirectUrl,
+    String? scopes,
+    bool showDialog = false,
+    SpotifyOAuthAdapter? adapter,
+  }) async {
+    throw const SpotifyUserCancelledException(
+      'User closed auth popup',
+      code: 'authenticationCancelled',
+    );
+  }
+}
+
 class _FakeWebPlayerManager extends WebPlayerManager {
   new({required super.authSession, required super.playerDispatcher});
 
@@ -376,6 +394,33 @@ void main() {
         );
       },
     );
+
+    test('connectToSpotifyRemote transitions connecting -> disconnected when '
+        'authorization throws', () async {
+      plugin.configureAuth(authClient: _FailingAuthClient());
+      final statuses = <ConnectionStatus>[];
+      final sub = plugin.subscribeConnectionStatus().listen(statuses.add);
+
+      await expectLater(
+        () => plugin.connectToSpotifyRemote(
+          clientId: 'client_web',
+          redirectUrl: 'https://example.com/callback',
+        ),
+        throwsA(isA<SpotifyUserCancelledException>()),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(
+        statuses.map((s) => s.state).toList(),
+        equals([
+          SpotifyConnectionState.connecting,
+          SpotifyConnectionState.disconnected,
+        ]),
+      );
+      expect(statuses.last.errorCode, equals('authenticationCancelled'));
+      expect(logger.errors, hasLength(1));
+      await sub.cancel();
+    });
 
     test(
       'capabilities and userStatus streams emit on Web lifecycle events',

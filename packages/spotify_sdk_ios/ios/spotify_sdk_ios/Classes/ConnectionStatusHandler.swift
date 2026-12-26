@@ -26,7 +26,21 @@ class ConnectionStatusHandler: NSObject, SPTAppRemoteDelegate {
         connectionCompletion = nil
     }
 
+    func emitDisconnected(message: String) {
+        eventSink?.success(
+            ConnectionStatusDto(
+                connected: false,
+                message: message,
+                errorCode: nil,
+                errorDetails: nil
+            )
+        )
+    }
+
     func appRemoteDidEstablishConnection(_ appRemote: SPTAppRemote) {
+        guard remoteManager.appRemote === appRemote else {
+            return
+        }
         remoteManager.attachAppRemote(appRemote)
         remoteManager.userStatusHandler.updateConnectionStatus(isConnected: true)
 
@@ -34,7 +48,7 @@ class ConnectionStatusHandler: NSObject, SPTAppRemoteDelegate {
         eventSink?.success(
             ConnectionStatusDto(
                 connected: true,
-                message: nil,
+                message: "Successfully connected to Spotify.",
                 errorCode: nil,
                 errorDetails: nil
             )
@@ -44,44 +58,36 @@ class ConnectionStatusHandler: NSObject, SPTAppRemoteDelegate {
     }
 
     func appRemote(_ appRemote: SPTAppRemote, didFailConnectionAttemptWithError error: Error?) {
-        if remoteManager.appRemote === appRemote {
-            remoteManager.detachAppRemote()
+        guard remoteManager.appRemote === appRemote else {
+            return
         }
+        remoteManager.detachAppRemote()
         remoteManager.userStatusHandler.updateConnectionStatus(isConnected: false)
         defer {
             connectionCompletion = nil
         }
 
-        eventSink?.success(makeDisconnectedStatus(error: error))
-
-        if let error = error {
-            let code = String(error._code)
-            let message = error.localizedDescription
-            let pigeonError = SpotifyErrorMapper.makeError(code: code, message: message)
-            connectionCompletion?(.failure(pigeonError))
-        } else {
-            let pigeonError = SpotifyErrorMapper.makeError(
-                code: SpotifyErrorCode.errorConnection,
-                message: "Failed Connection Attempt"
-            )
-            connectionCompletion?(.failure(pigeonError))
-        }
+        let mapped = SpotifyErrorMapper.mapConnectionError(error)
+        eventSink?.success(makeDisconnectedStatus(mapped: mapped))
+        connectionCompletion?(.failure(SpotifyErrorMapper.connectionPigeonError(from: mapped)))
     }
 
     func appRemote(_ appRemote: SPTAppRemote, didDisconnectWithError error: Error?) {
-        if remoteManager.appRemote === appRemote {
-            remoteManager.detachAppRemote()
+        guard remoteManager.appRemote === appRemote else {
+            return
         }
+        remoteManager.detachAppRemote()
         remoteManager.userStatusHandler.updateConnectionStatus(isConnected: false)
-        eventSink?.success(makeDisconnectedStatus(error: error))
+        let mapped = SpotifyErrorMapper.mapConnectionError(error)
+        eventSink?.success(makeDisconnectedStatus(mapped: mapped))
     }
 
-    private func makeDisconnectedStatus(error: Error?) -> ConnectionStatusDto {
+    private func makeDisconnectedStatus(mapped: MappedConnectionError) -> ConnectionStatusDto {
         return ConnectionStatusDto(
             connected: false,
-            message: nil,
-            errorCode: error.map { String($0._code) },
-            errorDetails: error?.localizedDescription
+            message: mapped.message,
+            errorCode: mapped.code,
+            errorDetails: mapped.details
         )
     }
 }

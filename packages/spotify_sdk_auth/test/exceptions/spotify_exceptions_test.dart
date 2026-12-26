@@ -90,7 +90,19 @@ void main() {
         isA<SpotifyAuthenticationException>(),
       );
       expect(
+        SpotifyException.fromErrorCode(code: 'NotLoggedInException'),
+        isA<SpotifyAuthenticationException>(),
+      );
+      expect(
         SpotifyException.fromErrorCode(code: 'connectionLost'),
+        isA<SpotifyConnectionException>(),
+      );
+      expect(
+        SpotifyException.fromErrorCode(code: 'SO_ERROR'),
+        isA<SpotifyConnectionException>(),
+      );
+      expect(
+        SpotifyException.fromErrorCode(code: 'ECONNREFUSED'),
         isA<SpotifyConnectionException>(),
       );
       expect(

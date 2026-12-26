@@ -248,6 +248,37 @@ if (first.hasChildren) {
 
 Calling `ContentApi` methods on Web throws `SpotifyUnimplementedException`.
 
+### Auto-Reconnect & Lifecycle Resilience (Opt-In)
+
+Native mobile App Remote sessions can disconnect after ~10 minutes of inactivity or background suspension. Pass an opt-in `ReconnectPolicy` to `connectToSpotifyRemote` (or call `SpotifySdk.configureReconnectPolicy(...)`) to automatically recover with exponential backoff and foreground resume while failing fast on terminal errors (such as iOS `Socket SO_ERROR` or a terminated Spotify app):
+
+```dart
+final connected = await SpotifySdk.connectToSpotifyRemote(
+  clientId: 'YOUR_CLIENT_ID',
+  redirectUrl: 'spotify-sdk://auth',
+  accessToken: token.accessToken,
+  reconnectPolicy: const ReconnectPolicy(
+    maxRetries: 5,
+    initialDelay: Duration(seconds: 1),
+    maxDelay: Duration(seconds: 30),
+    reconnectOnAppResume: true,
+  ),
+);
+
+SpotifySdk.subscribeConnectionStatus().listen((status) {
+  switch (status.state) {
+    case SpotifyConnectionState.connecting:
+      // Initial handshake in progress
+    case SpotifyConnectionState.connected:
+      // Active session
+    case SpotifyConnectionState.reconnecting:
+      // Retry attempt status.reconnectAttempt in progress
+    case SpotifyConnectionState.disconnected:
+      // Disconnected (check status.hasError() / status.errorCode)
+  }
+});
+```
+
 ### Error Handling
 
 All platforms (Android, iOS, and Web) translate native and HTTP errors into strongly-typed domain exceptions extending `SpotifyException`:
@@ -288,7 +319,8 @@ try {
 | authorize | Serverless OAuth 2.0 PKCE login returning a refreshable `SpotifyToken` (native SSO on Android, silent `ASWebAuthenticationSession` on iOS, popup on Web) | ✔ | ✔ | ✔ |
 | getValidAccessToken | Returns a valid access token, transparently refreshing expired PKCE tokens | ✔ | ✔ | ✔ |
 | configureAuth | Configures a custom `SpotifyTokenStore` or `SpotifyAuthClient` for PKCE persistence & refresh | ✔ | ✔ | ✔ |
-| connectToSpotifyRemote  | Connects the App to Spotify | ✔ | ✔ | ✔ |
+| connectToSpotifyRemote  | Connects the App to Spotify (supports optional `ReconnectPolicy` for opt-in auto-reconnect) | ✔ | ✔ | ✔ |
+| configureReconnectPolicy | Updates or disables the active `ReconnectPolicy` at runtime | ✔ | ✔ | ✔ |
 | getAccessToken | Convenience wrapper around `authorize` returning the access token string for the [Web Api](https://developer.spotify.com/documentation/web-api/) | ✔ | ✔ | ✔ |
 | getSwapToken | Gets a non-PKCE OAuth Authorization Code for custom token swap backend servers | ✔ | ✔ | ✔ |
 | isSpotifyInstalled | Checks if the Spotify application is installed on the device | ✔ | ✔ | ✔ |

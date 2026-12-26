@@ -172,6 +172,7 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     String? scope,
     String playerName = 'Spotify SDK',
     String? accessToken,
+    ReconnectPolicy? reconnectPolicy,
   }) => _guard('connectToSpotifyRemote', () async {
     await _sdkLoader.ensureSdkLoaded();
     if (_playerManager.currentPlayer != null) {
@@ -182,24 +183,51 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
 
     _validateCredentials(clientId, redirectUrl);
 
-    if (accessToken == null || accessToken.isEmpty) {
-      await _authSession.authorize(
-        clientId: clientId,
-        redirectUrl: redirectUrl,
-        scopes: scopes,
+    connectionStatusEventController.add(
+      ConnectionStatus(
+        'Connecting to Spotify...',
+        '',
+        '',
+        connected: false,
+        state: SpotifyConnectionState.connecting,
+      ),
+    );
+
+    try {
+      if (accessToken == null || accessToken.isEmpty) {
+        await _authSession.authorize(
+          clientId: clientId,
+          redirectUrl: redirectUrl,
+          scopes: scopes,
+        );
+      }
+
+      final success = await _playerManager.connectPlayer(
+        playerName: playerName,
       );
-    }
 
-    final success = await _playerManager.connectPlayer(playerName: playerName);
-
-    if (!success) {
+      if (!success) {
+        _onSpotifyDisconnected(
+          errorCode: 'Initialization Error',
+          errorDetails: 'Attempt to connect to the Spotify SDK failed',
+        );
+      }
+      return success;
+    } on Exception catch (e) {
+      final mapped = SpotifyPlatformExceptionMapper.fromException(e);
       _onSpotifyDisconnected(
-        errorCode: 'Initialization Error',
-        errorDetails: 'Attempt to connect to the Spotify SDK failed',
+        errorCode: mapped.code ?? 'errorConnection',
+        errorDetails: mapped.message,
+        logError: false,
       );
+      rethrow;
     }
-    return success;
   });
+
+  @override
+  void configureReconnectPolicy(ReconnectPolicy policy) {
+    // Web Playback SDK handles browser socket recovery internally.
+  }
 
   @override
   void configureAuth({
@@ -679,12 +707,16 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
   }
 
   /// Called when the plugin disconnects from the spotify sdk.
-  void _onSpotifyDisconnected({String? errorCode, String? errorDetails}) {
+  void _onSpotifyDisconnected({
+    String? errorCode,
+    String? errorDetails,
+    bool logError = true,
+  }) {
     if (_playerManager.currentPlayer != null) {
       _playerManager.disconnect();
     }
 
-    if (errorCode != null) {
+    if (logError && errorCode != null) {
       _logger.e('$errorCode: $errorDetails');
     }
 
