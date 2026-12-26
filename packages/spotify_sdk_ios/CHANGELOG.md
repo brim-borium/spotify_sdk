@@ -1,3 +1,8 @@
+## 5.0.0-dev.4
+
+ - **REFACTOR**(ios): collapse PlayerDelegate and dual stream trackers into one PlayerStreamCoordinator (#342) (#350).
+ - **REFACTOR**(ios): deepen App Remote session and URL/Scene routing and isolate OAuth from AuthHandler (#341) (#349).
+
 ## 5.0.0-dev.3
 
 > Note: This release has breaking changes.

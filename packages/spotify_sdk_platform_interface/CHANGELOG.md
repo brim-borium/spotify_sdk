@@ -1,3 +1,52 @@
+## 5.0.0-dev.4
+
+> Note: This release has breaking changes.
+
+ - **BREAKING** **REFACTOR**(web): collapse Web PKCE auth stack onto spotify_sdk_auth and remove exported test fakes (#337) (#347).
+
+    * refactor(web)!: collapse Web PKCE auth stack onto spotify_sdk_auth and remove exported test fakes
+    
+    - Make BrowserWindowAdapter implement SpotifyOAuthAdapter directly, returning the raw callback Uri so SpotifyAuthClient parses and validates code/state/error once while keeping strict event.origin checks.
+    - Remove OAuthWindowAdapter, OAuthWindowAdapterBridge, FakeWindowAdapter (from lib/), AuthSessionStorage, BrowserAuthStorage, InMemoryAuthStorage, and SpotifyAuthSession.
+    - Wire SpotifyAuthClient and BrowserSpotifyTokenStore directly into SpotifySdkPlugin and SpotifyWebApiClient, keeping the small private _WebTokenProvider external-token override for connectToSpotifyRemote(accessToken: ...).
+    - Replace layered pass-through tests with focused BrowserWindowAdapter and SpotifySdkPlugin behavioral tests.
+    - Document spotify_sdk_web export removals in docs/migration-v5.md and update API matrix, ADR-0001, dartdocs, and Web rules.
+    
+    
+    
+    * chore(ci): make pana CI/release-only locally and scopeable via Melos
+    
+    - Mark melos run pana as CI/release-only in AGENTS.md and CONTRIBUTING.md so local development skips slow full-workspace pana runs.
+    - Migrate pubspec.yaml pana script to Melos 8 exec with packageFilters (noPrivate: true), supporting --scope=<pkg> and --diff=<ref>.
+    - Scope PR pana CI job in .github/workflows/pull_request.yml to changed publishable packages and their dependents (--diff + --include-dependents --post-filter=no-private), keeping full verification on push to main and release.yml.
+    
+    * refactor(web): address review findings for naming and managed-token test
+    
+    - Rename src/auth/oauth_window_adapter.dart to browser_window_adapter.dart.
+    - Rename stale authSession/_authSession parameter and field to tokenProvider/_tokenProvider in SpotifyWebApiClient and WebPlayerManager (and update docs/migration-v5.md).
+    - Convert mutating _activeAuthClient getter in SpotifySdkPlugin to explicit _syncAndGetAuthClient() method.
+    - Update managed-token auto-refresh test in spotify_sdk_web_test.dart to use authClient.saveToken() instead of webPlugin.configureAuth() so _externalAccessToken regressions are caught.
+
+ - **BREAKING** **REFACTOR**(auth): widen SpotifyOAuthAdapter seam and unify Mobile/Web PKCE in SpotifyAuthClient (#338) (#346).
+
+    * refactor(auth)!: widen SpotifyOAuthAdapter seam and unify Mobile/Web PKCE in SpotifyAuthClient
+    
+    - Introduce SpotifyAuthorizationRequest and SpotifyAuthorizationResult.code in spotify_sdk_auth.
+    - Route PigeonSpotifySdk.authorize through SpotifyAuthClient.authorize via a private _PigeonOAuthAdapter, deleting ~100 lines of duplicated PKCE orchestration.
+    - Add SpotifyAuthClient.matchesStoredAccessToken for uniform storage-only managed-token detection across Mobile and Web.
+    - Remove drifting Web _validateCredentials so empty redirectUrl throws invalid_redirect_uri consistently everywhere.
+    
+    
+    
+    * refactor(auth): seal SpotifyAuthorizationResult and clean up review findings
+    
+    - Model SpotifyAuthorizationResult as a sealed union (SpotifyCallbackAuthorizationResult / SpotifyCodeAuthorizationResult) and return covariant result subtypes from LoopbackOAuthAdapter and OAuthWindowAdapterBridge.
+    - Remove the empty-string code sentinel in _PigeonOAuthAdapter by throwing missing_code directly when result.code is absent.
+    - Extract SpotifyAuthClient.validateCredentials and deduplicate scope resolution in SpotifyAuthClient; call validateCredentials from Web connectToSpotifyRemote.
+    - Return SpotifyCodeAuthorizationResult directly from OAuthWindowAdapterBridge instead of synthesizing a callback URI.
+    - Drop unused prefersEphemeralSession plumbing from Web _authorizeInternal and SpotifyAuthSession.authorize.
+
+
 ## 5.0.0-dev.3
 
 > Note: This release has breaking changes.

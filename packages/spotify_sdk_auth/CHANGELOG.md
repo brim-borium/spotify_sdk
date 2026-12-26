@@ -1,3 +1,27 @@
+## 5.0.0-dev.4
+
+> Note: This release has breaking changes.
+
+ - **BREAKING** **REFACTOR**(auth): widen SpotifyOAuthAdapter seam and unify Mobile/Web PKCE in SpotifyAuthClient (#338) (#346).
+
+    * refactor(auth)!: widen SpotifyOAuthAdapter seam and unify Mobile/Web PKCE in SpotifyAuthClient
+    
+    - Introduce SpotifyAuthorizationRequest and SpotifyAuthorizationResult.code in spotify_sdk_auth.
+    - Route PigeonSpotifySdk.authorize through SpotifyAuthClient.authorize via a private _PigeonOAuthAdapter, deleting ~100 lines of duplicated PKCE orchestration.
+    - Add SpotifyAuthClient.matchesStoredAccessToken for uniform storage-only managed-token detection across Mobile and Web.
+    - Remove drifting Web _validateCredentials so empty redirectUrl throws invalid_redirect_uri consistently everywhere.
+    
+    
+    
+    * refactor(auth): seal SpotifyAuthorizationResult and clean up review findings
+    
+    - Model SpotifyAuthorizationResult as a sealed union (SpotifyCallbackAuthorizationResult / SpotifyCodeAuthorizationResult) and return covariant result subtypes from LoopbackOAuthAdapter and OAuthWindowAdapterBridge.
+    - Remove the empty-string code sentinel in _PigeonOAuthAdapter by throwing missing_code directly when result.code is absent.
+    - Extract SpotifyAuthClient.validateCredentials and deduplicate scope resolution in SpotifyAuthClient; call validateCredentials from Web connectToSpotifyRemote.
+    - Return SpotifyCodeAuthorizationResult directly from OAuthWindowAdapterBridge instead of synthesizing a callback URI.
+    - Drop unused prefersEphemeralSession plumbing from Web _authorizeInternal and SpotifyAuthSession.authorize.
+
+
 ## 5.0.0-dev.3
 
 > Note: This release has breaking changes.

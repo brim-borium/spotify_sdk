@@ -11,6 +11,209 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 Packages with breaking changes:
 
+ - [`spotify_sdk` - `v5.0.0-dev.4`](#spotify_sdk---v500-dev4)
+ - [`spotify_sdk_auth` - `v5.0.0-dev.4`](#spotify_sdk_auth---v500-dev4)
+ - [`spotify_sdk_platform_interface` - `v5.0.0-dev.4`](#spotify_sdk_platform_interface---v500-dev4)
+ - [`spotify_sdk_web` - `v5.0.0-dev.4`](#spotify_sdk_web---v500-dev4)
+
+Packages with other changes:
+
+ - [`spotify_sdk_ios` - `v5.0.0-dev.4`](#spotify_sdk_ios---v500-dev4)
+
+Packages versioned in lockstep only:
+
+> Packages listed below have no changes of their own. Their versions have been bumped to keep all packages in this workspace in lockstep.
+
+ - `spotify_sdk_android` - `v5.0.0-dev.4`
+
+---
+
+#### `spotify_sdk` - `v5.0.0-dev.4`
+
+ - **BREAKING** **REFACTOR**(web): consolidate Web Playback Player lifecycle into WebPlaybackSession and fix Web REST httpClient leak (#340) (#348).
+
+    * refactor(web)!: consolidate Web Playback Player lifecycle into WebPlaybackSession and fix Web REST httpClient leak
+    
+    - Consolidate WebSdkLoader, WebPlayerManager, WebPlayerDispatcher, and Web player lifecycle/capabilities/user-status/local-routing state into WebPlaybackSession backed by the single WebPlaybackSdkAdapter / BrowserWebPlaybackSdkAdapter JS-interop seam.
+    - Remove circular callbacks, the dead connectionStatusEventController parameter, and @visibleForTesting lifecycle backdoors from SpotifySdkPlugin.
+    - Load spotify-player.js lazily only when establishing a Web Playback Player connection (never on disconnect(), no-ops, or pure REST/library/artwork calls), with full listener/player cleanup on timeout or early error.
+    - Forward shared httpClient from SpotifySdkPlugin into SpotifyWebApiClient, add explicit close() ownership lifecycle to SpotifyWebApiClient and SpotifySdkPlugin, and replace raw device_id string interpolation with safe Uri.https query encoding.
+    - Replace anemic unit tests with focused behavioral tests through SpotifySdkPlugin and BrowserWebPlaybackSdkAdapter covering ready, not_ready, player_state_changed, account_error, authentication_error, timeout cleanup, lazy SDK loading, and local-vs-remote volume routing.
+    
+    
+    
+    * fix(web): address PR #348 review findings for WebPlaybackSession and close() ownership
+
+ - **BREAKING** **REFACTOR**(web): collapse Web PKCE auth stack onto spotify_sdk_auth and remove exported test fakes (#337) (#347).
+
+    * refactor(web)!: collapse Web PKCE auth stack onto spotify_sdk_auth and remove exported test fakes
+    
+    - Make BrowserWindowAdapter implement SpotifyOAuthAdapter directly, returning the raw callback Uri so SpotifyAuthClient parses and validates code/state/error once while keeping strict event.origin checks.
+    - Remove OAuthWindowAdapter, OAuthWindowAdapterBridge, FakeWindowAdapter (from lib/), AuthSessionStorage, BrowserAuthStorage, InMemoryAuthStorage, and SpotifyAuthSession.
+    - Wire SpotifyAuthClient and BrowserSpotifyTokenStore directly into SpotifySdkPlugin and SpotifyWebApiClient, keeping the small private _WebTokenProvider external-token override for connectToSpotifyRemote(accessToken: ...).
+    - Replace layered pass-through tests with focused BrowserWindowAdapter and SpotifySdkPlugin behavioral tests.
+    - Document spotify_sdk_web export removals in docs/migration-v5.md and update API matrix, ADR-0001, dartdocs, and Web rules.
+    
+    
+    
+    * chore(ci): make pana CI/release-only locally and scopeable via Melos
+    
+    - Mark melos run pana as CI/release-only in AGENTS.md and CONTRIBUTING.md so local development skips slow full-workspace pana runs.
+    - Migrate pubspec.yaml pana script to Melos 8 exec with packageFilters (noPrivate: true), supporting --scope=<pkg> and --diff=<ref>.
+    - Scope PR pana CI job in .github/workflows/pull_request.yml to changed publishable packages and their dependents (--diff + --include-dependents --post-filter=no-private), keeping full verification on push to main and release.yml.
+    
+    * refactor(web): address review findings for naming and managed-token test
+    
+    - Rename src/auth/oauth_window_adapter.dart to browser_window_adapter.dart.
+    - Rename stale authSession/_authSession parameter and field to tokenProvider/_tokenProvider in SpotifyWebApiClient and WebPlayerManager (and update docs/migration-v5.md).
+    - Convert mutating _activeAuthClient getter in SpotifySdkPlugin to explicit _syncAndGetAuthClient() method.
+    - Update managed-token auto-refresh test in spotify_sdk_web_test.dart to use authClient.saveToken() instead of webPlugin.configureAuth() so _externalAccessToken regressions are caught.
+
+
+#### `spotify_sdk_auth` - `v5.0.0-dev.4`
+
+ - **BREAKING** **REFACTOR**(auth): widen SpotifyOAuthAdapter seam and unify Mobile/Web PKCE in SpotifyAuthClient (#338) (#346).
+
+    * refactor(auth)!: widen SpotifyOAuthAdapter seam and unify Mobile/Web PKCE in SpotifyAuthClient
+    
+    - Introduce SpotifyAuthorizationRequest and SpotifyAuthorizationResult.code in spotify_sdk_auth.
+    - Route PigeonSpotifySdk.authorize through SpotifyAuthClient.authorize via a private _PigeonOAuthAdapter, deleting ~100 lines of duplicated PKCE orchestration.
+    - Add SpotifyAuthClient.matchesStoredAccessToken for uniform storage-only managed-token detection across Mobile and Web.
+    - Remove drifting Web _validateCredentials so empty redirectUrl throws invalid_redirect_uri consistently everywhere.
+    
+    
+    
+    * refactor(auth): seal SpotifyAuthorizationResult and clean up review findings
+    
+    - Model SpotifyAuthorizationResult as a sealed union (SpotifyCallbackAuthorizationResult / SpotifyCodeAuthorizationResult) and return covariant result subtypes from LoopbackOAuthAdapter and OAuthWindowAdapterBridge.
+    - Remove the empty-string code sentinel in _PigeonOAuthAdapter by throwing missing_code directly when result.code is absent.
+    - Extract SpotifyAuthClient.validateCredentials and deduplicate scope resolution in SpotifyAuthClient; call validateCredentials from Web connectToSpotifyRemote.
+    - Return SpotifyCodeAuthorizationResult directly from OAuthWindowAdapterBridge instead of synthesizing a callback URI.
+    - Drop unused prefersEphemeralSession plumbing from Web _authorizeInternal and SpotifyAuthSession.authorize.
+
+
+#### `spotify_sdk_platform_interface` - `v5.0.0-dev.4`
+
+ - **BREAKING** **REFACTOR**(web): collapse Web PKCE auth stack onto spotify_sdk_auth and remove exported test fakes (#337) (#347).
+
+    * refactor(web)!: collapse Web PKCE auth stack onto spotify_sdk_auth and remove exported test fakes
+    
+    - Make BrowserWindowAdapter implement SpotifyOAuthAdapter directly, returning the raw callback Uri so SpotifyAuthClient parses and validates code/state/error once while keeping strict event.origin checks.
+    - Remove OAuthWindowAdapter, OAuthWindowAdapterBridge, FakeWindowAdapter (from lib/), AuthSessionStorage, BrowserAuthStorage, InMemoryAuthStorage, and SpotifyAuthSession.
+    - Wire SpotifyAuthClient and BrowserSpotifyTokenStore directly into SpotifySdkPlugin and SpotifyWebApiClient, keeping the small private _WebTokenProvider external-token override for connectToSpotifyRemote(accessToken: ...).
+    - Replace layered pass-through tests with focused BrowserWindowAdapter and SpotifySdkPlugin behavioral tests.
+    - Document spotify_sdk_web export removals in docs/migration-v5.md and update API matrix, ADR-0001, dartdocs, and Web rules.
+    
+    
+    
+    * chore(ci): make pana CI/release-only locally and scopeable via Melos
+    
+    - Mark melos run pana as CI/release-only in AGENTS.md and CONTRIBUTING.md so local development skips slow full-workspace pana runs.
+    - Migrate pubspec.yaml pana script to Melos 8 exec with packageFilters (noPrivate: true), supporting --scope=<pkg> and --diff=<ref>.
+    - Scope PR pana CI job in .github/workflows/pull_request.yml to changed publishable packages and their dependents (--diff + --include-dependents --post-filter=no-private), keeping full verification on push to main and release.yml.
+    
+    * refactor(web): address review findings for naming and managed-token test
+    
+    - Rename src/auth/oauth_window_adapter.dart to browser_window_adapter.dart.
+    - Rename stale authSession/_authSession parameter and field to tokenProvider/_tokenProvider in SpotifyWebApiClient and WebPlayerManager (and update docs/migration-v5.md).
+    - Convert mutating _activeAuthClient getter in SpotifySdkPlugin to explicit _syncAndGetAuthClient() method.
+    - Update managed-token auto-refresh test in spotify_sdk_web_test.dart to use authClient.saveToken() instead of webPlugin.configureAuth() so _externalAccessToken regressions are caught.
+
+ - **BREAKING** **REFACTOR**(auth): widen SpotifyOAuthAdapter seam and unify Mobile/Web PKCE in SpotifyAuthClient (#338) (#346).
+
+    * refactor(auth)!: widen SpotifyOAuthAdapter seam and unify Mobile/Web PKCE in SpotifyAuthClient
+    
+    - Introduce SpotifyAuthorizationRequest and SpotifyAuthorizationResult.code in spotify_sdk_auth.
+    - Route PigeonSpotifySdk.authorize through SpotifyAuthClient.authorize via a private _PigeonOAuthAdapter, deleting ~100 lines of duplicated PKCE orchestration.
+    - Add SpotifyAuthClient.matchesStoredAccessToken for uniform storage-only managed-token detection across Mobile and Web.
+    - Remove drifting Web _validateCredentials so empty redirectUrl throws invalid_redirect_uri consistently everywhere.
+    
+    
+    
+    * refactor(auth): seal SpotifyAuthorizationResult and clean up review findings
+    
+    - Model SpotifyAuthorizationResult as a sealed union (SpotifyCallbackAuthorizationResult / SpotifyCodeAuthorizationResult) and return covariant result subtypes from LoopbackOAuthAdapter and OAuthWindowAdapterBridge.
+    - Remove the empty-string code sentinel in _PigeonOAuthAdapter by throwing missing_code directly when result.code is absent.
+    - Extract SpotifyAuthClient.validateCredentials and deduplicate scope resolution in SpotifyAuthClient; call validateCredentials from Web connectToSpotifyRemote.
+    - Return SpotifyCodeAuthorizationResult directly from OAuthWindowAdapterBridge instead of synthesizing a callback URI.
+    - Drop unused prefersEphemeralSession plumbing from Web _authorizeInternal and SpotifyAuthSession.authorize.
+
+
+#### `spotify_sdk_web` - `v5.0.0-dev.4`
+
+ - **BREAKING** **REFACTOR**(web): consolidate Web Playback Player lifecycle into WebPlaybackSession and fix Web REST httpClient leak (#340) (#348).
+
+    * refactor(web)!: consolidate Web Playback Player lifecycle into WebPlaybackSession and fix Web REST httpClient leak
+    
+    - Consolidate WebSdkLoader, WebPlayerManager, WebPlayerDispatcher, and Web player lifecycle/capabilities/user-status/local-routing state into WebPlaybackSession backed by the single WebPlaybackSdkAdapter / BrowserWebPlaybackSdkAdapter JS-interop seam.
+    - Remove circular callbacks, the dead connectionStatusEventController parameter, and @visibleForTesting lifecycle backdoors from SpotifySdkPlugin.
+    - Load spotify-player.js lazily only when establishing a Web Playback Player connection (never on disconnect(), no-ops, or pure REST/library/artwork calls), with full listener/player cleanup on timeout or early error.
+    - Forward shared httpClient from SpotifySdkPlugin into SpotifyWebApiClient, add explicit close() ownership lifecycle to SpotifyWebApiClient and SpotifySdkPlugin, and replace raw device_id string interpolation with safe Uri.https query encoding.
+    - Replace anemic unit tests with focused behavioral tests through SpotifySdkPlugin and BrowserWebPlaybackSdkAdapter covering ready, not_ready, player_state_changed, account_error, authentication_error, timeout cleanup, lazy SDK loading, and local-vs-remote volume routing.
+    
+    
+    
+    * fix(web): address PR #348 review findings for WebPlaybackSession and close() ownership
+
+ - **BREAKING** **REFACTOR**(web): collapse Web PKCE auth stack onto spotify_sdk_auth and remove exported test fakes (#337) (#347).
+
+    * refactor(web)!: collapse Web PKCE auth stack onto spotify_sdk_auth and remove exported test fakes
+    
+    - Make BrowserWindowAdapter implement SpotifyOAuthAdapter directly, returning the raw callback Uri so SpotifyAuthClient parses and validates code/state/error once while keeping strict event.origin checks.
+    - Remove OAuthWindowAdapter, OAuthWindowAdapterBridge, FakeWindowAdapter (from lib/), AuthSessionStorage, BrowserAuthStorage, InMemoryAuthStorage, and SpotifyAuthSession.
+    - Wire SpotifyAuthClient and BrowserSpotifyTokenStore directly into SpotifySdkPlugin and SpotifyWebApiClient, keeping the small private _WebTokenProvider external-token override for connectToSpotifyRemote(accessToken: ...).
+    - Replace layered pass-through tests with focused BrowserWindowAdapter and SpotifySdkPlugin behavioral tests.
+    - Document spotify_sdk_web export removals in docs/migration-v5.md and update API matrix, ADR-0001, dartdocs, and Web rules.
+    
+    
+    
+    * chore(ci): make pana CI/release-only locally and scopeable via Melos
+    
+    - Mark melos run pana as CI/release-only in AGENTS.md and CONTRIBUTING.md so local development skips slow full-workspace pana runs.
+    - Migrate pubspec.yaml pana script to Melos 8 exec with packageFilters (noPrivate: true), supporting --scope=<pkg> and --diff=<ref>.
+    - Scope PR pana CI job in .github/workflows/pull_request.yml to changed publishable packages and their dependents (--diff + --include-dependents --post-filter=no-private), keeping full verification on push to main and release.yml.
+    
+    * refactor(web): address review findings for naming and managed-token test
+    
+    - Rename src/auth/oauth_window_adapter.dart to browser_window_adapter.dart.
+    - Rename stale authSession/_authSession parameter and field to tokenProvider/_tokenProvider in SpotifyWebApiClient and WebPlayerManager (and update docs/migration-v5.md).
+    - Convert mutating _activeAuthClient getter in SpotifySdkPlugin to explicit _syncAndGetAuthClient() method.
+    - Update managed-token auto-refresh test in spotify_sdk_web_test.dart to use authClient.saveToken() instead of webPlugin.configureAuth() so _externalAccessToken regressions are caught.
+
+ - **BREAKING** **REFACTOR**(auth): widen SpotifyOAuthAdapter seam and unify Mobile/Web PKCE in SpotifyAuthClient (#338) (#346).
+
+    * refactor(auth)!: widen SpotifyOAuthAdapter seam and unify Mobile/Web PKCE in SpotifyAuthClient
+    
+    - Introduce SpotifyAuthorizationRequest and SpotifyAuthorizationResult.code in spotify_sdk_auth.
+    - Route PigeonSpotifySdk.authorize through SpotifyAuthClient.authorize via a private _PigeonOAuthAdapter, deleting ~100 lines of duplicated PKCE orchestration.
+    - Add SpotifyAuthClient.matchesStoredAccessToken for uniform storage-only managed-token detection across Mobile and Web.
+    - Remove drifting Web _validateCredentials so empty redirectUrl throws invalid_redirect_uri consistently everywhere.
+    
+    
+    
+    * refactor(auth): seal SpotifyAuthorizationResult and clean up review findings
+    
+    - Model SpotifyAuthorizationResult as a sealed union (SpotifyCallbackAuthorizationResult / SpotifyCodeAuthorizationResult) and return covariant result subtypes from LoopbackOAuthAdapter and OAuthWindowAdapterBridge.
+    - Remove the empty-string code sentinel in _PigeonOAuthAdapter by throwing missing_code directly when result.code is absent.
+    - Extract SpotifyAuthClient.validateCredentials and deduplicate scope resolution in SpotifyAuthClient; call validateCredentials from Web connectToSpotifyRemote.
+    - Return SpotifyCodeAuthorizationResult directly from OAuthWindowAdapterBridge instead of synthesizing a callback URI.
+    - Drop unused prefersEphemeralSession plumbing from Web _authorizeInternal and SpotifyAuthSession.authorize.
+
+
+#### `spotify_sdk_ios` - `v5.0.0-dev.4`
+
+ - **REFACTOR**(ios): collapse PlayerDelegate and dual stream trackers into one PlayerStreamCoordinator (#342) (#350).
+ - **REFACTOR**(ios): deepen App Remote session and URL/Scene routing and isolate OAuth from AuthHandler (#341) (#349).
+
+
+## 2026-12-26
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
  - [`spotify_sdk` - `v5.0.0-dev.3`](#spotify_sdk---v500-dev3)
  - [`spotify_sdk_android` - `v5.0.0-dev.3`](#spotify_sdk_android---v500-dev3)
  - [`spotify_sdk_auth` - `v5.0.0-dev.3`](#spotify_sdk_auth---v500-dev3)
