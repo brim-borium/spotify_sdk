@@ -27,21 +27,19 @@ class OAuthWindowAdapterBridge implements SpotifyOAuthAdapter {
   final OAuthWindowAdapter windowAdapter;
 
   @override
-  Future<SpotifyAuthorizationResult> authorize({
-    required Uri redirectUri,
-    required Uri Function(Uri effectiveRedirectUri) buildAuthorizationUri,
-  }) async {
-    final authorizationUri = buildAuthorizationUri(redirectUri);
-    final expectedState = authorizationUri.queryParameters['state'] ?? '';
+  Future<SpotifyAuthorizationResult> authorize(
+    SpotifyAuthorizationRequest request,
+  ) async {
+    final authorizationUri = request.buildAuthorizationUri();
     final authCode = await windowAdapter.requestAuthCode(
       authorizationUri: authorizationUri,
-      expectedState: expectedState,
+      expectedState: request.state,
     );
     return SpotifyAuthorizationResult(
-      callbackUri: redirectUri.replace(
-        queryParameters: {'code': authCode, 'state': expectedState},
+      callbackUri: request.redirectUri.replace(
+        queryParameters: {'code': authCode, 'state': request.state},
       ),
-      effectiveRedirectUri: redirectUri,
+      effectiveRedirectUri: request.redirectUri,
     );
   }
 }

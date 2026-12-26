@@ -29,6 +29,7 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
        _ownsAuthClient = authClient == null,
        _logger = logger ?? Logger(),
        _random = random {
+    _pigeonOAuthAdapter = _PigeonOAuthAdapter(_api);
     _connectApiClient =
         connectApiClient ??
         SpotifyConnectApiClient(tokenProvider: this, httpClient: httpClient);
@@ -37,16 +38,12 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
       disconnectNative: _api.disconnect,
       nativeConnectionStatusStream: _getNativeConnectionStatusStream,
       mapAndLogError: _mapAndLogException,
-      isManagedAccessToken: _isManagedAccessToken,
+      isManagedAccessToken: (accessToken) =>
+          _authClient.matchesStoredAccessToken(accessToken),
       refreshAccessToken: () => _authClient.getValidAccessToken(),
       appLifecycleStream: appLifecycleStream,
       timerFactory: reconnectTimerFactory,
     );
-  }
-
-  Future<bool> _isManagedAccessToken(String accessToken) async {
-    final stored = await _authClient.loadToken();
-    return stored != null && stored.accessToken == accessToken;
   }
 
   /// Default OAuth scopes requested by [authorize] when `scope` is omitted.
@@ -58,6 +55,7 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
   final math.Random? _random;
   SpotifyAuthClient _authClient;
   bool _ownsAuthClient;
+  late final SpotifyOAuthAdapter _pigeonOAuthAdapter;
   late final SpotifyConnectApiClient _connectApiClient;
   late final AppRemoteLifecycleManager _lifecycleManager;
 
@@ -213,59 +211,17 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
     String? scope,
     bool showDialog = false,
     bool prefersEphemeralSession = false,
-  }) => _guard('authorize', () async {
-    final trimmedClientId = clientId.trim();
-    if (trimmedClientId.isEmpty) {
-      throw const SpotifyAuthenticationException(
-        'Client ID must not be empty.',
-        code: 'authenticationError',
-      );
-    }
-
-    final validatedRedirectUri = RedirectUriValidator.validate(redirectUrl);
-    final pkce = SpotifyPkce.createPair(random: _random);
-    final state = SpotifyPkce.createAuthState(random: _random);
-    final effectiveScope = scope == null
-        ? defaultScopes
-        : SpotifyPkce.normalizeScopes(scope);
-
-    final authorizationUri = _authClient.buildAuthorizationUri(
-      clientId: trimmedClientId,
-      redirectUri: validatedRedirectUri,
-      state: state,
-      scopes: effectiveScope ?? '',
-      codeChallenge: pkce.codeChallenge,
+  }) => _guard(
+    'authorize',
+    () => _authClient.authorize(
+      clientId: clientId,
+      redirectUrl: redirectUrl,
+      scopes: scope ?? defaultScopes,
       showDialog: showDialog,
-    );
-
-    final result = await _api.authorizePkce(
-      PkceAuthRequestDto(
-        clientId: trimmedClientId,
-        redirectUrl: validatedRedirectUri.toString(),
-        codeVerifier: pkce.codeVerifier,
-        codeChallenge: pkce.codeChallenge,
-        state: state,
-        authorizationUrl: authorizationUri.toString(),
-        scope: effectiveScope,
-        showDialog: showDialog,
-        prefersEphemeralSession: prefersEphemeralSession,
-      ),
-    );
-
-    final authCode = _extractAuthorizationCode(
-      result: result,
-      expectedState: state,
-    );
-
-    final token = await _authClient.exchangeAuthCode(
-      clientId: trimmedClientId,
-      redirectUrl: validatedRedirectUri.toString(),
-      authCode: authCode,
-      codeVerifier: pkce.codeVerifier,
-    );
-    await _authClient.saveToken(token);
-    return token;
-  });
+      prefersEphemeralSession: prefersEphemeralSession,
+      adapter: _pigeonOAuthAdapter,
+    ),
+  );
 
   @override
   Future<String> getValidAccessToken({bool forceRefresh = false}) => _guard(
@@ -290,49 +246,6 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
       scope: scope,
     );
     return token.accessToken;
-  }
-
-  static String _extractAuthorizationCode({
-    required PkceAuthResultDto result,
-    required String expectedState,
-  }) {
-    final callbackUrl = result.callbackUrl;
-    if (callbackUrl != null && callbackUrl.isNotEmpty) {
-      final Uri parsedUri;
-      try {
-        parsedUri = Uri.parse(callbackUrl);
-      } on FormatException catch (e) {
-        throw SpotifyAuthenticationException(
-          'Malformed Spotify callback URI: ${e.message}',
-          code: 'authenticationError',
-          cause: e,
-        );
-      }
-      return SpotifyPkce.parseCallbackUri(
-        callbackUri: parsedUri,
-        expectedState: expectedState,
-      );
-    }
-
-    final code = result.code;
-    if (code == null || code.isEmpty) {
-      throw const SpotifyAuthenticationException(
-        'Missing authorization code in Spotify callback.',
-        code: 'missing_code',
-      );
-    }
-
-    final returnedState = result.state;
-    if (returnedState != null &&
-        returnedState.isNotEmpty &&
-        returnedState != expectedState) {
-      throw const SpotifyAuthenticationException(
-        'OAuth state mismatch. Possible CSRF or stale authorization response.',
-        code: 'invalid_state',
-      );
-    }
-
-    return code;
   }
 
   @override
@@ -740,4 +653,54 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
     contentDescription: item.contentDescription,
     isAvailableOffline: item.isAvailableOffline,
   );
+}
+
+class _PigeonOAuthAdapter implements SpotifyOAuthAdapter {
+  const new(this._api);
+
+  final SpotifyHostApi _api;
+
+  @override
+  Future<SpotifyAuthorizationResult> authorize(
+    SpotifyAuthorizationRequest request,
+  ) async {
+    final authorizationUri = request.buildAuthorizationUri();
+    final result = await _api.authorizePkce(
+      PkceAuthRequestDto(
+        clientId: request.clientId,
+        redirectUrl: request.redirectUri.toString(),
+        codeVerifier: request.pkce.codeVerifier,
+        codeChallenge: request.pkce.codeChallenge,
+        state: request.state,
+        authorizationUrl: authorizationUri.toString(),
+        scope: request.scopes,
+        showDialog: request.showDialog,
+        prefersEphemeralSession: request.prefersEphemeralSession,
+      ),
+    );
+
+    final callbackUrl = result.callbackUrl;
+    if (callbackUrl != null && callbackUrl.isNotEmpty) {
+      final Uri parsedUri;
+      try {
+        parsedUri = Uri.parse(callbackUrl);
+      } on FormatException catch (e) {
+        throw SpotifyAuthenticationException(
+          'Malformed Spotify callback URI: ${e.message}',
+          code: 'authenticationError',
+          cause: e,
+        );
+      }
+      return SpotifyAuthorizationResult(
+        callbackUri: parsedUri,
+        effectiveRedirectUri: request.redirectUri,
+      );
+    }
+
+    return SpotifyAuthorizationResult.code(
+      authorizationCode: result.code ?? '',
+      effectiveRedirectUri: request.redirectUri,
+      state: result.state,
+    );
+  }
 }

@@ -44,6 +44,7 @@ class _FakeAuthClient extends SpotifyAuthClient {
     required String redirectUrl,
     String? scopes,
     bool showDialog = false,
+    bool prefersEphemeralSession = false,
     SpotifyOAuthAdapter? adapter,
   }) async => const SpotifyToken(
     clientId: 'client_web',
@@ -62,6 +63,7 @@ class _FailingAuthClient extends SpotifyAuthClient {
     required String redirectUrl,
     String? scopes,
     bool showDialog = false,
+    bool prefersEphemeralSession = false,
     SpotifyOAuthAdapter? adapter,
   }) async {
     throw const SpotifyUserCancelledException(
@@ -189,14 +191,33 @@ void main() {
       expect(logger.errors.single, contains('getSwapToken'));
     });
 
-    test('authorize validates clientId and redirectUrl', () async {
-      await expectLater(
-        () => plugin.authorize(clientId: '', redirectUrl: ''),
-        throwsA(isA<SpotifyAuthenticationException>()),
-      );
-      expect(logger.errors, hasLength(1));
-      expect(logger.errors.single, contains('authorize'));
-    });
+    test(
+      'authorize validates clientId and redirectUrl with unified codes',
+      () async {
+        await expectLater(
+          () => plugin.authorize(clientId: '', redirectUrl: ''),
+          throwsA(
+            isA<SpotifyAuthenticationException>().having(
+              (e) => e.code,
+              'code',
+              'authenticationError',
+            ),
+          ),
+        );
+        await expectLater(
+          () => plugin.authorize(clientId: 'cid', redirectUrl: ''),
+          throwsA(
+            isA<SpotifyAuthenticationException>().having(
+              (e) => e.code,
+              'code',
+              'invalid_redirect_uri',
+            ),
+          ),
+        );
+        expect(logger.errors, hasLength(2));
+        expect(logger.errors.first, contains('authorize'));
+      },
+    );
 
     test(
       'configureAuth, getValidAccessToken, and clearAuth use configured store',

@@ -27,17 +27,14 @@ class _DirectOAuthAdapter implements SpotifyOAuthAdapter {
   final String code;
 
   @override
-  Future<SpotifyAuthorizationResult> authorize({
-    required Uri redirectUri,
-    required Uri Function(Uri effectiveRedirectUri) buildAuthorizationUri,
-  }) async {
-    final authUri = buildAuthorizationUri(redirectUri);
-    final state = authUri.queryParameters['state']!;
+  Future<SpotifyAuthorizationResult> authorize(
+    SpotifyAuthorizationRequest request,
+  ) async {
     return SpotifyAuthorizationResult(
-      callbackUri: redirectUri.replace(
-        queryParameters: {'code': code, 'state': state},
+      callbackUri: request.redirectUri.replace(
+        queryParameters: {'code': code, 'state': request.state},
       ),
-      effectiveRedirectUri: redirectUri,
+      effectiveRedirectUri: request.redirectUri,
     );
   }
 }
@@ -477,22 +474,31 @@ void main() {
       final redirect = Uri.parse('https://app.example.com/callback');
 
       final result = await bridge.authorize(
-        redirectUri: redirect,
-        buildAuthorizationUri: (effective) => Uri.https(
-          'accounts.spotify.com',
-          '/authorize',
-          {'redirect_uri': effective.toString(), 'state': 'bridge_state'},
+        SpotifyAuthorizationRequest(
+          clientId: 'cid',
+          redirectUri: redirect,
+          pkce: const SpotifyPkcePair(
+            codeVerifier:
+                'verifier_value_for_bridge_test_012345678901234567890',
+            codeChallenge: 'bridge_challenge',
+          ),
+          state: 'bridge_state',
+          buildAuthorizationUri: (effective) => Uri.https(
+            'accounts.spotify.com',
+            '/authorize',
+            {'redirect_uri': effective.toString(), 'state': 'bridge_state'},
+          ),
         ),
       );
 
       expect(fake.lastExpectedState, equals('bridge_state'));
       expect(result.effectiveRedirectUri, equals(redirect));
       expect(
-        result.callbackUri.queryParameters['code'],
+        result.callbackUri!.queryParameters['code'],
         equals('bridged_code'),
       );
       expect(
-        result.callbackUri.queryParameters['state'],
+        result.callbackUri!.queryParameters['state'],
         equals('bridge_state'),
       );
     });

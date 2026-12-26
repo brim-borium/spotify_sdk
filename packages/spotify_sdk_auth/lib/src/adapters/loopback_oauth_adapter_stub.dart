@@ -35,10 +35,9 @@ class LoopbackOAuthAdapter implements SpotifyOAuthAdapter {
   final String? errorHtml;
 
   @override
-  Future<SpotifyAuthorizationResult> authorize({
-    required Uri redirectUri,
-    required Uri Function(Uri effectiveRedirectUri) buildAuthorizationUri,
-  }) {
+  Future<SpotifyAuthorizationResult> authorize(
+    SpotifyAuthorizationRequest request,
+  ) {
     throw UnsupportedError(
       'LoopbackOAuthAdapter requires dart:io and is not supported on web.',
     );

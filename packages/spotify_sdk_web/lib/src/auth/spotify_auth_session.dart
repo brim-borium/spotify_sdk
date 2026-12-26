@@ -98,6 +98,11 @@ class SpotifyAuthSession implements SpotifyAccessTokenProvider {
     return accessToken;
   }
 
+  /// Returns `true` when [accessToken] matches the stored managed PKCE token
+  /// without triggering a network refresh.
+  Future<bool> matchesStoredAccessToken(String accessToken) =>
+      _authClient.matchesStoredAccessToken(accessToken);
+
   /// Replaces the underlying [SpotifyTokenStore] or [SpotifyAuthClient] used
   /// by this session.
   void configureAuth({
@@ -131,12 +136,14 @@ class SpotifyAuthSession implements SpotifyAccessTokenProvider {
     required String redirectUrl,
     String? scopes,
     bool showDialog = false,
+    bool prefersEphemeralSession = false,
   }) async {
     final token = await _authClient.authorize(
       clientId: clientId,
       redirectUrl: redirectUrl,
       scopes: scopes ?? defaultScopes,
       showDialog: showDialog,
+      prefersEphemeralSession: prefersEphemeralSession,
     );
     _currentToken = token;
     return token;

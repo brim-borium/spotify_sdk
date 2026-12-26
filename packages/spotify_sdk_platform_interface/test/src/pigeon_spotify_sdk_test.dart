@@ -621,6 +621,20 @@ void main() {
       expect(legacyToken.accessToken, equals('mock_pkce_access_token'));
       expect(fakeAuthClient.lastExchangeCode, equals('legacy_android_code'));
 
+      // Malformed iOS callbackUrl throws SpotifyAuthenticationException
+      fakeApi.pkceResultBuilder = (_) =>
+          PkceAuthResultDto(callbackUrl: 'http://[::1');
+      await expectLater(
+        () => sdk.authorize(clientId: 'cid', redirectUrl: 'spotify-sdk://auth'),
+        throwsA(
+          isA<SpotifyAuthenticationException>().having(
+            (e) => e.code,
+            'code',
+            'authenticationError',
+          ),
+        ),
+      );
+
       // Missing both code and callbackUrl -> missing_code
       fakeApi.pkceResultBuilder = (_) => PkceAuthResultDto();
       await expectLater(
@@ -632,6 +646,46 @@ void main() {
             'missing_code',
           ),
         ),
+      );
+
+      // configureAuth(authClient: ...) delegates full PKCE flow to real client
+      // (using its configured random, httpClient, and tokenStore).
+      final customHttpStore = InMemorySpotifyTokenStore();
+      String? exchangedVerifier;
+      final realCustomClient = SpotifyAuthClient(
+        tokenStore: customHttpStore,
+        random: math.Random(99),
+        httpClient: MockClient((request) async {
+          exchangedVerifier = request.bodyFields['code_verifier'];
+          return http.Response(
+            jsonEncode({
+              'access_token': 'real_client_acc',
+              'refresh_token': 'real_client_ref',
+              'expires_in': 3600,
+            }),
+            200,
+          );
+        }),
+      );
+      addTearDown(realCustomClient.close);
+      sdk.configureAuth(authClient: realCustomClient);
+      fakeApi.pkceResultBuilder = (req) => PkceAuthResultDto(
+        callbackUrl: 'spotify-sdk://auth?code=unified_code&state=${req.state}',
+      );
+      final unifiedToken = await sdk.authorize(
+        clientId: 'cid_unified',
+        redirectUrl: 'spotify-sdk://auth',
+      );
+      expect(unifiedToken.accessToken, equals('real_client_acc'));
+      expect(customHttpStore.load()?.accessToken, equals('real_client_acc'));
+      expect(
+        exchangedVerifier,
+        equals(fakeApi.lastPkceAuthRequest!.codeVerifier),
+      );
+      // Matches expected deterministic verifier from math.Random(99)
+      expect(
+        fakeApi.lastPkceAuthRequest!.codeVerifier,
+        equals(SpotifyPkce.createCodeVerifier(random: math.Random(99))),
       );
 
       // Rejects localhost redirect URI and blank client ID

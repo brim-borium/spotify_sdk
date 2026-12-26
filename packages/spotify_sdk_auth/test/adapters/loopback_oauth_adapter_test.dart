@@ -8,6 +8,29 @@ import 'package:http/http.dart' as http;
 import 'package:spotify_sdk_auth/spotify_sdk_auth.dart';
 import 'package:test/test.dart';
 
+SpotifyAuthorizationRequest _makeRequest(
+  String redirectUrl, {
+  Uri Function(Uri effectiveRedirectUri)? buildAuthorizationUri,
+}) {
+  final redirectUri = Uri.parse(redirectUrl);
+  return SpotifyAuthorizationRequest(
+    clientId: 'cid',
+    redirectUri: redirectUri,
+    pkce: const SpotifyPkcePair(
+      codeVerifier: 'verifier_value_for_loopback_test_01234567890123456789',
+      codeChallenge: 'challenge_value',
+    ),
+    state: 'state_abc',
+    buildAuthorizationUri:
+        buildAuthorizationUri ??
+        (effectiveRedirectUri) =>
+            Uri.https('accounts.spotify.com', '/authorize', {
+              'redirect_uri': effectiveRedirectUri.toString(),
+              'state': 'state_abc',
+            }),
+  );
+}
+
 void main() {
   group('LoopbackOAuthAdapter', () {
     test(
@@ -53,12 +76,7 @@ void main() {
         );
 
         final result = await adapter.authorize(
-          redirectUri: Uri.parse('http://127.0.0.1/callback'),
-          buildAuthorizationUri: (effectiveRedirectUri) =>
-              Uri.https('accounts.spotify.com', '/authorize', {
-                'redirect_uri': effectiveRedirectUri.toString(),
-                'state': 'state_abc',
-              }),
+          _makeRequest('http://127.0.0.1/callback'),
         );
 
         expect(launchedUri, isNotNull);
@@ -66,11 +84,11 @@ void main() {
         expect(result.effectiveRedirectUri.port, greaterThan(0));
         expect(result.effectiveRedirectUri.path, equals('/callback'));
         expect(
-          result.callbackUri.queryParameters['code'],
+          result.callbackUri!.queryParameters['code'],
           equals('ephemeral_code'),
         );
         expect(
-          result.callbackUri.queryParameters['state'],
+          result.callbackUri!.queryParameters['state'],
           equals('state_abc'),
         );
       },
@@ -97,17 +115,19 @@ void main() {
       );
 
       final result = await adapter.authorize(
-        redirectUri: Uri.parse('http://127.0.0.1'),
-        buildAuthorizationUri: (effectiveRedirectUri) => Uri.https(
-          'accounts.spotify.com',
-          '/authorize',
-          {'redirect_uri': effectiveRedirectUri.toString()},
+        _makeRequest(
+          'http://127.0.0.1',
+          buildAuthorizationUri: (effectiveRedirectUri) => Uri.https(
+            'accounts.spotify.com',
+            '/authorize',
+            {'redirect_uri': effectiveRedirectUri.toString()},
+          ),
         ),
       );
 
       expect(result.effectiveRedirectUri.path, equals('/'));
       expect(
-        result.callbackUri.queryParameters['error'],
+        result.callbackUri!.queryParameters['error'],
         equals('access_denied'),
       );
     });
@@ -134,17 +154,19 @@ void main() {
       );
 
       final result = await adapter.authorize(
-        redirectUri: Uri.parse('http://127.0.0.1:$freePort/cb'),
-        buildAuthorizationUri: (effectiveRedirectUri) => Uri.https(
-          'accounts.spotify.com',
-          '/authorize',
-          {'redirect_uri': effectiveRedirectUri.toString()},
+        _makeRequest(
+          'http://127.0.0.1:$freePort/cb',
+          buildAuthorizationUri: (effectiveRedirectUri) => Uri.https(
+            'accounts.spotify.com',
+            '/authorize',
+            {'redirect_uri': effectiveRedirectUri.toString()},
+          ),
         ),
       );
 
       expect(result.effectiveRedirectUri.port, equals(freePort));
       expect(
-        result.callbackUri.queryParameters['code'],
+        result.callbackUri!.queryParameters['code'],
         equals('fixed_port_code'),
       );
     });
@@ -159,8 +181,10 @@ void main() {
 
       await expectLater(
         () => adapter.authorize(
-          redirectUri: Uri.parse('http://localhost:8080/callback'),
-          buildAuthorizationUri: (u) => u,
+          _makeRequest(
+            'http://localhost:8080/callback',
+            buildAuthorizationUri: (u) => u,
+          ),
         ),
         throwsA(
           isA<SpotifyAuthenticationException>()
@@ -181,8 +205,10 @@ void main() {
 
         await expectLater(
           () => adapter.authorize(
-            redirectUri: Uri.parse('http://127.0.0.1/callback'),
-            buildAuthorizationUri: (u) => u,
+            _makeRequest(
+              'http://127.0.0.1/callback',
+              buildAuthorizationUri: (u) => u,
+            ),
           ),
           throwsA(
             isA<SpotifyAuthenticationException>().having(
@@ -204,8 +230,10 @@ void main() {
 
         await expectLater(
           () => adapter.authorize(
-            redirectUri: Uri.parse('http://127.0.0.1/callback'),
-            buildAuthorizationUri: (u) => u,
+            _makeRequest(
+              'http://127.0.0.1/callback',
+              buildAuthorizationUri: (u) => u,
+            ),
           ),
           throwsA(
             isA<SpotifyAuthenticationException>().having(
@@ -234,10 +262,10 @@ void main() {
 
         await expectLater(
           () => adapter.authorize(
-            redirectUri: Uri.parse(
+            _makeRequest(
               'http://127.0.0.1:${busyServer.port}/callback',
+              buildAuthorizationUri: (u) => u,
             ),
-            buildAuthorizationUri: (u) => u,
           ),
           throwsA(
             isA<SpotifyAuthenticationException>().having(
