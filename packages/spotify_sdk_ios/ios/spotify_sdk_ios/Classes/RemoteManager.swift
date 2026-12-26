@@ -13,15 +13,7 @@ class RemoteManager: NSObject, SPTAppRemoteDelegate {
     private let installStateProvider: InstallStateProvider
 
     var appRemote: SPTAppRemote?
-    let playerDelegate = PlayerDelegate()
-    lazy var playerStateHandler = PlayerSubscriptionHandler<PlayerStateDto>(
-        playerDelegate: playerDelegate,
-        sinkKeyPath: \.playerStateSink
-    )
-    lazy var playerContextHandler = PlayerSubscriptionHandler<PlayerContextDto>(
-        playerDelegate: playerDelegate,
-        sinkKeyPath: \.playerContextSink
-    )
+    let playerStreamCoordinator = PlayerStreamCoordinator()
     let capabilitiesHandler = CapabilitiesHandler()
     let userStatusHandler = UserStatusHandler()
 
@@ -68,13 +60,25 @@ class RemoteManager: NSObject, SPTAppRemoteDelegate {
     func listenPlayerContext(
         sink: SpotifySdkApiPigeonEventSink<PlayerContextDto>
     ) -> () -> Void {
-        return playerContextHandler.listen(sink: sink)
+        return playerStreamCoordinator.listenPlayerContext(sink: sink)
+    }
+
+    func listenPlayerContext(
+        onEvent: @escaping (PlayerContextDto) -> Void
+    ) -> () -> Void {
+        return playerStreamCoordinator.listenPlayerContext(onEvent: onEvent)
     }
 
     func listenPlayerState(
         sink: SpotifySdkApiPigeonEventSink<PlayerStateDto>
     ) -> () -> Void {
-        return playerStateHandler.listen(sink: sink)
+        return playerStreamCoordinator.listenPlayerState(sink: sink)
+    }
+
+    func listenPlayerState(
+        onEvent: @escaping (PlayerStateDto) -> Void
+    ) -> () -> Void {
+        return playerStreamCoordinator.listenPlayerState(onEvent: onEvent)
     }
 
     func listenCapabilities(
@@ -83,10 +87,22 @@ class RemoteManager: NSObject, SPTAppRemoteDelegate {
         return capabilitiesHandler.listen(sink: sink)
     }
 
+    func listenCapabilities(
+        onEvent: @escaping (CapabilitiesDto) -> Void
+    ) -> () -> Void {
+        return capabilitiesHandler.listen(onEvent: onEvent)
+    }
+
     func listenUserStatus(
         sink: SpotifySdkApiPigeonEventSink<UserStatusDto>
     ) -> () -> Void {
         return userStatusHandler.listen(sink: sink)
+    }
+
+    func listenUserStatus(
+        onEvent: @escaping (UserStatusDto) -> Void
+    ) -> () -> Void {
+        return userStatusHandler.listen(onEvent: onEvent)
     }
 
     // MARK: - App Remote Session Lifecycle
@@ -266,15 +282,13 @@ class RemoteManager: NSObject, SPTAppRemoteDelegate {
 
     func attachAppRemote(_ appRemote: SPTAppRemote) {
         self.appRemote = appRemote
-        playerStateHandler.setAppRemote(appRemote)
-        playerContextHandler.setAppRemote(appRemote)
+        playerStreamCoordinator.setAppRemote(appRemote)
         capabilitiesHandler.setAppRemote(appRemote)
         userStatusHandler.updateConnectionStatus(isConnected: true)
     }
 
     func detachAppRemote() {
-        playerStateHandler.setAppRemote(nil)
-        playerContextHandler.setAppRemote(nil)
+        playerStreamCoordinator.setAppRemote(nil)
         capabilitiesHandler.setAppRemote(nil)
         detachHooks.forEach { $0() }
         appRemote?.delegate = nil
@@ -369,6 +383,10 @@ final class SingleEventStreamEmitter<Event> {
     private var listenerToken: UUID?
     private var listener: ((Event) -> Void)?
 
+    var isListening: Bool {
+        return listener != nil
+    }
+
     func listen(sink: SpotifySdkApiPigeonEventSink<Event>) -> () -> Void {
         return listen { event in
             sink.success(event)
@@ -392,30 +410,27 @@ final class SingleEventStreamEmitter<Event> {
 }
 
 /// Shared weak-reference tracker that deduplicates `SPTAppRemote` native
-/// subscriptions across reconnects and clears delegates when the active
-/// `SPTAppRemote` instance changes.
+/// subscriptions across reconnects and invokes teardown hooks when the active
+/// `SPTAppRemote` instance changes or unsubscribes.
 final class RemoteSubscriptionTracker {
     private(set) weak var appRemote: SPTAppRemote?
     private weak var subscribedAppRemote: SPTAppRemote?
 
     func setAppRemote(
         _ newRemote: SPTAppRemote?,
-        clearDelegate: (SPTAppRemote) -> Void
+        onDetach: (SPTAppRemote, _ wasSubscribed: Bool) -> Void
     ) {
         if let previous = appRemote, previous !== newRemote {
-            clearDelegate(previous)
-            if subscribedAppRemote === previous {
+            let wasSubscribed = subscribedAppRemote === previous
+            if wasSubscribed {
                 subscribedAppRemote = nil
             }
+            onDetach(previous, wasSubscribed)
         }
         appRemote = newRemote
         if newRemote == nil {
             subscribedAppRemote = nil
         }
-    }
-
-    func resetSubscription() {
-        subscribedAppRemote = nil
     }
 
     /// Runs `subscribe` at most once per `currentRemote` instance, resetting
@@ -434,5 +449,15 @@ final class RemoteSubscriptionTracker {
                 self?.subscribedAppRemote = nil
             }
         }
+    }
+
+    func unsubscribeIfNeeded(
+        unsubscribe: (SPTAppRemote) -> Void
+    ) {
+        guard let currentRemote = subscribedAppRemote else {
+            return
+        }
+        subscribedAppRemote = nil
+        unsubscribe(currentRemote)
     }
 }

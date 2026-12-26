@@ -27,7 +27,7 @@ class ImageHandler: NSObject {
         imageObject.imageIdentifier = imageUri
         appRemote.imageAPI?.fetchImage(
             forItem: imageObject,
-            with: State.imageSize(dimension),
+            with: SpotifyDtoMapper.imageSize(dimension),
             callback: { (image, error) in
                 guard error == nil else {
                     completion(.failure(SpotifyErrorMapper.makeError(code: "ImageAPI Error", message: error?.localizedDescription ?? "")))

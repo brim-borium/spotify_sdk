@@ -137,7 +137,7 @@ class ContentHandler: NSObject {
             return
         }
 
-        let sdkType = State.sdkContentType(contentType)
+        let sdkType = SpotifyDtoMapper.sdkContentType(contentType)
         contentAPI.fetchRecommendedContentItems(
             forType: sdkType,
             flattenContainers: false
@@ -155,7 +155,7 @@ class ContentHandler: NSObject {
             }
             let items = (result as? [SPTAppRemoteContentItem]) ?? []
             self?.cacheItems(items)
-            completion(.success(items.map(State.contentItemDto)))
+            completion(.success(items.map(SpotifyDtoMapper.contentItemDto)))
         }
     }
 
@@ -198,7 +198,7 @@ class ContentHandler: NSObject {
                         limit: limit,
                         offset: offset
                     )
-                    completion(.success(sliced.map(State.contentItemDto)))
+                    completion(.success(sliced.map(SpotifyDtoMapper.contentItemDto)))
                 }
             }
         }

@@ -1,42 +1,6 @@
 import Flutter
 import SpotifyiOS
 
-/// Concrete `SPTAppRemotePodcastPlaybackSpeed` wrapper holding a validated
-/// podcast speed multiplier (e.g. `0.5`, `1.0`, `1.5`, `2.0`, `3.0`).
-final class SpotifyPodcastPlaybackSpeed: NSObject, SPTAppRemotePodcastPlaybackSpeed {
-    let value: NSNumber
-
-    init(multiplier: Double) {
-        self.value = NSNumber(value: multiplier)
-        super.init()
-    }
-}
-
-/// Maps typed `PodcastPlaybackSpeedDto` cases into `SpotifyPodcastPlaybackSpeed`
-/// multipliers (`0.5`..`3.0`).
-enum PodcastPlaybackSpeedMapper {
-    static func resolve(_ speed: PodcastPlaybackSpeedDto) -> SpotifyPodcastPlaybackSpeed {
-        let multiplier: Double
-        switch speed {
-        case .speed50:
-            multiplier = 0.5
-        case .speed80:
-            multiplier = 0.8
-        case .speed100:
-            multiplier = 1.0
-        case .speed120:
-            multiplier = 1.2
-        case .speed150:
-            multiplier = 1.5
-        case .speed200:
-            multiplier = 2.0
-        case .speed300:
-            multiplier = 3.0
-        }
-        return SpotifyPodcastPlaybackSpeed(multiplier: multiplier)
-    }
-}
-
 class PlayerHandler: NSObject {
     private unowned let remoteManager: RemoteManager
 
@@ -69,7 +33,7 @@ class PlayerHandler: NSObject {
                 completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: "PlayerState is empty")))
                 return
             }
-            completion(.success(State.playerStateDto(playerState)))
+            completion(.success(SpotifyDtoMapper.playerStateDto(playerState)))
         })
     }
 
@@ -200,7 +164,7 @@ class PlayerHandler: NSObject {
                 completion(.failure(SpotifyErrorMapper.makeError(code: "PlayerAPI Error", message: "CrossfadeState is empty")))
                 return
             }
-            completion(.success(State.crossfadeStateDto(crossfadeState)))
+            completion(.success(SpotifyDtoMapper.crossfadeStateDto(crossfadeState)))
         })
     }
 
@@ -243,7 +207,7 @@ class PlayerHandler: NSObject {
             completion(.failure(SpotifyErrorMapper.notConnectedError()))
             return
         }
-        appRemote.playerAPI?.setRepeatMode(State.sdkRepeatMode(repeatMode), callback: voidCallback(completion))
+        appRemote.playerAPI?.setRepeatMode(SpotifyDtoMapper.sdkRepeatMode(repeatMode), callback: voidCallback(completion))
     }
 
     func toggleRepeat(completion: @escaping (Result<Void, Error>) -> Void) {
@@ -280,7 +244,7 @@ class PlayerHandler: NSObject {
             completion(.failure(SpotifyErrorMapper.notConnectedError()))
             return
         }
-        let sdkSpeed = PodcastPlaybackSpeedMapper.resolve(speed)
+        let sdkSpeed = SpotifyDtoMapper.podcastPlaybackSpeed(speed)
         appRemote.playerAPI?.setPodcastPlaybackSpeed(sdkSpeed) { _, error in
             if let error = error {
                 completion(

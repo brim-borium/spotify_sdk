@@ -1,7 +1,20 @@
 import CoreGraphics
 import SpotifyiOS
 
-struct State {
+/// Concrete `SPTAppRemotePodcastPlaybackSpeed` wrapper holding a validated
+/// podcast speed multiplier (e.g. `0.5`, `1.0`, `1.5`, `2.0`, `3.0`).
+final class SpotifyPodcastPlaybackSpeed: NSObject, SPTAppRemotePodcastPlaybackSpeed {
+    let value: NSNumber
+
+    init(multiplier: Double) {
+        self.value = NSNumber(value: multiplier)
+        super.init()
+    }
+}
+
+/// Consolidated native SpotifyiOS <-> Pigeon wire DTO mapper mirroring
+/// Android's `SpotifyDtoMapper.kt`.
+enum SpotifyDtoMapper {
     static func repeatModeDto(_ mode: SPTAppRemotePlaybackOptionsRepeatMode) -> RepeatModeDto {
         switch mode {
         case .off:
@@ -41,6 +54,27 @@ struct State {
             pixels = 144
         }
         return CGSize(width: pixels, height: pixels)
+    }
+
+    static func podcastPlaybackSpeed(_ speed: PodcastPlaybackSpeedDto) -> SpotifyPodcastPlaybackSpeed {
+        let multiplier: Double
+        switch speed {
+        case .speed50:
+            multiplier = 0.5
+        case .speed80:
+            multiplier = 0.8
+        case .speed100:
+            multiplier = 1.0
+        case .speed120:
+            multiplier = 1.2
+        case .speed150:
+            multiplier = 1.5
+        case .speed200:
+            multiplier = 2.0
+        case .speed300:
+            multiplier = 3.0
+        }
+        return SpotifyPodcastPlaybackSpeed(multiplier: multiplier)
     }
 
     static func playerStateDto(_ playerState: SPTAppRemotePlayerState) -> PlayerStateDto {
