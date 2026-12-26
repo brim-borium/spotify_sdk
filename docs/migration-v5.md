@@ -61,7 +61,7 @@ try {
 
 ## 2. Persistent token storage (`configureAuth`) and PKCE logout (`clearAuth`)
 
-Mobile defaults to `InMemorySpotifyTokenStore` (tokens live for the current process), while Web defaults to `BrowserAuthStorage` (`localStorage`). To persist refresh tokens across mobile restarts, call `SpotifySdk.configureAuth` once at startup:
+Mobile defaults to `InMemorySpotifyTokenStore` (tokens live for the current process), while Web defaults to `BrowserSpotifyTokenStore` (`localStorage`). To persist refresh tokens across mobile restarts, call `SpotifySdk.configureAuth` once at startup:
 
 ```dart
 import 'dart:convert';
@@ -209,16 +209,18 @@ class FakeSpotifySdkPlatform extends SpotifySdkPlatform
 
 ## 8. Direct `spotify_sdk_web` callers
 
-- `SpotifyAuthSession.authorize(...)` now returns `Future<SpotifyToken>` instead of `Future<String>`.
-- `SpotifyAuthSession.getValidToken()` is deprecated in favor of `getValidAccessToken()`.
-- `AuthSessionStorage` now implements `SpotifyTokenStore` (classes using `implements AuthSessionStorage` must also implement `load`, `save`, and `clear`; prefer `extends AuthSessionStorage`).
+Web PKCE authentication now delegates directly to `spotify_sdk_auth`:
+
+- Removed `SpotifyAuthSession` (use `SpotifyAuthClient` from `spotify_sdk_auth` or `SpotifySdk.authorize()` / `SpotifySdk.getValidAccessToken()` / `SpotifySdk.clearAuth()`).
+- Removed `AuthSessionStorage`, `BrowserAuthStorage`, and `InMemoryAuthStorage` (use `SpotifyTokenStore`, `BrowserSpotifyTokenStore`, and `InMemorySpotifyTokenStore` from `spotify_sdk_auth`).
+- Removed `OAuthWindowAdapter`, `OAuthWindowAdapterBridge`, and the exported test fake `FakeWindowAdapter` (implement `SpotifyOAuthAdapter` directly; `BrowserWindowAdapter` now implements `SpotifyOAuthAdapter` directly).
+- `SpotifySdkPlugin` test constructor replaces `authSession:` with `authClient:`, `tokenStore:`, and `oauthAdapter:`.
 
 ## 9. Deprecations (scheduled for removal in v6.0.0, #328)
 
 - `SpotifySdk.getAccessToken` / `SpotifySdkPlatform.getAccessToken`: `spotifyUri` and `asRadio` parameters (ignored under PKCE).
 - `SpotifySdk.getCapabilities` / `SpotifySdkPlatform.getCapabilities`: `spotifyUri` parameter (now optional and ignored).
 - `SpotifyException.fromPlatformException`: use `SpotifyPlatformExceptionMapper.fromPlatformException` or `SpotifyException.fromErrorCode`.
-- `SpotifyAuthSession.getValidToken`: use `SpotifyAuthSession.getValidAccessToken`.
 
 ## Upgrading from v3.x?
 

@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:spotify_sdk_platform_interface/logging/logger.dart';
 import 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.dart';
-import 'package:spotify_sdk_web/src/auth/spotify_auth_session.dart';
 
 /// Deep module managing all Spotify Web REST API endpoints.
 ///
@@ -18,7 +17,9 @@ class SpotifyWebApiClient {
     http.Client? httpClient,
     SpotifyConnectApiClient? connectApiClient,
     Logger? logger,
-  }) : _authSession = authSession ?? SpotifyAuthSession(),
+  }) : _authSession =
+           authSession ??
+           SpotifyAuthClient(tokenStore: const BrowserSpotifyTokenStore()),
        _httpClient = httpClient ?? http.Client(),
        _logger = logger ?? Logger() {
     _connectApiClient =

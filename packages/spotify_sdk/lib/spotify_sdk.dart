@@ -67,14 +67,14 @@ class SpotifySdk {
   /// serverless PKCE authentication and automatic token refresh.
   ///
   /// By default, mobile uses an [InMemorySpotifyTokenStore] (tokens live for
-  /// the current process) and Web uses `BrowserAuthStorage` (`localStorage`).
-  /// Call this once at startup with a persistent store (for example,
-  /// [CallbackSpotifyTokenStore] backed by `flutter_secure_storage`) before
-  /// calling [authorize] or [getValidAccessToken].
+  /// the current process) and Web uses [BrowserSpotifyTokenStore]
+  /// (`localStorage`). Call this once at startup with a persistent store (for
+  /// example, [CallbackSpotifyTokenStore] backed by `flutter_secure_storage`)
+  /// before calling [authorize] or [getValidAccessToken].
   ///
-  /// Passing a custom [authClient] overrides [tokenStore]. On Web, a custom
-  /// [authClient] must include a browser [SpotifyOAuthAdapter] if [authorize]
-  /// will be called.
+  /// Passing a custom [authClient] overrides [tokenStore]. Platform adapters
+  /// (Android/iOS Pigeon bridge and Web popup `BrowserWindowAdapter`) are
+  /// supplied automatically during [authorize].
   static void configureAuth({
     SpotifyTokenStore? tokenStore,
     SpotifyAuthClient? authClient,

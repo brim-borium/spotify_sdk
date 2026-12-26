@@ -121,7 +121,8 @@ abstract class SpotifySdkPlatform extends PlatformInterface
   /// - On **iOS**, presents a silent `ASWebAuthenticationSession` without
   ///   triggering App Remote playback and exchanges the code client-side via
   ///   `spotify_sdk_auth`.
-  /// - On **Web**, performs browser popup PKCE via `SpotifyAuthSession`.
+  /// - On **Web**, performs browser popup PKCE via `SpotifyAuthClient` and
+  ///   `BrowserWindowAdapter`.
   Future<SpotifyToken> authorize({
     required String clientId,
     required String redirectUrl,
