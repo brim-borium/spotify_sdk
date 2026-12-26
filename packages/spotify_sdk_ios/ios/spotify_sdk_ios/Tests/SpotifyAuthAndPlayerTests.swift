@@ -492,9 +492,9 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         XCTAssertEqual(pigeonError.message, "Bad scope")
     }
 
-    // MARK: - PodcastPlaybackSpeedMapper, State & PlayerHandler
+    // MARK: - SpotifyDtoMapper & PlayerHandler
 
-    func testPodcastPlaybackSpeedMapperMapsAllSupportedSpeeds() {
+    func testSpotifyDtoMapperMapsAllSupportedPodcastSpeeds() {
         let expected: [(PodcastPlaybackSpeedDto, Double)] = [
             (.speed50, 0.5),
             (.speed80, 0.8),
@@ -506,17 +506,17 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         ]
 
         for (dto, multiplier) in expected {
-            let resolved = PodcastPlaybackSpeedMapper.resolve(dto)
+            let resolved = SpotifyDtoMapper.podcastPlaybackSpeed(dto)
             XCTAssertEqual(resolved.value.doubleValue, multiplier, accuracy: 0.0001)
         }
     }
 
     func testImageSizeMapsAllDimensions() {
-        XCTAssertEqual(State.imageSize(.large), CGSize(width: 720, height: 720))
-        XCTAssertEqual(State.imageSize(.medium), CGSize(width: 480, height: 480))
-        XCTAssertEqual(State.imageSize(.small), CGSize(width: 360, height: 360))
-        XCTAssertEqual(State.imageSize(.xSmall), CGSize(width: 240, height: 240))
-        XCTAssertEqual(State.imageSize(.thumbnail), CGSize(width: 144, height: 144))
+        XCTAssertEqual(SpotifyDtoMapper.imageSize(.large), CGSize(width: 720, height: 720))
+        XCTAssertEqual(SpotifyDtoMapper.imageSize(.medium), CGSize(width: 480, height: 480))
+        XCTAssertEqual(SpotifyDtoMapper.imageSize(.small), CGSize(width: 360, height: 360))
+        XCTAssertEqual(SpotifyDtoMapper.imageSize(.xSmall), CGSize(width: 240, height: 240))
+        XCTAssertEqual(SpotifyDtoMapper.imageSize(.thumbnail), CGSize(width: 144, height: 144))
     }
 
     func testSetPodcastPlaybackSpeedAndSwitchToLocalDevice() {
@@ -600,15 +600,141 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         XCTAssertEqual(pigeonError.code, SpotifyErrorCode.errorConnection)
     }
 
-    // MARK: - Subscription Deduplication Across Reconnects
+    // MARK: - Stream Coordinators, Lazy Subscriptions & 5-Stream DTO Emission
+
+    private final class FakeArtist: NSObject, SPTAppRemoteArtist {
+        let name: String
+        let uri: String
+
+        init(name: String, uri: String) {
+            self.name = name
+            self.uri = uri
+            super.init()
+        }
+    }
+
+    private final class FakeAlbum: NSObject, SPTAppRemoteAlbum {
+        let name: String
+        let uri: String
+
+        init(name: String, uri: String) {
+            self.name = name
+            self.uri = uri
+            super.init()
+        }
+    }
+
+    private final class FakeTrack: NSObject, SPTAppRemoteTrack {
+        let name: String
+        let uri: String
+        let duration: UInt
+        let artist: SPTAppRemoteArtist
+        let album: SPTAppRemoteAlbum
+        let isSaved: Bool
+        let isEpisode: Bool
+        let isPodcast: Bool
+        let isAdvertisement: Bool
+        let imageIdentifier: String
+
+        init(
+            name: String = "Test Track",
+            uri: String = "spotify:track:123",
+            duration: UInt = 180_000,
+            artist: SPTAppRemoteArtist = FakeArtist(name: "Test Artist", uri: "spotify:artist:1"),
+            album: SPTAppRemoteAlbum = FakeAlbum(name: "Test Album", uri: "spotify:album:1"),
+            isSaved: Bool = false,
+            isEpisode: Bool = false,
+            isPodcast: Bool = false,
+            isAdvertisement: Bool = false,
+            imageIdentifier: String = "spotify:image:track_123"
+        ) {
+            self.name = name
+            self.uri = uri
+            self.duration = duration
+            self.artist = artist
+            self.album = album
+            self.isSaved = isSaved
+            self.isEpisode = isEpisode
+            self.isPodcast = isPodcast
+            self.isAdvertisement = isAdvertisement
+            self.imageIdentifier = imageIdentifier
+            super.init()
+        }
+    }
+
+    private final class FakePlaybackOptions: NSObject, SPTAppRemotePlaybackOptions {
+        let isShuffling: Bool
+        let repeatMode: SPTAppRemotePlaybackOptionsRepeatMode
+
+        init(isShuffling: Bool = true, repeatMode: SPTAppRemotePlaybackOptionsRepeatMode = .context) {
+            self.isShuffling = isShuffling
+            self.repeatMode = repeatMode
+            super.init()
+        }
+    }
+
+    private final class FakePlaybackRestrictions: NSObject, SPTAppRemotePlaybackRestrictions {
+        let canSkipNext: Bool = true
+        let canSkipPrevious: Bool = true
+        let canRepeatTrack: Bool = true
+        let canRepeatContext: Bool = true
+        let canToggleShuffle: Bool = true
+        let canSeek: Bool = true
+    }
+
+    private final class FakePlayerState: NSObject, SPTAppRemotePlayerState {
+        let track: SPTAppRemoteTrack
+        let playbackPosition: Int
+        let playbackSpeed: Float
+        let isPaused: Bool
+        let playbackRestrictions: SPTAppRemotePlaybackRestrictions
+        let playbackOptions: SPTAppRemotePlaybackOptions
+        let contextTitle: String
+        let contextURI: URL
+
+        init(
+            track: SPTAppRemoteTrack = FakeTrack(),
+            playbackPosition: Int = 42_000,
+            playbackSpeed: Float = 1.0,
+            isPaused: Bool = false,
+            playbackRestrictions: SPTAppRemotePlaybackRestrictions = FakePlaybackRestrictions(),
+            playbackOptions: SPTAppRemotePlaybackOptions = FakePlaybackOptions(),
+            contextTitle: String = "Focus Playlist",
+            contextURI: URL = URL(string: "spotify:playlist:focus123")!
+        ) {
+            self.track = track
+            self.playbackPosition = playbackPosition
+            self.playbackSpeed = playbackSpeed
+            self.isPaused = isPaused
+            self.playbackRestrictions = playbackRestrictions
+            self.playbackOptions = playbackOptions
+            self.contextTitle = contextTitle
+            self.contextURI = contextURI
+            super.init()
+        }
+    }
+
+    private final class FakeUserCapabilities: NSObject, SPTAppRemoteUserCapabilities {
+        let canPlayOnDemand: Bool
+
+        init(canPlayOnDemand: Bool) {
+            self.canPlayOnDemand = canPlayOnDemand
+            super.init()
+        }
+    }
 
     private final class FakeUserAPI: NSObject, SPTAppRemoteUserAPI {
         weak var delegate: SPTAppRemoteUserAPIDelegate?
+        var fetchCount = 0
         var subscribeCount = 0
+        var unsubscribeCount = 0
         var nextSubscribeError: Error?
+        var stubCapabilities: FakeUserCapabilities = FakeUserCapabilities(canPlayOnDemand: true)
+        var onUnsubscribe: (() -> Void)?
 
         func fetchCapabilities(callback: SPTAppRemoteCallback?) {
-            callback?(nil, nil)
+            fetchCount += 1
+            callback?(stubCapabilities, nil)
         }
 
         func subscribe(toCapabilityChanges callback: SPTAppRemoteCallback?) {
@@ -617,6 +743,8 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         }
 
         func unsubscribe(toCapabilityChanges callback: SPTAppRemoteCallback?) {
+            unsubscribeCount += 1
+            onUnsubscribe?()
             callback?(NSNumber(value: true), nil)
         }
 
@@ -636,7 +764,11 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
     private final class FakePlayerAPI: NSObject, SPTAppRemotePlayerAPI {
         weak var delegate: SPTAppRemotePlayerStateDelegate?
         var subscribeCount = 0
+        var unsubscribeCount = 0
+        var getPlayerStateCount = 0
         var nextSubscribeError: Error?
+        var stubPlayerState: FakePlayerState?
+        var onUnsubscribe: (() -> Void)?
 
         func play(_ entityIdentifier: String, callback: SPTAppRemoteCallback?) {}
         func play(_ trackUri: String, asRadio: Bool, callback: @escaping SPTAppRemoteCallback) {}
@@ -658,12 +790,21 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
             _ repeatMode: SPTAppRemotePlaybackOptionsRepeatMode,
             callback: SPTAppRemoteCallback?
         ) {}
-        func getPlayerState(_ callback: SPTAppRemoteCallback?) {}
+        func getPlayerState(_ callback: SPTAppRemoteCallback?) {
+            getPlayerStateCount += 1
+            if let stubPlayerState = stubPlayerState {
+                callback?(stubPlayerState, nil)
+            }
+        }
         func subscribe(toPlayerState callback: SPTAppRemoteCallback?) {
             subscribeCount += 1
             callback?(nextSubscribeError == nil ? NSNumber(value: true) : nil, nextSubscribeError)
         }
-        func unsubscribe(toPlayerState callback: SPTAppRemoteCallback?) {}
+        func unsubscribe(toPlayerState callback: SPTAppRemoteCallback?) {
+            unsubscribeCount += 1
+            onUnsubscribe?()
+            callback?(NSNumber(value: true), nil)
+        }
         func enqueueTrackUri(_ trackUri: String, callback: SPTAppRemoteCallback?) {}
         func getAvailablePodcastPlaybackSpeeds(_ callback: SPTAppRemoteCallback?) {}
         func getCurrentPodcastPlaybackSpeed(_ callback: SPTAppRemoteCallback?) {}
@@ -677,6 +818,8 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
     private final class StubAppRemote: SPTAppRemote {
         let stubUserAPI: FakeUserAPI
         let stubPlayerAPI: FakePlayerAPI
+        var stubIsConnected = false
+        var onDisconnect: (() -> Void)?
 
         init(userAPI: FakeUserAPI = FakeUserAPI(), playerAPI: FakePlayerAPI = FakePlayerAPI()) {
             self.stubUserAPI = userAPI
@@ -693,6 +836,15 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
             super.init(configuration: config, connectionParameters: params, logLevel: .none)
         }
 
+        override var isConnected: Bool {
+            return stubIsConnected
+        }
+
+        override func disconnect() {
+            stubIsConnected = false
+            onDisconnect?()
+        }
+
         override var userAPI: SPTAppRemoteUserAPI? {
             return stubUserAPI
         }
@@ -702,48 +854,344 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         }
     }
 
-    func testCapabilitiesAndPlayerHandlersDeduplicateSubscriptionsAcrossReconnects() {
+    func testPlayerStreamCoordinatorSubscribesOnceAcrossBothStreamsAndUnsubscribesOnLastCancelOrDetach() {
         let remote1 = StubAppRemote()
         let remote2 = StubAppRemote()
+        let coordinator = PlayerStreamCoordinator()
 
-        // CapabilitiesHandler deduplicates repeated attach for same remote,
-        // clears delegate on swap, and re-subscribes cleanly on new remote.
-        let capabilitiesHandler = CapabilitiesHandler()
-        capabilitiesHandler.setAppRemote(remote1)
-        capabilitiesHandler.setAppRemote(remote1)
-        XCTAssertEqual(remote1.stubUserAPI.subscribeCount, 1)
-        XCTAssertTrue(remote1.stubUserAPI.delegate === capabilitiesHandler)
+        // Attaching remote without active listeners does NOT subscribe.
+        coordinator.setAppRemote(remote1)
+        XCTAssertEqual(remote1.stubPlayerAPI.subscribeCount, 0)
+        XCTAssertNil(remote1.stubPlayerAPI.delegate)
 
-        capabilitiesHandler.setAppRemote(remote2)
-        XCTAssertNil(remote1.stubUserAPI.delegate)
-        XCTAssertEqual(remote2.stubUserAPI.subscribeCount, 1)
-        XCTAssertTrue(remote2.stubUserAPI.delegate === capabilitiesHandler)
+        // Subscribing to BOTH playerState and playerContext triggers only ONE native IPC subscribe.
+        var stateEvents: [PlayerStateDto] = []
+        var contextEvents: [PlayerContextDto] = []
+        let cancelState = coordinator.listenPlayerState { stateEvents.append($0) }
+        let cancelContext = coordinator.listenPlayerContext { contextEvents.append($0) }
 
-        capabilitiesHandler.setAppRemote(nil)
-        XCTAssertNil(remote2.stubUserAPI.delegate)
-
-        // PlayerSubscriptionHandler deduplicates when listening + attaching,
-        // clears old delegate on swap, and re-subscribes cleanly on new remote.
-        let playerDelegate = PlayerDelegate()
-        let playerHandler = PlayerSubscriptionHandler<PlayerStateDto>(
-            playerDelegate: playerDelegate,
-            sinkKeyPath: \.playerStateSink
-        )
-        let cancelListen = playerHandler.startListeningForTesting()
-
-        playerHandler.setAppRemote(remote1)
-        playerHandler.setAppRemote(remote1)
         XCTAssertEqual(remote1.stubPlayerAPI.subscribeCount, 1)
-        XCTAssertTrue(remote1.stubPlayerAPI.delegate === playerDelegate)
+        XCTAssertEqual(remote1.stubPlayerAPI.unsubscribeCount, 0)
+        XCTAssertTrue(remote1.stubPlayerAPI.delegate === coordinator)
 
-        playerHandler.setAppRemote(remote2)
+        // Delegate callback emits both mapped DTOs.
+        let sampleState = FakePlayerState()
+        coordinator.playerStateDidChange(sampleState)
+        XCTAssertEqual(stateEvents.count, 1)
+        XCTAssertEqual(stateEvents.first?.track?.name, "Test Track")
+        XCTAssertEqual(stateEvents.first?.playbackPosition, 42_000)
+        XCTAssertEqual(stateEvents.first?.playbackOptions.isShuffling, true)
+        XCTAssertEqual(stateEvents.first?.playbackOptions.repeatMode, .context)
+        XCTAssertEqual(contextEvents.count, 1)
+        XCTAssertEqual(contextEvents.first?.title, "Focus Playlist")
+        XCTAssertEqual(contextEvents.first?.type, "playlist")
+        XCTAssertEqual(contextEvents.first?.uri, "spotify:playlist:focus123")
+
+        // Cancelling playerState alone does NOT unsubscribe while playerContext is still active.
+        cancelState()
+        XCTAssertEqual(remote1.stubPlayerAPI.unsubscribeCount, 0)
+        XCTAssertTrue(remote1.stubPlayerAPI.delegate === coordinator)
+
+        coordinator.playerStateDidChange(FakePlayerState(contextTitle: "Second Playlist"))
+        XCTAssertEqual(stateEvents.count, 1)
+        XCTAssertEqual(contextEvents.count, 2)
+        XCTAssertEqual(contextEvents.last?.title, "Second Playlist")
+
+        // Cancelling the second (last) listener unsubscribes and clears delegate.
+        cancelContext()
+        XCTAssertEqual(remote1.stubPlayerAPI.unsubscribeCount, 1)
+        XCTAssertNil(remote1.stubPlayerAPI.delegate)
+
+        // Re-listening re-subscribes cleanly; swapping remotes unsubscribes remote1 and subscribes remote2.
+        let cancelAgain = coordinator.listenPlayerState { stateEvents.append($0) }
+        XCTAssertEqual(remote1.stubPlayerAPI.subscribeCount, 2)
+
+        coordinator.setAppRemote(remote2)
+        XCTAssertEqual(remote1.stubPlayerAPI.unsubscribeCount, 2)
         XCTAssertNil(remote1.stubPlayerAPI.delegate)
         XCTAssertEqual(remote2.stubPlayerAPI.subscribeCount, 1)
-        XCTAssertTrue(remote2.stubPlayerAPI.delegate === playerDelegate)
+        XCTAssertTrue(remote2.stubPlayerAPI.delegate === coordinator)
 
-        cancelListen()
-        playerHandler.setAppRemote(nil)
+        // Detaching remote2 unsubscribes and clears delegate cleanly.
+        coordinator.setAppRemote(nil)
+        XCTAssertEqual(remote2.stubPlayerAPI.unsubscribeCount, 1)
         XCTAssertNil(remote2.stubPlayerAPI.delegate)
+        cancelAgain()
+    }
+
+    func testCapabilitiesHandlerSubscribesLazilyUnsubscribesOnCancelAndEmitsDtos() {
+        let remote1 = StubAppRemote()
+        remote1.stubUserAPI.stubCapabilities = FakeUserCapabilities(canPlayOnDemand: true)
+        let remote2 = StubAppRemote()
+        remote2.stubUserAPI.stubCapabilities = FakeUserCapabilities(canPlayOnDemand: false)
+
+        let capabilitiesHandler = CapabilitiesHandler()
+
+        // Lazy: attaching remote without an active listener does NOT subscribe or fetch.
+        capabilitiesHandler.setAppRemote(remote1)
+        XCTAssertEqual(remote1.stubUserAPI.subscribeCount, 0)
+        XCTAssertEqual(remote1.stubUserAPI.fetchCount, 0)
+        XCTAssertNil(remote1.stubUserAPI.delegate)
+
+        // Listening subscribes once, fetches initial capabilities, and emits DTO.
+        var received: [CapabilitiesDto] = []
+        let cancel1 = capabilitiesHandler.listen { received.append($0) }
+        XCTAssertEqual(remote1.stubUserAPI.subscribeCount, 1)
+        XCTAssertEqual(remote1.stubUserAPI.fetchCount, 1)
+        XCTAssertTrue(remote1.stubUserAPI.delegate === capabilitiesHandler)
+        XCTAssertEqual(received.map(\.canPlayOnDemand), [true])
+
+        // Re-attaching the same remote does not duplicate subscription or fetch.
+        capabilitiesHandler.setAppRemote(remote1)
+        XCTAssertEqual(remote1.stubUserAPI.subscribeCount, 1)
+        XCTAssertEqual(remote1.stubUserAPI.fetchCount, 1)
+
+        // Native delegate push emits updated DTO.
+        capabilitiesHandler.userAPI(
+            remote1.stubUserAPI,
+            didReceive: FakeUserCapabilities(canPlayOnDemand: false)
+        )
+        XCTAssertEqual(received.map(\.canPlayOnDemand), [true, false])
+
+        // Cancelling listener unsubscribes and clears delegate.
+        cancel1()
+        XCTAssertEqual(remote1.stubUserAPI.unsubscribeCount, 1)
+        XCTAssertNil(remote1.stubUserAPI.delegate)
+
+        // Detach remote1, then verify pre-connect listen subscribes and fetches when remote2 attaches.
+        capabilitiesHandler.setAppRemote(nil)
+        let cancel2 = capabilitiesHandler.listen { received.append($0) }
+        capabilitiesHandler.setAppRemote(remote2)
+        XCTAssertEqual(remote2.stubUserAPI.subscribeCount, 1)
+        XCTAssertEqual(remote2.stubUserAPI.fetchCount, 1)
+        XCTAssertTrue(remote2.stubUserAPI.delegate === capabilitiesHandler)
+        XCTAssertEqual(received.map(\.canPlayOnDemand), [true, false, false])
+
+        capabilitiesHandler.setAppRemote(nil)
+        XCTAssertEqual(remote2.stubUserAPI.unsubscribeCount, 1)
+        XCTAssertNil(remote2.stubUserAPI.delegate)
+        cancel2()
+    }
+
+    func testAllFiveIosStreamsEmitExpectedDtosThroughRemoteManager() {
+        let remote = StubAppRemote()
+        remote.stubUserAPI.stubCapabilities = FakeUserCapabilities(canPlayOnDemand: true)
+        let remoteManager = RemoteManager(appRemoteFactory: { _ in remote })
+
+        var playerStates: [PlayerStateDto] = []
+        var playerContexts: [PlayerContextDto] = []
+        var connectionStatuses: [ConnectionStatusDto] = []
+        var capabilities: [CapabilitiesDto] = []
+        var userStatuses: [UserStatusDto] = []
+
+        let cancelPlayerState = remoteManager.playerStreamCoordinator.listenPlayerState {
+            playerStates.append($0)
+        }
+        let cancelPlayerContext = remoteManager.playerStreamCoordinator.listenPlayerContext {
+            playerContexts.append($0)
+        }
+        let cancelConnection = remoteManager.listenConnectionStatus { connectionStatuses.append($0) }
+        let cancelCapabilities = remoteManager.capabilitiesHandler.listen { capabilities.append($0) }
+        let cancelUserStatus = remoteManager.userStatusHandler.listen { userStatuses.append($0) }
+        defer {
+            cancelPlayerState()
+            cancelPlayerContext()
+            cancelConnection()
+            cancelCapabilities()
+            cancelUserStatus()
+        }
+
+        // Initial UserStatus emission before connect is disconnected (code 1).
+        XCTAssertEqual(userStatuses.map(\.code), [1])
+
+        // Connect and establish session via delegate.
+        var connectResult: Result<Bool, Error>?
+        remoteManager.connect(
+            request: ConnectRequestDto(
+                clientId: "client_123",
+                redirectUrl: "spotify-sdk://auth",
+                spotifyUri: "",
+                asRadio: false,
+                playerName: "Spotify SDK",
+                scope: nil,
+                accessToken: "tok_123"
+            )
+        ) { connectResult = $0 }
+        remoteManager.appRemoteDidEstablishConnection(remote)
+        guard case .success(true) = connectResult else {
+            return XCTFail("Expected connect to succeed")
+        }
+
+        // Single native playerAPI subscription even though both playerState & playerContext are active.
+        XCTAssertEqual(remote.stubPlayerAPI.subscribeCount, 1)
+        XCTAssertEqual(remote.stubUserAPI.subscribeCount, 1)
+
+        // Emit native player state callback -> verifies PlayerStateDto & PlayerContextDto.
+        remote.stubPlayerAPI.delegate?.playerStateDidChange(
+            FakePlayerState(
+                track: FakeTrack(name: "Bohemian Rhapsody", uri: "spotify:track:bohemian"),
+                playbackPosition: 12_345,
+                isPaused: true,
+                contextTitle: "Queen Essentials",
+                contextURI: URL(string: "spotify:album:queen")!
+            )
+        )
+
+        // Assert all 5 streams emitted concrete DTOs.
+        XCTAssertEqual(playerStates.last?.track?.name, "Bohemian Rhapsody")
+        XCTAssertEqual(playerStates.last?.track?.uri, "spotify:track:bohemian")
+        XCTAssertEqual(playerStates.last?.playbackPosition, 12_345)
+        XCTAssertEqual(playerStates.last?.isPaused, true)
+
+        XCTAssertEqual(playerContexts.last?.title, "Queen Essentials")
+        XCTAssertEqual(playerContexts.last?.type, "album")
+        XCTAssertEqual(playerContexts.last?.uri, "spotify:album:queen")
+
+        XCTAssertEqual(connectionStatuses.last?.connected, true)
+        XCTAssertEqual(capabilities.last?.canPlayOnDemand, true)
+        XCTAssertEqual(userStatuses.last?.code, 0)
+        XCTAssertEqual(userStatuses.last?.shortMessage, "OK")
+
+        // Disconnect tears down subscriptions and emits disconnected ConnectionStatus & UserStatus.
+        remoteManager.disconnect { _ in }
+        XCTAssertEqual(remote.stubPlayerAPI.unsubscribeCount, 1)
+        XCTAssertEqual(remote.stubUserAPI.unsubscribeCount, 1)
+        XCTAssertEqual(connectionStatuses.last?.connected, false)
+        XCTAssertEqual(userStatuses.last?.code, 1)
+        XCTAssertEqual(userStatuses.last?.shortMessage, "NOT_LOGGED_IN")
+    }
+
+    func testPlayerStreamCoordinatorDeliversInitialStateToLateJoiningStream() {
+        let remote = StubAppRemote()
+        let coordinator = PlayerStreamCoordinator()
+        coordinator.setAppRemote(remote)
+
+        // Subscribe to playerState first and receive a delegate state push.
+        var stateEvents: [PlayerStateDto] = []
+        let cancelState = coordinator.listenPlayerState { stateEvents.append($0) }
+        let initial = FakePlayerState(
+            track: FakeTrack(name: "Idle Track", uri: "spotify:track:idle"),
+            isPaused: true,
+            contextTitle: "Chill Mix",
+            contextURI: URL(string: "spotify:playlist:chill")!
+        )
+        coordinator.playerStateDidChange(initial)
+        XCTAssertEqual(stateEvents.count, 1)
+
+        // Late-joining playerContext receives cached state immediately without re-subscribing or fetching.
+        var contextEvents: [PlayerContextDto] = []
+        let cancelContext = coordinator.listenPlayerContext { contextEvents.append($0) }
+        XCTAssertEqual(remote.stubPlayerAPI.subscribeCount, 1)
+        XCTAssertEqual(remote.stubPlayerAPI.getPlayerStateCount, 0)
+        XCTAssertEqual(contextEvents.count, 1)
+        XCTAssertEqual(contextEvents.first?.title, "Chill Mix")
+        XCTAssertEqual(contextEvents.first?.uri, "spotify:playlist:chill")
+
+        // Cancel both listeners -> cached state is cleared so next subscription starts fresh.
+        cancelState()
+        cancelContext()
+
+        // When subscribe confirms without an earlier delegate push, late-joining stream falls back to getPlayerState.
+        remote.stubPlayerAPI.stubPlayerState = FakePlayerState(
+            track: FakeTrack(name: "Fetched Track", uri: "spotify:track:fetched"),
+            contextTitle: "Fetched Context",
+            contextURI: URL(string: "spotify:album:fetched")!
+        )
+        var fetchedContexts: [PlayerContextDto] = []
+        var fetchedStates: [PlayerStateDto] = []
+        let cancelContext2 = coordinator.listenPlayerContext { fetchedContexts.append($0) }
+        XCTAssertEqual(fetchedContexts.count, 0)
+
+        let cancelState2 = coordinator.listenPlayerState { fetchedStates.append($0) }
+        XCTAssertEqual(remote.stubPlayerAPI.subscribeCount, 2)
+        XCTAssertEqual(remote.stubPlayerAPI.getPlayerStateCount, 1)
+        XCTAssertEqual(fetchedStates.count, 1)
+        XCTAssertEqual(fetchedStates.first?.track?.name, "Fetched Track")
+
+        cancelState2()
+        cancelContext2()
+    }
+
+    func testTeardownAppRemoteUnsubscribesStreamsBeforeDisconnecting() {
+        var events: [String] = []
+        let remote = StubAppRemote()
+        remote.stubIsConnected = true
+        remote.stubPlayerAPI.onUnsubscribe = { events.append("unsubscribePlayerState") }
+        remote.stubUserAPI.onUnsubscribe = { events.append("unsubscribeCapabilities") }
+        remote.onDisconnect = { events.append("disconnect") }
+
+        let remoteManager = RemoteManager(appRemoteFactory: { _ in remote })
+        let cancelPlayer = remoteManager.playerStreamCoordinator.listenPlayerState { _ in }
+        let cancelCaps = remoteManager.capabilitiesHandler.listen { _ in }
+        defer {
+            cancelPlayer()
+            cancelCaps()
+        }
+
+        remoteManager.attachAppRemote(remote)
+        XCTAssertEqual(remote.stubPlayerAPI.subscribeCount, 1)
+        XCTAssertEqual(remote.stubUserAPI.subscribeCount, 1)
+
+        remoteManager.disconnect { _ in }
+
+        XCTAssertEqual(
+            events,
+            ["unsubscribePlayerState", "unsubscribeCapabilities", "disconnect"]
+        )
+    }
+
+    func testSubscribeFailureClearsDelegateAndAllowsCleanRetry() {
+        let subscribeError = NSError(
+            domain: "SpotifyTest",
+            code: 500,
+            userInfo: [NSLocalizedDescriptionKey: "IPC subscribe failed"]
+        )
+
+        // PlayerStreamCoordinator
+        let playerRemote = StubAppRemote()
+        playerRemote.stubPlayerAPI.nextSubscribeError = subscribeError
+        let playerCoordinator = PlayerStreamCoordinator()
+        playerCoordinator.setAppRemote(playerRemote)
+
+        let cancelFailedPlayer = playerCoordinator.listenPlayerState { _ in }
+        XCTAssertEqual(playerRemote.stubPlayerAPI.subscribeCount, 1)
+        XCTAssertNil(playerRemote.stubPlayerAPI.delegate)
+
+        cancelFailedPlayer()
+        XCTAssertEqual(playerRemote.stubPlayerAPI.unsubscribeCount, 0)
+        XCTAssertNil(playerRemote.stubPlayerAPI.delegate)
+
+        // Retry succeeds after clearing error.
+        playerRemote.stubPlayerAPI.nextSubscribeError = nil
+        let cancelRetryPlayer = playerCoordinator.listenPlayerState { _ in }
+        XCTAssertEqual(playerRemote.stubPlayerAPI.subscribeCount, 2)
+        XCTAssertTrue(playerRemote.stubPlayerAPI.delegate === playerCoordinator)
+        cancelRetryPlayer()
+        XCTAssertEqual(playerRemote.stubPlayerAPI.unsubscribeCount, 1)
+        XCTAssertNil(playerRemote.stubPlayerAPI.delegate)
+
+        // CapabilitiesHandler
+        let capsRemote = StubAppRemote()
+        capsRemote.stubUserAPI.nextSubscribeError = subscribeError
+        let capabilitiesHandler = CapabilitiesHandler()
+        capabilitiesHandler.setAppRemote(capsRemote)
+
+        let cancelFailedCaps = capabilitiesHandler.listen { _ in }
+        XCTAssertEqual(capsRemote.stubUserAPI.subscribeCount, 1)
+        XCTAssertNil(capsRemote.stubUserAPI.delegate)
+
+        cancelFailedCaps()
+        XCTAssertEqual(capsRemote.stubUserAPI.unsubscribeCount, 0)
+        XCTAssertNil(capsRemote.stubUserAPI.delegate)
+
+        // Retry succeeds after clearing error.
+        capsRemote.stubUserAPI.nextSubscribeError = nil
+        let cancelRetryCaps = capabilitiesHandler.listen { _ in }
+        XCTAssertEqual(capsRemote.stubUserAPI.subscribeCount, 2)
+        XCTAssertTrue(capsRemote.stubUserAPI.delegate === capabilitiesHandler)
+        cancelRetryCaps()
+        XCTAssertEqual(capsRemote.stubUserAPI.unsubscribeCount, 1)
+        XCTAssertNil(capsRemote.stubUserAPI.delegate)
     }
 
     // MARK: - ContentApi (State mapping, pagination slicing, cache & disconnected errors)
@@ -785,14 +1233,14 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         }
     }
 
-    func testStateMapsContentTypesAndContentItemDto() {
-        XCTAssertEqual(State.sdkContentType(.defaultType), SPTAppRemoteContentTypeDefault)
-        XCTAssertEqual(State.sdkContentType(.navigation), SPTAppRemoteContentTypeNavigation)
-        XCTAssertEqual(State.sdkContentType(.fitness), SPTAppRemoteContentTypeFitness)
-        XCTAssertEqual(State.sdkContentType(.gaming), SPTAppRemoteContentTypeGaming)
-        XCTAssertEqual(State.sdkContentType(.automotive), SPTAppRemoteContentTypeDefault)
-        XCTAssertEqual(State.sdkContentType(.wake), SPTAppRemoteContentTypeDefault)
-        XCTAssertEqual(State.sdkContentType(.sleep), SPTAppRemoteContentTypeDefault)
+    func testSpotifyDtoMapperMapsContentTypesAndContentItemDto() {
+        XCTAssertEqual(SpotifyDtoMapper.sdkContentType(.defaultType), SPTAppRemoteContentTypeDefault)
+        XCTAssertEqual(SpotifyDtoMapper.sdkContentType(.navigation), SPTAppRemoteContentTypeNavigation)
+        XCTAssertEqual(SpotifyDtoMapper.sdkContentType(.fitness), SPTAppRemoteContentTypeFitness)
+        XCTAssertEqual(SpotifyDtoMapper.sdkContentType(.gaming), SPTAppRemoteContentTypeGaming)
+        XCTAssertEqual(SpotifyDtoMapper.sdkContentType(.automotive), SPTAppRemoteContentTypeDefault)
+        XCTAssertEqual(SpotifyDtoMapper.sdkContentType(.wake), SPTAppRemoteContentTypeDefault)
+        XCTAssertEqual(SpotifyDtoMapper.sdkContentType(.sleep), SPTAppRemoteContentTypeDefault)
 
         let fakeItem = FakeContentItem(
             id: "cid_1",
@@ -805,7 +1253,7 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
             isPlayable: true,
             isContainer: true
         )
-        let dto = State.contentItemDto(fakeItem)
+        let dto = SpotifyDtoMapper.contentItemDto(fakeItem)
         XCTAssertEqual(dto.id, "cid_1")
         XCTAssertEqual(dto.uri, "spotify:playlist:abc")
         XCTAssertEqual(dto.imageUri, "img_123")

@@ -55,7 +55,7 @@ class LibraryHandler: NSObject {
                 completion(.failure(SpotifyErrorMapper.makeError(code: "getCapabilitiesError", message: "Capabilities result is empty")))
                 return
             }
-            completion(.success(State.capabilitiesDto(userCapabilities)))
+            completion(.success(SpotifyDtoMapper.capabilitiesDto(userCapabilities)))
         })
     }
 
@@ -76,7 +76,7 @@ class LibraryHandler: NSObject {
                 completion(.failure(SpotifyErrorMapper.makeError(code: "fetchLibraryStateError", message: "LibraryState result is empty")))
                 return
             }
-            completion(.success(State.libraryStateDto(libraryState)))
+            completion(.success(SpotifyDtoMapper.libraryStateDto(libraryState)))
         })
     }
 }

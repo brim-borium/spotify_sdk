@@ -31,9 +31,9 @@ Adhere to these rules when working in [packages/spotify_sdk_ios/ios/spotify_sdk_
 ### Pigeon `@HostApi` Communication
 - Conform `SpotifySdkPlugin` to `SpotifyHostApi` and register eagerly via `SpotifyHostApiSetup.setUp(binaryMessenger: registrar.messenger(), api: instance)` inside `register(with:)`.
 - Delegate domain methods to `SpotifySessionCoordinator` (`RemoteManager` for App Remote lifecycle, `OAuthHandler` for silent PKCE & swap token OAuth) and modular command handlers (`PlayerHandler`, `LibraryHandler`, `ImageHandler`, `ContentHandler`) using Pigeon `(Result<T, Error>) -> Void` completions.
-- Map Spotify iOS SDK models to Pigeon `*Dto` types via `State` helpers, and report errors via `PigeonError` through `SpotifyErrorMapper`.
+- Map Spotify iOS SDK models to Pigeon `*Dto` types via `SpotifyDtoMapper`, and report errors via `PigeonError` through `SpotifyErrorMapper`.
 
 ### Pigeon `Stream<T>` Subscriptions
-- Implement typed stream handlers (`PlayerSubscriptionHandler<Dto>`, `CapabilitiesHandler`, `UserStatusHandler`) and `RemoteManager.listenConnectionStatus` accepting `SpotifySdkApiPigeonEventSink<Dto>` and returning a `(() -> Void)` cleanup closure.
+- Implement typed stream coordinators (`PlayerStreamCoordinator`, `CapabilitiesHandler`, `UserStatusHandler`) and `RemoteManager.listenConnectionStatus` accepting `SpotifySdkApiPigeonEventSink<Dto>` (and internal `(Dto) -> Void` closures via `SingleEventStreamEmitter<Event>`) and returning a `(() -> Void)` cleanup closure.
 - Bind and unbind the active `SPTAppRemote` via `RemoteManager.attachAppRemote` / `detachAppRemote` (which automatically synchronize `UserStatusHandler`), and route `UIApplicationDelegate` / `UIWindowSceneDelegate` URLs and `NSUserActivity` through `SpotifySessionCoordinator` with zero global singletons.
 - Prevent retain cycles by holding `weak var appRemote: SPTAppRemote?` and capturing `[weak self]` in completion handlers and cleanup closures.

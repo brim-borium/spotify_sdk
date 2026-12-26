@@ -1,4 +1,5 @@
 import Flutter
+import os.log
 import SpotifyiOS
 
 /// Deep injectable iOS App Remote session module owning `SPTAppRemote`
@@ -13,15 +14,7 @@ class RemoteManager: NSObject, SPTAppRemoteDelegate {
     private let installStateProvider: InstallStateProvider
 
     var appRemote: SPTAppRemote?
-    let playerDelegate = PlayerDelegate()
-    lazy var playerStateHandler = PlayerSubscriptionHandler<PlayerStateDto>(
-        playerDelegate: playerDelegate,
-        sinkKeyPath: \.playerStateSink
-    )
-    lazy var playerContextHandler = PlayerSubscriptionHandler<PlayerContextDto>(
-        playerDelegate: playerDelegate,
-        sinkKeyPath: \.playerContextSink
-    )
+    let playerStreamCoordinator = PlayerStreamCoordinator()
     let capabilitiesHandler = CapabilitiesHandler()
     let userStatusHandler = UserStatusHandler()
 
@@ -68,13 +61,13 @@ class RemoteManager: NSObject, SPTAppRemoteDelegate {
     func listenPlayerContext(
         sink: SpotifySdkApiPigeonEventSink<PlayerContextDto>
     ) -> () -> Void {
-        return playerContextHandler.listen(sink: sink)
+        return playerStreamCoordinator.listenPlayerContext(sink: sink)
     }
 
     func listenPlayerState(
         sink: SpotifySdkApiPigeonEventSink<PlayerStateDto>
     ) -> () -> Void {
-        return playerStateHandler.listen(sink: sink)
+        return playerStreamCoordinator.listenPlayerState(sink: sink)
     }
 
     func listenCapabilities(
@@ -252,29 +245,26 @@ class RemoteManager: NSObject, SPTAppRemoteDelegate {
         self.appRemote = appRemote
     }
 
-    /// Disconnects any active `SPTAppRemote` session and detaches all stream
-    /// handlers and delegates.
+    /// Detaches all stream handlers and delegates while the remote is still
+    /// connected (so native unsubscribe IPCs succeed), then disconnects any
+    /// active `SPTAppRemote` session.
     func teardownAppRemote() {
-        if let existing = appRemote {
-            existing.delegate = nil
-            if existing.isConnected {
-                existing.disconnect()
-            }
-        }
+        let existing = appRemote
         detachAppRemote()
+        if let existing = existing, existing.isConnected {
+            existing.disconnect()
+        }
     }
 
     func attachAppRemote(_ appRemote: SPTAppRemote) {
         self.appRemote = appRemote
-        playerStateHandler.setAppRemote(appRemote)
-        playerContextHandler.setAppRemote(appRemote)
+        playerStreamCoordinator.setAppRemote(appRemote)
         capabilitiesHandler.setAppRemote(appRemote)
         userStatusHandler.updateConnectionStatus(isConnected: true)
     }
 
     func detachAppRemote() {
-        playerStateHandler.setAppRemote(nil)
-        playerContextHandler.setAppRemote(nil)
+        playerStreamCoordinator.setAppRemote(nil)
         capabilitiesHandler.setAppRemote(nil)
         detachHooks.forEach { $0() }
         appRemote?.delegate = nil
@@ -369,6 +359,10 @@ final class SingleEventStreamEmitter<Event> {
     private var listenerToken: UUID?
     private var listener: ((Event) -> Void)?
 
+    var isListening: Bool {
+        return listener != nil
+    }
+
     func listen(sink: SpotifySdkApiPigeonEventSink<Event>) -> () -> Void {
         return listen { event in
             sink.success(event)
@@ -392,21 +386,32 @@ final class SingleEventStreamEmitter<Event> {
 }
 
 /// Shared weak-reference tracker that deduplicates `SPTAppRemote` native
-/// subscriptions across reconnects and clears delegates when the active
-/// `SPTAppRemote` instance changes.
+/// subscriptions across reconnects and invokes teardown hooks when the active
+/// `SPTAppRemote` instance changes or unsubscribes.
 final class RemoteSubscriptionTracker {
+    static let logSubsystem = "de.minimalme.spotify_sdk"
+
+    static func makeLog(category: String) -> OSLog {
+        return OSLog(subsystem: logSubsystem, category: category)
+    }
+
     private(set) weak var appRemote: SPTAppRemote?
     private weak var subscribedAppRemote: SPTAppRemote?
 
+    func isSubscribed(to remote: SPTAppRemote) -> Bool {
+        return subscribedAppRemote === remote
+    }
+
     func setAppRemote(
         _ newRemote: SPTAppRemote?,
-        clearDelegate: (SPTAppRemote) -> Void
+        onDetach: (SPTAppRemote, _ wasSubscribed: Bool) -> Void
     ) {
         if let previous = appRemote, previous !== newRemote {
-            clearDelegate(previous)
-            if subscribedAppRemote === previous {
+            let wasSubscribed = subscribedAppRemote === previous
+            if wasSubscribed {
                 subscribedAppRemote = nil
             }
+            onDetach(previous, wasSubscribed)
         }
         appRemote = newRemote
         if newRemote == nil {
@@ -414,19 +419,19 @@ final class RemoteSubscriptionTracker {
         }
     }
 
-    func resetSubscription() {
-        subscribedAppRemote = nil
-    }
-
     /// Runs `subscribe` at most once per `currentRemote` instance, resetting
     /// the subscription marker if the callback reports an error so a later
     /// retry can re-subscribe cleanly.
+    ///
+    /// Returns `true` if a new native subscription was initiated, or `false` if
+    /// `currentRemote` was already subscribed.
+    @discardableResult
     func subscribeIfNeeded(
         for currentRemote: SPTAppRemote,
         subscribe: (_ onError: @escaping (Error) -> Void) -> Void
-    ) {
+    ) -> Bool {
         if subscribedAppRemote === currentRemote {
-            return
+            return false
         }
         subscribedAppRemote = currentRemote
         subscribe { [weak self, weak currentRemote] _ in
@@ -434,5 +439,20 @@ final class RemoteSubscriptionTracker {
                 self?.subscribedAppRemote = nil
             }
         }
+        return true
+    }
+
+    /// Invokes `onUnsubscribe` for the currently tracked remote so callers can
+    /// unsubscribe (when `wasSubscribed` is `true`) and always clear delegates
+    /// even if an earlier subscribe attempt failed.
+    func unsubscribeIfNeeded(
+        onUnsubscribe: (SPTAppRemote, _ wasSubscribed: Bool) -> Void
+    ) {
+        guard let currentRemote = subscribedAppRemote ?? appRemote else {
+            return
+        }
+        let wasSubscribed = subscribedAppRemote === currentRemote
+        subscribedAppRemote = nil
+        onUnsubscribe(currentRemote, wasSubscribed)
     }
 }
