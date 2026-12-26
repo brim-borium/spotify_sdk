@@ -1,11 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:spotify_sdk_platform_interface/logging/logger.dart';
-import 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.dart';
+import 'package:spotify_sdk_platform_interface/models/player_options.dart'
+    as options;
+import 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.dart'
+    hide PlayerOptions;
 import 'package:spotify_sdk_web/spotify_sdk_web.dart';
 
 class _RecordingLogger extends Logger {
@@ -20,18 +24,6 @@ class _RecordingLogger extends Logger {
   @override
   void i(String message) {
     infos.add(message);
-  }
-}
-
-class _NoopSdkLoader extends WebSdkLoader {
-  int ensureLoadedCalls = 0;
-
-  @override
-  bool get isLoaded => true;
-
-  @override
-  Future<void> ensureSdkLoaded({String scriptUrl = ''}) async {
-    ensureLoadedCalls++;
   }
 }
 
@@ -95,37 +87,52 @@ class _FailingAuthClient extends SpotifyAuthClient {
   }
 }
 
-class _FakeWebPlayerManager extends WebPlayerManager {
-  new({required super.tokenProvider, required super.playerDispatcher});
+class _FakePlaybackPlayerHandle implements WebPlaybackPlayerHandle {
+  new({
+    required this.playerName,
+    required this.getOAuthToken,
+    required this.events,
+    this.connectResult = true,
+    this.autoEmitReadyDeviceId = 'web_dev_1',
+    this.onConnect,
+    this.volume = 0.6,
+  });
 
-  bool active = false;
-  String? fakeDeviceId;
-  double? localVolume = 0.6;
+  final String playerName;
+  final Future<String> Function() getOAuthToken;
+  final WebPlaybackPlayerEvents events;
+  final bool connectResult;
+  final String? autoEmitReadyDeviceId;
+  final void Function(_FakePlaybackPlayerHandle handle)? onConnect;
+
+  double? volume;
   double? lastSetVolume;
   String? lastSetName;
+  int connectCalls = 0;
+  int disconnectCalls = 0;
 
   @override
-  Future<bool> connectPlayer({
-    String playerName = 'Spotify SDK',
-    Duration timeout = const Duration(seconds: 10),
-  }) async {
-    active = true;
-    return true;
+  Future<bool> connect() async {
+    connectCalls++;
+    onConnect?.call(this);
+    if (connectResult && autoEmitReadyDeviceId != null) {
+      events.onReady(autoEmitReadyDeviceId!);
+    }
+    return connectResult;
   }
 
   @override
-  bool get hasActivePlayer => active;
+  void disconnect() {
+    disconnectCalls++;
+  }
 
   @override
-  String? get deviceId => fakeDeviceId;
-
-  @override
-  Future<double?> getVolume() async => active ? localVolume : null;
+  Future<double?> getVolume() async => volume;
 
   @override
   Future<void> setVolume(double volume) async {
     lastSetVolume = volume;
-    localVolume = volume;
+    this.volume = volume;
   }
 
   @override
@@ -133,6 +140,82 @@ class _FakeWebPlayerManager extends WebPlayerManager {
     lastSetName = name;
   }
 }
+
+class _FakePlaybackSdkAdapter implements WebPlaybackSdkAdapter {
+  new({this.autoEmitReadyDeviceId = 'web_dev_1'});
+
+  bool connectResult = true;
+  String? autoEmitReadyDeviceId;
+  void Function(_FakePlaybackPlayerHandle handle)? onConnect;
+  double? initialVolume = 0.6;
+
+  bool _loaded = false;
+  int ensureLoadedCalls = 0;
+  final List<_FakePlaybackPlayerHandle> createdPlayers = [];
+
+  _FakePlaybackPlayerHandle get latestPlayer => createdPlayers.last;
+
+  @override
+  bool get isSdkLoaded => _loaded;
+
+  @override
+  Future<void> ensureSdkLoaded() async {
+    ensureLoadedCalls++;
+    _loaded = true;
+  }
+
+  @override
+  WebPlaybackPlayerHandle createPlayer({
+    required String playerName,
+    required Future<String> Function() getOAuthToken,
+    required WebPlaybackPlayerEvents events,
+  }) {
+    final handle = _FakePlaybackPlayerHandle(
+      playerName: playerName,
+      getOAuthToken: getOAuthToken,
+      events: events,
+      connectResult: connectResult,
+      autoEmitReadyDeviceId: autoEmitReadyDeviceId,
+      onConnect: onConnect,
+      volume: initialVolume,
+    );
+    createdPlayers.add(handle);
+    return handle;
+  }
+}
+
+PlayerState _samplePlayerState({
+  String trackName = 'Track A',
+  int positionMs = 15000,
+  bool isShuffling = false,
+  SpotifyRepeatMode repeatMode = SpotifyRepeatMode.off,
+  bool isPaused = false,
+}) => PlayerState(
+  Track(
+    Album('Album A', 'spotify:album:1'),
+    Artist('Artist A', 'spotify:artist:1'),
+    [Artist('Artist A', 'spotify:artist:1')],
+    180000,
+    const ImageUri('https://i.scdn.co/image/abc'),
+    trackName,
+    'spotify:track:1',
+    '',
+    isEpisode: false,
+    isPodcast: false,
+  ),
+  1,
+  positionMs,
+  options.PlayerOptions(repeatMode, isShuffling: isShuffling),
+  PlayerRestrictions(
+    canSkipNext: true,
+    canSkipPrevious: true,
+    canSeek: true,
+    canRepeatTrack: true,
+    canRepeatContext: true,
+    canToggleShuffle: true,
+  ),
+  isPaused: isPaused,
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -144,7 +227,7 @@ void main() {
     late StreamController<UserStatus> userStatusController;
     late StreamController<ConnectionStatus> connectionStatusController;
     late _RecordingLogger logger;
-    late _NoopSdkLoader sdkLoader;
+    late _FakePlaybackSdkAdapter sdkAdapter;
     late SpotifySdkPlugin plugin;
 
     setUp(() {
@@ -155,7 +238,7 @@ void main() {
       connectionStatusController =
           StreamController<ConnectionStatus>.broadcast();
       logger = _RecordingLogger();
-      sdkLoader = _NoopSdkLoader();
+      sdkAdapter = _FakePlaybackSdkAdapter();
 
       plugin = SpotifySdkPlugin(
         playerContextController,
@@ -163,12 +246,13 @@ void main() {
         capabilitiesController,
         userStatusController,
         connectionStatusController,
-        sdkLoader: sdkLoader,
+        playbackSdkAdapter: sdkAdapter,
         logger: logger,
       );
     });
 
     tearDown(() async {
+      plugin.close();
       SpotifySdkPlugin.tokenSwapURL = null;
       SpotifySdkPlugin.tokenRefreshURL = null;
       await playerContextController.close();
@@ -201,6 +285,7 @@ void main() {
           () => plugin.connectToSpotifyRemote(clientId: '', redirectUrl: ''),
           throwsA(isA<SpotifyAuthenticationException>()),
         );
+        expect(sdkAdapter.ensureLoadedCalls, equals(0));
         expect(logger.errors, hasLength(1));
         expect(logger.errors.single, contains('connectToSpotifyRemote'));
       },
@@ -303,10 +388,11 @@ void main() {
           connectionStatusController,
           tokenStore: store,
           oauthAdapter: adapter,
+          playbackSdkAdapter: sdkAdapter,
           httpClient: mockHttp,
-          sdkLoader: sdkLoader,
           logger: logger,
         );
+        addTearDown(webPlugin.close);
 
         final token = await webPlugin.authorize(
           clientId: 'client_web',
@@ -318,6 +404,7 @@ void main() {
         expect(store.load()?.accessToken, equals('web_acc_0'));
         expect(adapter.lastRequest?.showDialog, isTrue);
         expect(seenUrls.last, equals(SpotifyAuthClient.defaultTokenEndpoint));
+        expect(sdkAdapter.ensureLoadedCalls, equals(0));
 
         // Dynamic tokenSwapURL / tokenRefreshURL take effect without recreating
         // the underlying SpotifyAuthClient single-flight refresh lock.
@@ -377,9 +464,10 @@ void main() {
         userStatusController,
         connectionStatusController,
         oauthAdapter: adapter,
-        sdkLoader: sdkLoader,
+        playbackSdkAdapter: sdkAdapter,
         logger: logger,
       )..configureAuth(authClient: customClient);
+      addTearDown(webPlugin.close);
 
       final token = await webPlugin.authorize(
         clientId: 'client_custom',
@@ -407,13 +495,6 @@ void main() {
           },
         );
         final adapter = _FakeOAuthAdapter(authCode: 'connect_pkce_code');
-        final dispatcher = WebPlayerDispatcher(
-          playerContextEventController: playerContextController,
-          playerStateEventController: playerStateController,
-          connectionStatusEventController: connectionStatusController,
-          onSpotifyConnected: (_) {},
-          onSpotifyDisconnected: ({errorCode, errorDetails}) {},
-        );
         final mockHttp = MockClient(
           (request) async => http.Response(
             jsonEncode({
@@ -431,10 +512,6 @@ void main() {
         );
         addTearDown(authClient.close);
 
-        final playerManager = _FakeWebPlayerManager(
-          tokenProvider: authClient,
-          playerDispatcher: dispatcher,
-        );
         final webPlugin = SpotifySdkPlugin(
           playerContextController,
           playerStateController,
@@ -443,25 +520,106 @@ void main() {
           connectionStatusController,
           authClient: authClient,
           oauthAdapter: adapter,
-          playerDispatcher: dispatcher,
-          playerManager: playerManager,
+          playbackSdkAdapter: sdkAdapter,
           httpClient: mockHttp,
-          sdkLoader: sdkLoader,
           logger: logger,
         );
+        addTearDown(webPlugin.close);
 
+        expect(await webPlugin.isSpotifyInstalled(), isFalse);
         expect(
           await webPlugin.connectToSpotifyRemote(
             clientId: 'client_web',
             redirectUrl: 'https://example.com/callback',
+            playerName: 'Browser Deck',
           ),
           isTrue,
+        );
+        expect(sdkAdapter.ensureLoadedCalls, equals(1));
+        expect(await webPlugin.isSpotifyInstalled(), isTrue);
+        expect(sdkAdapter.latestPlayer.playerName, equals('Browser Deck'));
+        expect(
+          await sdkAdapter.latestPlayer.getOAuthToken(),
+          equals('connect_acc'),
         );
         expect(stored?.accessToken, equals('connect_acc'));
 
         await webPlugin.disconnect();
+        expect(sdkAdapter.latestPlayer.disconnectCalls, equals(1));
         expect(clearCalls, equals(1));
         expect(stored, isNull);
+      },
+    );
+
+    test(
+      'disconnect, no-ops, and pure REST/library/artwork calls never load '
+      'the Web Playback SDK script and forward injected httpClient',
+      () async {
+        final store = InMemorySpotifyTokenStore()
+          ..save(
+            const SpotifyToken(
+              clientId: 'client_web',
+              accessToken: 'rest_token',
+              refreshToken: 'rest_refresh',
+              expiry: 4102444800,
+            ),
+          );
+        final requests = <http.Request>[];
+        final mockHttp = MockClient((request) async {
+          requests.add(request);
+          if (request.url.path == '/v1/me/library/contains') {
+            return http.Response(jsonEncode([true]), 200);
+          }
+          if (request.url.host == 'i.scdn.co') {
+            return http.Response.bytes([9, 8, 7], 200);
+          }
+          return http.Response('', 200);
+        });
+        final webPlugin = SpotifySdkPlugin(
+          playerContextController,
+          playerStateController,
+          capabilitiesController,
+          userStatusController,
+          connectionStatusController,
+          tokenStore: store,
+          playbackSdkAdapter: sdkAdapter,
+          httpClient: mockHttp,
+          logger: logger,
+        );
+        addTearDown(webPlugin.close);
+
+        expect(await webPlugin.isSpotifyInstalled(), isFalse);
+        expect(await webPlugin.getCrossFadeState(), isNull);
+        await webPlugin.setPodcastPlaybackSpeed(
+          podcastPlaybackSpeed: PodcastPlaybackSpeed.playbackSpeed_150,
+        );
+        expect(await webPlugin.getPlayerState(), isNull);
+
+        await webPlugin.addToLibrary(spotifyUri: 'spotify:track:t1');
+        final libState = await webPlugin.getLibraryState(
+          spotifyUri: 'spotify:track:t1',
+        );
+        expect(libState?.isSaved, isTrue);
+        await webPlugin.removeFromLibrary(spotifyUri: 'spotify:track:t1');
+
+        final image = await webPlugin.getImage(
+          imageUri: const ImageUri('spotify:image:hash123'),
+        );
+        expect(image, equals(Uint8List.fromList([9, 8, 7])));
+
+        // Disconnecting a never-connected session must not inject
+        // spotify-player.js.
+        expect(await webPlugin.disconnect(), isTrue);
+        expect(sdkAdapter.ensureLoadedCalls, equals(0));
+        expect(
+          requests.map((r) => '${r.method} ${r.url.path}').toList(),
+          equals([
+            'PUT /v1/me/library',
+            'GET /v1/me/library/contains',
+            'DELETE /v1/me/library',
+            'GET /image/hash123',
+          ]),
+        );
       },
     );
 
@@ -470,22 +628,11 @@ void main() {
       final store = InMemorySpotifyTokenStore();
       final authClient = SpotifyAuthClient(tokenStore: store);
       addTearDown(authClient.close);
-      final dispatcher = WebPlayerDispatcher(
-        playerContextEventController: playerContextController,
-        playerStateEventController: playerStateController,
-        connectionStatusEventController: connectionStatusController,
-        onSpotifyConnected: (_) {},
-        onSpotifyDisconnected: ({errorCode, errorDetails}) {},
-      );
       final seenAuthHeaders = <String?>[];
       final mockHttp = MockClient((request) async {
         seenAuthHeaders.add(request.headers['Authorization']);
         return http.Response(jsonEncode({'devices': <dynamic>[]}), 200);
       });
-      final playerManager = _FakeWebPlayerManager(
-        tokenProvider: authClient,
-        playerDispatcher: dispatcher,
-      );
       final webPlugin = SpotifySdkPlugin(
         playerContextController,
         playerStateController,
@@ -493,15 +640,14 @@ void main() {
         userStatusController,
         connectionStatusController,
         authClient: authClient,
-        playerDispatcher: dispatcher,
-        playerManager: playerManager,
+        playbackSdkAdapter: sdkAdapter,
         httpClient: mockHttp,
-        sdkLoader: sdkLoader,
         logger: logger,
       );
+      addTearDown(webPlugin.close);
 
       // 1. Truly external token (no PKCE session) flows into Connect REST
-      // and is cleared on disconnect().
+      // and Web Playback SDK, and is cleared on disconnect().
       expect(
         await webPlugin.connectToSpotifyRemote(
           clientId: 'client_web',
@@ -509,6 +655,10 @@ void main() {
           accessToken: 'external_access_token',
         ),
         isTrue,
+      );
+      expect(
+        await sdkAdapter.latestPlayer.getOAuthToken(),
+        equals('external_access_token'),
       );
       await webPlugin.getAvailableDevices();
       expect(seenAuthHeaders.last, equals('Bearer external_access_token'));
@@ -564,151 +714,193 @@ void main() {
         await Future<void>.delayed(Duration.zero);
 
         expect(accessToken, equals('delegated_web_token'));
-        expect(sdkLoader.ensureLoadedCalls, equals(0));
+        expect(sdkAdapter.ensureLoadedCalls, equals(0));
         expect(userStatuses, hasLength(1));
         expect(userStatuses.single.isLoggedIn(), isTrue);
         await sub.cancel();
       },
     );
 
-    test(
-      'volume, setName, Connect devices, transfer, and queue work on Web',
-      () async {
-        final store = InMemorySpotifyTokenStore()
-          ..save(
-            const SpotifyToken(
-              clientId: 'client_web',
-              accessToken: 'web_token',
-              refreshToken: 'web_refresh',
-              expiry: 4102444800,
-            ),
+    test('volume, setName, Connect devices, transfer, and queue route between '
+        'local browser player and remote Connect REST', () async {
+      final store = InMemorySpotifyTokenStore()
+        ..save(
+          const SpotifyToken(
+            clientId: 'client_web',
+            accessToken: 'web_token',
+            refreshToken: 'web_refresh',
+            expiry: 4102444800,
+          ),
+        );
+      final authClient = SpotifyAuthClient(tokenStore: store);
+      addTearDown(authClient.close);
+      final requests = <http.Request>[];
+      final mockHttp = MockClient((request) async {
+        requests.add(request);
+        if (request.url.path == '/v1/me/player/devices') {
+          return http.Response(
+            jsonEncode({
+              'devices': [
+                {
+                  'id': 'remote_1',
+                  'is_active': true,
+                  'name': 'Remote Speaker',
+                  'type': 'Speaker',
+                  'volume_percent': 35,
+                  'supports_volume': true,
+                },
+              ],
+            }),
+            200,
           );
-        final authClient = SpotifyAuthClient(tokenStore: store);
-        addTearDown(authClient.close);
-        final requests = <http.Request>[];
-        final mockHttp = MockClient((request) async {
-          requests.add(request);
-          if (request.url.path == '/v1/me/player/devices') {
-            return http.Response(
-              jsonEncode({
-                'devices': [
-                  {
-                    'id': 'remote_1',
-                    'is_active': true,
-                    'name': 'Remote Speaker',
-                    'type': 'Speaker',
-                    'volume_percent': 35,
-                    'supports_volume': true,
-                  },
-                ],
-              }),
-              200,
-            );
-          }
-          if (request.url.path == '/v1/me/player/queue') {
-            return http.Response(
-              jsonEncode({'currently_playing': null, 'queue': <dynamic>[]}),
-              200,
-            );
-          }
-          return http.Response('', 204);
-        });
-        final connectApiClient = SpotifyConnectApiClient(
-          tokenProvider: authClient,
-          httpClient: mockHttp,
-        );
-        final webApiClient = SpotifyWebApiClient(
-          tokenProvider: authClient,
-          httpClient: mockHttp,
-          connectApiClient: connectApiClient,
-        );
-        final dispatcher = WebPlayerDispatcher(
-          playerContextEventController: playerContextController,
-          playerStateEventController: playerStateController,
-          connectionStatusEventController: connectionStatusController,
-          onSpotifyConnected: (_) {},
-          onSpotifyDisconnected: ({errorCode, errorDetails}) {},
-        );
-        final playerManager =
-            _FakeWebPlayerManager(
-                tokenProvider: authClient,
-                playerDispatcher: dispatcher,
-              )
-              ..active = true
-              ..fakeDeviceId = 'local_web_dev'
-              ..isLocalPlaybackActive = true;
+        }
+        if (request.url.path == '/v1/me/player/queue') {
+          return http.Response(
+            jsonEncode({'currently_playing': null, 'queue': <dynamic>[]}),
+            200,
+          );
+        }
+        return http.Response('', 204);
+      });
+      final localSdkAdapter = _FakePlaybackSdkAdapter(
+        autoEmitReadyDeviceId: 'local_web_dev',
+      );
+      final webPlugin = SpotifySdkPlugin(
+        playerContextController,
+        playerStateController,
+        capabilitiesController,
+        userStatusController,
+        connectionStatusController,
+        authClient: authClient,
+        playbackSdkAdapter: localSdkAdapter,
+        httpClient: mockHttp,
+        logger: logger,
+      );
+      addTearDown(webPlugin.close);
 
-        final webPlugin = SpotifySdkPlugin(
-          playerContextController,
-          playerStateController,
-          capabilitiesController,
-          userStatusController,
-          connectionStatusController,
-          authClient: authClient,
-          playerDispatcher: dispatcher,
-          webApiClient: webApiClient,
-          connectApiClient: connectApiClient,
-          sdkLoader: sdkLoader,
-          playerManager: playerManager,
-          logger: logger,
-        );
+      // Before connecting, setName fails with SpotifyConnectionException.
+      await expectLater(
+        () => webPlugin.setName('New Name'),
+        throwsA(isA<SpotifyConnectionException>()),
+      );
 
-        // Local player volume uses JS interop when local playback is active.
-        expect(await webPlugin.getVolume(), closeTo(0.6, 0.0001));
-        await webPlugin.setVolume(0.85);
-        expect(playerManager.lastSetVolume, closeTo(0.85, 0.0001));
+      await webPlugin.connectToSpotifyRemote(
+        clientId: 'client_web',
+        redirectUrl: 'https://example.com/callback',
+        accessToken: 'web_token',
+      );
 
-        // Targeting a remote deviceId falls back to Connect REST.
-        await webPlugin.setVolume(0.45, deviceId: 'remote_1');
-        expect(requests.last.url.path, equals('/v1/me/player/volume'));
-        expect(
-          requests.last.url.queryParameters['device_id'],
-          equals('remote_1'),
-        );
+      // Emit local playback state so local playback routing becomes active.
+      final state = _samplePlayerState(
+        positionMs: 12000,
+        isShuffling: true,
+        repeatMode: SpotifyRepeatMode.context,
+      );
+      final context = PlayerContext(
+        'Daily Mix',
+        'Playlist',
+        'playlist',
+        'spotify:playlist:mix1',
+      );
+      final seenStates = <PlayerState>[];
+      final seenContexts = <PlayerContext>[];
+      final stateSub = webPlugin.subscribePlayerState().listen(seenStates.add);
+      final contextSub = webPlugin.subscribePlayerContext().listen(
+        seenContexts.add,
+      );
 
-        // Transferring playback to a remote device deactivates local playback
-        // so getVolume/setVolume route to Connect REST even while connected.
-        await webPlugin.transferPlayback('remote_1', play: true);
-        expect(playerManager.isLocalPlaybackActive, isFalse);
-        expect(await webPlugin.getVolume(), closeTo(0.35, 0.0001));
-        await webPlugin.setVolume(0.5);
-        expect(requests.last.url.path, equals('/v1/me/player/volume'));
-        expect(requests.last.url.queryParameters['volume_percent'], '50');
-        expect(requests.last.url.queryParameters['device_id'], isNull);
+      localSdkAdapter.latestPlayer.events.onPlayerStateChanged(state, context);
+      await Future<void>.delayed(Duration.zero);
 
-        // Explicit local deviceId still targets local JS player.
-        await webPlugin.setVolume(0.75, deviceId: 'local_web_dev');
-        expect(playerManager.lastSetVolume, closeTo(0.75, 0.0001));
+      expect(seenStates.single.track?.name, equals('Track A'));
+      expect(seenContexts.single.title, equals('Daily Mix'));
+      expect((await webPlugin.getPlayerState())?.playbackPosition, 12000);
 
-        // Transferring back to the local device reactivates local routing.
-        await webPlugin.transferPlayback('local_web_dev', play: true);
-        expect(playerManager.isLocalPlaybackActive, isTrue);
-        expect(await webPlugin.getVolume(), closeTo(0.75, 0.0001));
+      // Local playback controls forward injected httpClient + encoded
+      // device_id.
+      await webPlugin.toggleShuffle();
+      expect(requests.last.url.path, equals('/v1/me/player/shuffle'));
+      expect(requests.last.url.queryParameters['state'], equals('false'));
+      expect(
+        requests.last.url.queryParameters['device_id'],
+        equals('local_web_dev'),
+      );
 
-        // Disconnected local player falls back to Connect REST for getVolume.
-        playerManager.active = false;
-        expect(await webPlugin.getVolume(), closeTo(0.35, 0.0001));
+      await webPlugin.toggleRepeat();
+      expect(requests.last.url.path, equals('/v1/me/player/repeat'));
+      expect(requests.last.url.queryParameters['state'], equals('track'));
 
-        // setName requires active player and non-empty name.
-        await expectLater(
-          () => webPlugin.setName('New Name'),
-          throwsA(isA<SpotifyConnectionException>()),
-        );
-        playerManager.active = true;
-        await webPlugin.setName('  Browser Player  ');
-        expect(playerManager.lastSetName, equals('Browser Player'));
-        await expectLater(
-          () => webPlugin.setName('   '),
-          throwsA(isA<SpotifyConnectionException>()),
-        );
+      await webPlugin.seekToRelativePosition(relativeMilliseconds: 5000);
+      expect(requests.last.url.path, equals('/v1/me/player/seek'));
+      expect(requests.last.url.queryParameters['position_ms'], equals('17000'));
 
-        // Connect devices and getQueue.
-        final devices = await webPlugin.getAvailableDevices();
-        expect(devices.single.id, equals('remote_1'));
-        final queue = await webPlugin.getQueue();
-        expect(queue.queue, isEmpty);
-      },
-    );
+      // Local player volume uses JS interop when local playback is active.
+      expect(await webPlugin.getVolume(), closeTo(0.6, 0.0001));
+      await webPlugin.setVolume(0.85);
+      expect(localSdkAdapter.latestPlayer.lastSetVolume, closeTo(0.85, 0.0001));
+
+      // Targeting a remote deviceId falls back to Connect REST.
+      await webPlugin.setVolume(0.45, deviceId: 'remote_1');
+      expect(requests.last.url.path, equals('/v1/me/player/volume'));
+      expect(
+        requests.last.url.queryParameters['device_id'],
+        equals('remote_1'),
+      );
+
+      // Transferring playback to a remote device deactivates local playback
+      // so getVolume/setVolume route to Connect REST even while connected.
+      await webPlugin.transferPlayback('remote_1', play: true);
+      expect(await webPlugin.getVolume(), closeTo(0.35, 0.0001));
+      await webPlugin.setVolume(0.5);
+      expect(requests.last.url.path, equals('/v1/me/player/volume'));
+      expect(requests.last.url.queryParameters['volume_percent'], '50');
+      expect(requests.last.url.queryParameters['device_id'], isNull);
+
+      // Explicit local deviceId still targets local JS player.
+      await webPlugin.setVolume(0.75, deviceId: 'local_web_dev');
+      expect(localSdkAdapter.latestPlayer.lastSetVolume, closeTo(0.75, 0.0001));
+
+      // Transferring back to the local device reactivates local routing.
+      await webPlugin.transferPlayback('local_web_dev', play: true);
+      expect(await webPlugin.getVolume(), closeTo(0.75, 0.0001));
+
+      // Null player_state_changed (playback moved away from browser) clears
+      // cached state and falls back to Connect REST volume.
+      localSdkAdapter.latestPlayer.events.onPlayerStateChanged(null, null);
+      expect(await webPlugin.getPlayerState(), isNull);
+      expect(await webPlugin.getVolume(), closeTo(0.35, 0.0001));
+
+      // setName trims valid names and rejects blank names.
+      await webPlugin.setName('  Browser Player  ');
+      expect(
+        localSdkAdapter.latestPlayer.lastSetName,
+        equals('Browser Player'),
+      );
+      await expectLater(
+        () => webPlugin.setName('   '),
+        throwsA(isA<SpotifyConnectionException>()),
+      );
+
+      // Connect devices and getQueue.
+      final devices = await webPlugin.getAvailableDevices();
+      expect(devices.single.id, equals('remote_1'));
+      final queue = await webPlugin.getQueue();
+      expect(queue.queue, isEmpty);
+
+      // Disconnecting the browser player (not_ready) tears down the active
+      // player while keeping PKCE auth intact so setName throws and getVolume
+      // falls back to Connect REST.
+      localSdkAdapter.latestPlayer.events.onNotReady();
+      expect(localSdkAdapter.latestPlayer.disconnectCalls, equals(1));
+      await expectLater(
+        () => webPlugin.setName('After Disconnect'),
+        throwsA(isA<SpotifyConnectionException>()),
+      );
+      expect(await webPlugin.getVolume(), closeTo(0.35, 0.0001));
+
+      await stateSub.cancel();
+      await contextSub.cancel();
+    });
 
     test(
       'mobile-only ContentApi methods throw SpotifyUnimplementedException',
@@ -760,54 +952,172 @@ void main() {
         ]),
       );
       expect(statuses.last.errorCode, equals('authenticationCancelled'));
+      expect(sdkAdapter.ensureLoadedCalls, equals(0));
       expect(logger.errors, hasLength(1));
       await sub.cancel();
     });
 
-    test(
-      'capabilities and userStatus streams emit on Web lifecycle events',
-      () async {
-        final caps = <Capabilities>[];
-        final statuses = <UserStatus>[];
-        final capSub = plugin.subscribeCapabilities().listen(caps.add);
-        final statusSub = plugin.subscribeUserStatus().listen(statuses.add);
+    test('player lifecycle events (ready, not_ready, account_error, '
+        'authentication_error, autoplay) drive streams and teardown', () async {
+      final connections = <ConnectionStatus>[];
+      final caps = <Capabilities>[];
+      final statuses = <UserStatus>[];
+      final connSub = plugin.subscribeConnectionStatus().listen(
+        connections.add,
+      );
+      final capSub = plugin.subscribeCapabilities().listen(caps.add);
+      final statusSub = plugin.subscribeUserStatus().listen(statuses.add);
 
-        plugin.configureAuth(authClient: _FakeAuthClient());
-        await plugin.authorize(
+      plugin.configureAuth(authClient: _FakeAuthClient());
+
+      // 1. Connect -> ready emits connected, Premium capabilities, and OK.
+      expect(
+        await plugin.connectToSpotifyRemote(
           clientId: 'client_web',
           redirectUrl: 'https://example.com/callback',
+        ),
+        isTrue,
+      );
+      final firstPlayer = sdkAdapter.latestPlayer;
+
+      // Browser autoplay authentication_error is logged without disconnecting.
+      firstPlayer.events.onAuthenticationError(
+        'Browser prevented autoplay of audio',
+      );
+      expect(firstPlayer.disconnectCalls, equals(0));
+
+      // 2. not_ready disconnects player and emits not-ready status.
+      firstPlayer.events.onNotReady();
+      expect(firstPlayer.disconnectCalls, equals(1));
+
+      // 3. Reconnect, then account_error disconnects and marks
+      // canPlayOnDemand=false.
+      expect(
+        await plugin.connectToSpotifyRemote(
+          clientId: 'client_web',
+          redirectUrl: 'https://example.com/callback',
+        ),
+        isTrue,
+      );
+      final secondPlayer = sdkAdapter.latestPlayer;
+      secondPlayer.events.onAccountError('Premium required');
+      expect(secondPlayer.disconnectCalls, equals(1));
+      expect((await plugin.getCapabilities())?.canPlayOnDemand, isFalse);
+
+      // 4. Reconnect, then fatal authentication_error disconnects with error.
+      expect(
+        await plugin.connectToSpotifyRemote(
+          clientId: 'client_web',
+          redirectUrl: 'https://example.com/callback',
+        ),
+        isTrue,
+      );
+      final thirdPlayer = sdkAdapter.latestPlayer;
+      thirdPlayer.events.onAuthenticationError('Token expired');
+      expect(thirdPlayer.disconnectCalls, equals(1));
+
+      // 5. Explicit disconnect clears capabilities and emits Not Logged In.
+      await plugin.disconnect();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(
+        connections
+            .where((c) => !c.connected && (c.errorCode?.isNotEmpty ?? false))
+            .map((c) => c.errorCode),
+        equals([
+          'Spotify SDK not ready',
+          'Account Error',
+          'Authentication Error',
+        ]),
+      );
+      expect(
+        caps.map((c) => c.canPlayOnDemand).toList(),
+        equals([true, true, false, true]),
+      );
+      expect(
+        statuses.map((s) => s.shortMessage).toList(),
+        equals([
+          'OK',
+          'OK',
+          'Account Error',
+          'OK',
+          'Authentication Error',
+          'Not Logged In',
+        ]),
+      );
+
+      await connSub.cancel();
+      await capSub.cancel();
+      await statusSub.cancel();
+    });
+
+    test(
+      'connectToSpotifyRemote cleans up player and ignores stale ready events '
+      'on timeout, and aborts early on account_error during handshake',
+      () async {
+        final timeoutAdapter = _FakePlaybackSdkAdapter(
+          autoEmitReadyDeviceId: null,
         );
-        plugin
-          ..handleSpotifyConnectedForTesting('web_dev_1')
-          ..handleSpotifyDisconnectedForTesting(
-            errorCode: 'Account Error',
-            errorDetails: 'Premium required',
-          )
-          ..handleSpotifyDisconnectedForTesting(
-            errorCode: 'Authentication Error',
-            errorDetails: 'Token expired',
-          );
-        final afterAccountErrCaps = await plugin.getCapabilities();
-        await plugin.disconnect();
+        final timeoutPlugin = SpotifySdkPlugin(
+          playerContextController,
+          playerStateController,
+          capabilitiesController,
+          userStatusController,
+          connectionStatusController,
+          playbackSdkAdapter: timeoutAdapter,
+          playerConnectTimeout: const Duration(milliseconds: 25),
+          logger: logger,
+        );
+        addTearDown(timeoutPlugin.close);
+
+        final connections = <ConnectionStatus>[];
+        final connSub = timeoutPlugin.subscribeConnectionStatus().listen(
+          connections.add,
+        );
+
+        // 1. Timeout waiting for `ready` tears down player cleanly.
+        expect(
+          await timeoutPlugin.connectToSpotifyRemote(
+            clientId: 'client_web',
+            redirectUrl: 'https://example.com/callback',
+            accessToken: 'ext_token',
+          ),
+          isFalse,
+        );
         await Future<void>.delayed(Duration.zero);
+        final timedOutPlayer = timeoutAdapter.latestPlayer;
+        expect(timedOutPlayer.disconnectCalls, equals(1));
+        expect(connections.last.connected, isFalse);
+        expect(connections.last.errorCode, equals('Initialization Error'));
 
-        expect(caps, hasLength(2));
-        expect(caps[0].canPlayOnDemand, isTrue);
-        expect(caps[1].canPlayOnDemand, isFalse);
-        expect(afterAccountErrCaps?.canPlayOnDemand, isFalse);
+        // A late `ready` from the torn-down player must be ignored.
+        final countBeforeLateReady = connections.length;
+        timedOutPlayer.events.onReady('stale_dev');
+        await Future<void>.delayed(Duration.zero);
+        expect(connections.length, equals(countBeforeLateReady));
 
-        expect(statuses, hasLength(5));
-        expect(statuses[0].isLoggedIn(), isTrue);
-        expect(statuses[1].isLoggedIn(), isTrue);
-        expect(statuses[2].isLoggedIn(), isFalse);
-        expect(statuses[2].shortMessage, equals('Account Error'));
-        expect(statuses[3].isLoggedIn(), isFalse);
-        expect(statuses[3].shortMessage, equals('Authentication Error'));
-        expect(statuses[4].isLoggedIn(), isFalse);
-        expect(statuses[4].shortMessage, equals('Not Logged In'));
+        // 2. Early account_error during connect aborts immediately without
+        // waiting for timeout or emitting a duplicate Initialization Error.
+        timeoutAdapter.onConnect = (handle) {
+          unawaited(
+            Future<void>.microtask(
+              () => handle.events.onAccountError('Free account'),
+            ),
+          );
+        };
+        expect(
+          await timeoutPlugin.connectToSpotifyRemote(
+            clientId: 'client_web',
+            redirectUrl: 'https://example.com/callback',
+            accessToken: 'ext_token',
+          ),
+          isFalse,
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(timeoutAdapter.latestPlayer.disconnectCalls, equals(1));
+        expect(connections.last.errorCode, equals('Account Error'));
 
-        await capSub.cancel();
-        await statusSub.cancel();
+        await connSub.cancel();
       },
     );
   });

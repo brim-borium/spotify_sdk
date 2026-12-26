@@ -184,7 +184,7 @@ No `AppDelegate.swift` or `SceneDelegate.swift` edits are required; `SpotifySdkP
 </html>
 ```
 
-3. Run local dev on the matching loopback host: `flutter run -d chrome --web-hostname 127.0.0.1 --web-port 8080`. Do **not** define a stub `window.onSpotifyWebPlaybackSDKReady` in `web/index.html`; `WebSdkLoader` injects `spotify-player.js` automatically.
+3. Run local dev on the matching loopback host: `flutter run -d chrome --web-hostname 127.0.0.1 --web-port 8080`. Do **not** define a stub `window.onSpotifyWebPlaybackSDKReady` in `web/index.html`; `spotify_sdk_web` (`WebPlaybackSession`) injects `spotify-player.js` automatically when connecting.
 
 </details>
 

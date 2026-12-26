@@ -12,12 +12,17 @@ import 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.da
 /// [http.Client].
 class SpotifyWebApiClient {
   /// Creates a [SpotifyWebApiClient].
+  ///
+  /// Call [close] when disposing an instance that allocated its own internal
+  /// [http.Client] or [SpotifyAuthClient].
   new({
     SpotifyAccessTokenProvider? tokenProvider,
     http.Client? httpClient,
     SpotifyConnectApiClient? connectApiClient,
     Logger? logger,
-  }) : _tokenProvider =
+  }) : _ownsTokenProvider = tokenProvider == null,
+       _ownsHttpClient = httpClient == null,
+       _tokenProvider =
            tokenProvider ??
            SpotifyAuthClient(tokenStore: const BrowserSpotifyTokenStore()),
        _httpClient = httpClient ?? http.Client(),
@@ -30,12 +35,35 @@ class SpotifyWebApiClient {
         );
   }
 
+  final bool _ownsTokenProvider;
+  final bool _ownsHttpClient;
   final SpotifyAccessTokenProvider _tokenProvider;
   final http.Client _httpClient;
   final Logger _logger;
   late final SpotifyConnectApiClient _connectApiClient;
 
-  static const String _playerBaseUrl = 'https://api.spotify.com/v1/me/player';
+  static const String _apiHost = 'api.spotify.com';
+  static const String _playerBasePath = '/v1/me/player';
+
+  /// Closes any [http.Client] or [SpotifyAuthClient] allocated internally by
+  /// this client.
+  ///
+  /// Externally supplied clients are left open for the caller to manage.
+  void close() {
+    if (_ownsHttpClient) {
+      _httpClient.close();
+    }
+    if (_ownsTokenProvider && _tokenProvider is SpotifyAuthClient) {
+      _tokenProvider.close();
+    }
+  }
+
+  Uri _playerUri([String subpath = '', Map<String, String>? queryParameters]) =>
+      Uri.https(
+        _apiHost,
+        subpath.isEmpty ? _playerBasePath : '$_playerBasePath/$subpath',
+        queryParameters,
+      );
 
   String _requireDeviceId(String? deviceId) {
     if (deviceId == null || deviceId.isEmpty) {
@@ -58,7 +86,7 @@ class SpotifyWebApiClient {
         body['context_uri'] = uri;
       }
     }
-    final url = Uri.parse('$_playerBaseUrl/play?device_id=$activeDeviceId');
+    final url = _playerUri('play', {'device_id': activeDeviceId});
     await _connectApiClient.sendAuthorizedRequest(
       send: (headers) =>
           _httpClient.put(url, headers: headers, body: jsonEncode(body)),
@@ -75,9 +103,10 @@ class SpotifyWebApiClient {
   /// device [deviceId].
   Future<void> queue({required String? uri, required String? deviceId}) async {
     final activeDeviceId = _requireDeviceId(deviceId);
-    final url = Uri.parse(
-      '$_playerBaseUrl/queue?uri=${Uri.encodeComponent(uri ?? '')}&device_id=$activeDeviceId',
-    );
+    final url = _playerUri('queue', {
+      'uri': uri ?? '',
+      'device_id': activeDeviceId,
+    });
     await _connectApiClient.sendAuthorizedRequest(
       send: (headers) => _httpClient.post(url, headers: headers),
       domain: SpotifyErrorDomain.playback,
@@ -92,7 +121,7 @@ class SpotifyWebApiClient {
   /// Pauses playback on player device [deviceId].
   Future<void> pause({required String? deviceId}) async {
     final activeDeviceId = _requireDeviceId(deviceId);
-    final url = Uri.parse('$_playerBaseUrl/pause?device_id=$activeDeviceId');
+    final url = _playerUri('pause', {'device_id': activeDeviceId});
     await _connectApiClient.sendAuthorizedRequest(
       send: (headers) => _httpClient.put(url, headers: headers),
       domain: SpotifyErrorDomain.playback,
@@ -107,7 +136,7 @@ class SpotifyWebApiClient {
   /// Resumes playback on player device [deviceId].
   Future<void> resume({required String? deviceId}) async {
     final activeDeviceId = _requireDeviceId(deviceId);
-    final url = Uri.parse('$_playerBaseUrl/play?device_id=$activeDeviceId');
+    final url = _playerUri('play', {'device_id': activeDeviceId});
     await _connectApiClient.sendAuthorizedRequest(
       send: (headers) => _httpClient.put(url, headers: headers),
       domain: SpotifyErrorDomain.playback,
@@ -125,9 +154,10 @@ class SpotifyWebApiClient {
     required String? deviceId,
   }) async {
     final activeDeviceId = _requireDeviceId(deviceId);
-    final url = Uri.parse(
-      '$_playerBaseUrl/seek?position_ms=$positionedMilliseconds&device_id=$activeDeviceId',
-    );
+    final url = _playerUri('seek', {
+      'position_ms': '$positionedMilliseconds',
+      'device_id': activeDeviceId,
+    });
     await _connectApiClient.sendAuthorizedRequest(
       send: (headers) => _httpClient.put(url, headers: headers),
       domain: SpotifyErrorDomain.playback,
@@ -142,7 +172,7 @@ class SpotifyWebApiClient {
   /// Skips to the next track on player device [deviceId].
   Future<void> skipNext({required String? deviceId}) async {
     final activeDeviceId = _requireDeviceId(deviceId);
-    final url = Uri.parse('$_playerBaseUrl/next?device_id=$activeDeviceId');
+    final url = _playerUri('next', {'device_id': activeDeviceId});
     await _connectApiClient.sendAuthorizedRequest(
       send: (headers) => _httpClient.post(url, headers: headers),
       domain: SpotifyErrorDomain.playback,
@@ -157,7 +187,7 @@ class SpotifyWebApiClient {
   /// Skips to the previous track on player device [deviceId].
   Future<void> skipPrevious({required String? deviceId}) async {
     final activeDeviceId = _requireDeviceId(deviceId);
-    final url = Uri.parse('$_playerBaseUrl/previous?device_id=$activeDeviceId');
+    final url = _playerUri('previous', {'device_id': activeDeviceId});
     await _connectApiClient.sendAuthorizedRequest(
       send: (headers) => _httpClient.post(url, headers: headers),
       domain: SpotifyErrorDomain.playback,
@@ -176,9 +206,10 @@ class SpotifyWebApiClient {
   }) async {
     final activeDeviceId = _requireDeviceId(deviceId);
     final state = (shuffleEnabled ?? true).toString();
-    final url = Uri.parse(
-      '$_playerBaseUrl/shuffle?state=$state&device_id=$activeDeviceId',
-    );
+    final url = _playerUri('shuffle', {
+      'state': state,
+      'device_id': activeDeviceId,
+    });
     await _connectApiClient.sendAuthorizedRequest(
       send: (headers) => _httpClient.put(url, headers: headers),
       domain: SpotifyErrorDomain.playback,
@@ -208,9 +239,10 @@ class SpotifyWebApiClient {
         state = 'off';
     }
 
-    final url = Uri.parse(
-      '$_playerBaseUrl/repeat?state=$state&device_id=$activeDeviceId',
-    );
+    final url = _playerUri('repeat', {
+      'state': state,
+      'device_id': activeDeviceId,
+    });
     await _connectApiClient.sendAuthorizedRequest(
       send: (headers) => _httpClient.put(url, headers: headers),
       domain: SpotifyErrorDomain.playback,
@@ -236,7 +268,7 @@ class SpotifyWebApiClient {
         'context_uri': spotifyUri,
       'offset': {'position': trackIndex},
     };
-    final url = Uri.parse('$_playerBaseUrl/play?device_id=$activeDeviceId');
+    final url = _playerUri('play', {'device_id': activeDeviceId});
     await _connectApiClient.sendAuthorizedRequest(
       send: (headers) =>
           _httpClient.put(url, headers: headers, body: jsonEncode(body)),
@@ -252,7 +284,7 @@ class SpotifyWebApiClient {
   /// Switches playback to local web player device [deviceId].
   Future<void> switchToLocalDevice({required String? deviceId}) async {
     final activeDeviceId = _requireDeviceId(deviceId);
-    final url = Uri.parse(_playerBaseUrl);
+    final url = _playerUri();
     await _connectApiClient.sendAuthorizedRequest(
       send: (headers) => _httpClient.put(
         url,
