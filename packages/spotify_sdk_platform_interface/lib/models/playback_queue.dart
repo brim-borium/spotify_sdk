@@ -2,15 +2,14 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:json_annotation/json_annotation.dart';
 import 'package:meta/meta.dart';
 import 'package:spotify_sdk_platform_interface/models/track.dart';
-import 'package:spotify_sdk_platform_interface/src/web_api_track_parser.dart';
 
 part 'playback_queue.g.dart';
 
 Track? _nullableTrackFromJson(Object? json) =>
-    json is Map<String, dynamic> ? parseWebApiTrack(json) : null;
+    json is Map<String, dynamic> ? Track.fromJson(json) : null;
 
 List<Track> _trackListFromJson(Object? json) => json is List
-    ? json.whereType<Map<String, dynamic>>().map(parseWebApiTrack).toList()
+    ? json.whereType<Map<String, dynamic>>().map(Track.fromJson).toList()
     : const [];
 
 /// The user's current playback queue returned by `GET /v1/me/player/queue`.

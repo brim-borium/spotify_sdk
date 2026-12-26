@@ -17,7 +17,6 @@ import 'package:spotify_sdk_web/src/player/web_playback_session.dart';
 export 'package:spotify_sdk_auth/spotify_sdk_auth.dart';
 export 'package:spotify_sdk_platform_interface/enums/image_dimension_enum.dart';
 export 'package:spotify_sdk_platform_interface/enums/repeat_mode_enum.dart';
-export 'package:spotify_sdk_platform_interface/extensions/image_dimension_extension.dart';
 export 'package:spotify_sdk_web/src/api/spotify_web_api_client.dart';
 export 'package:spotify_sdk_web/src/auth/browser_window_adapter.dart';
 export 'package:spotify_sdk_web/src/interop/web_playback_sdk.dart';

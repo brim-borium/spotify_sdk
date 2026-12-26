@@ -1,23 +1,30 @@
-/// Holds the values from the spotify api for supported Podcast playback speeds
+/// Holds the values from the Spotify API for supported podcast playback speeds.
 enum PodcastPlaybackSpeed {
-  /// 0.5 x playback speed
-  playbackSpeed_50,
+  /// 0.5x playback speed.
+  playbackSpeed_50(50),
 
-  /// 0.8 x playback speed
-  playbackSpeed_80,
+  /// 0.8x playback speed.
+  playbackSpeed_80(80),
 
-  /// 1 x playback speed
-  playbackSpeed_100,
+  /// 1.0x playback speed.
+  playbackSpeed_100(100),
 
-  /// 1.2 x playback speed
-  playbackSpeed_120,
+  /// 1.2x playback speed.
+  playbackSpeed_120(120),
 
-  /// 1.5 x playback speed
-  playbackSpeed_150,
+  /// 1.5x playback speed.
+  playbackSpeed_150(150),
 
-  /// 2 x playback speed
-  playbackSpeed_200,
+  /// 2.0x playback speed.
+  playbackSpeed_200(200),
 
-  /// 3 x playback speed
-  playbackSpeed_300,
+  /// 3.0x playback speed.
+  playbackSpeed_300(300);
+
+  /// Creates a [PodcastPlaybackSpeed] with its percentage [value].
+  new(this.value);
+
+  /// Playback speed percentage (for example `100` for `1.0x`, `150` for
+  /// `1.5x`).
+  final int value;
 }

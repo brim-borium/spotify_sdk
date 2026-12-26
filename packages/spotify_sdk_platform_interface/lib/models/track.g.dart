@@ -6,21 +6,6 @@ part of 'track.dart';
 // JsonSerializableGenerator
 // **************************************************************************
 
-Track _$TrackFromJson(Map<String, dynamic> json) => Track(
-  Album.fromJson(json['album'] as Map<String, dynamic>),
-  Artist.fromJson(json['artist'] as Map<String, dynamic>),
-  (json['artists'] as List<dynamic>)
-      .map((e) => Artist.fromJson(e as Map<String, dynamic>))
-      .toList(),
-  (_readDuration(json, 'duration_ms') as num).toInt(),
-  ImageUri.fromJson(_readImageUri(json, 'image_id') as Map<String, dynamic>),
-  json['name'] as String,
-  json['uri'] as String,
-  _readLinkedFromUri(json, 'linked_from_uri') as String?,
-  isEpisode: _readIsEpisode(json, 'is_episode') as bool,
-  isPodcast: _readIsPodcast(json, 'is_podcast') as bool,
-);
-
 Map<String, dynamic> _$TrackToJson(Track instance) => <String, dynamic>{
   'album': instance.album,
   'artist': instance.artist,
