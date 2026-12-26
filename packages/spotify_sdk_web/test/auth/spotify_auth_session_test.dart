@@ -493,14 +493,8 @@ void main() {
 
       expect(fake.lastExpectedState, equals('bridge_state'));
       expect(result.effectiveRedirectUri, equals(redirect));
-      expect(
-        result.callbackUri!.queryParameters['code'],
-        equals('bridged_code'),
-      );
-      expect(
-        result.callbackUri!.queryParameters['state'],
-        equals('bridge_state'),
-      );
+      expect(result.authorizationCode, equals('bridged_code'));
+      expect(result.state, equals('bridge_state'));
     });
 
     group('BrowserWindowAdapter', () {

@@ -47,39 +47,62 @@ class SpotifyAuthorizationRequest {
 }
 
 /// Result returned by a [SpotifyOAuthAdapter] after completing user consent.
-class SpotifyAuthorizationResult {
-  /// Creates a [SpotifyAuthorizationResult] carrying the full redirect
+///
+/// Either a [SpotifyCallbackAuthorizationResult] carrying the full redirect
+/// callback URI, or a [SpotifyCodeAuthorizationResult] carrying a pre-parsed
+/// authorization code returned directly by a native or popup adapter.
+sealed class SpotifyAuthorizationResult {
+  /// Creates a [SpotifyCallbackAuthorizationResult] carrying the full redirect
   /// [callbackUri] received from Spotify.
-  const new({required Uri this.callbackUri, required this.effectiveRedirectUri})
-    : authorizationCode = null,
-      state = null;
+  const factory({required Uri callbackUri, required Uri effectiveRedirectUri}) =
+      SpotifyCallbackAuthorizationResult;
 
-  /// Creates a [SpotifyAuthorizationResult] carrying a pre-parsed
-  /// [authorizationCode] and optional [state] (for native SDKs such as
-  /// Android `AuthorizationClient` that return parsed response fields instead
-  /// of a raw redirect URI).
-  const new code({
-    required String this.authorizationCode,
-    required this.effectiveRedirectUri,
-    this.state,
-  }) : callbackUri = null;
+  const new _({required this.effectiveRedirectUri});
 
-  /// The full callback URI received from Spotify containing `code` / `error`
-  /// and `state` query parameters, when returned by a URI-based adapter.
-  final Uri? callbackUri;
-
-  /// The pre-parsed OAuth authorization code returned directly by a native SDK
-  /// adapter, when [callbackUri] is not available.
-  final String? authorizationCode;
-
-  /// Optional CSRF `state` returned alongside [authorizationCode] by a native
-  /// SDK adapter.
-  final String? state;
+  /// Creates a [SpotifyCodeAuthorizationResult] carrying a pre-parsed
+  /// [authorizationCode] and optional [state] (for adapters such as Android
+  /// `AuthorizationClient` or browser popup callbacks that return parsed
+  /// response fields instead of a raw redirect URI).
+  const factory code({
+    required String authorizationCode,
+    required Uri effectiveRedirectUri,
+    String? state,
+  }) = SpotifyCodeAuthorizationResult;
 
   /// The exact `redirect_uri` sent to Spotify's `/authorize` endpoint (for
   /// example, including the bound ephemeral loopback port on desktop), which
   /// must match the `redirect_uri` sent during code exchange.
   final Uri effectiveRedirectUri;
+}
+
+/// A [SpotifyAuthorizationResult] carrying the full redirect [callbackUri]
+/// received from Spotify.
+final class SpotifyCallbackAuthorizationResult
+    extends SpotifyAuthorizationResult {
+  /// Creates a [SpotifyCallbackAuthorizationResult].
+  const new({required this.callbackUri, required super.effectiveRedirectUri})
+    : super._();
+
+  /// The full callback URI received from Spotify containing `code` / `error`
+  /// and `state` query parameters.
+  final Uri callbackUri;
+}
+
+/// A [SpotifyAuthorizationResult] carrying a pre-parsed [authorizationCode]
+/// and optional CSRF [state].
+final class SpotifyCodeAuthorizationResult extends SpotifyAuthorizationResult {
+  /// Creates a [SpotifyCodeAuthorizationResult].
+  const new({
+    required this.authorizationCode,
+    required super.effectiveRedirectUri,
+    this.state,
+  }) : super._();
+
+  /// The pre-parsed OAuth authorization code returned directly by the adapter.
+  final String authorizationCode;
+
+  /// Optional CSRF `state` returned alongside [authorizationCode].
+  final String? state;
 }
 
 /// Pluggable platform adapter responsible for presenting Spotify's OAuth

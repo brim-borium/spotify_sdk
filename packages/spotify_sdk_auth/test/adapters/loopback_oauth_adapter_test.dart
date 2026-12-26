@@ -84,11 +84,11 @@ void main() {
         expect(result.effectiveRedirectUri.port, greaterThan(0));
         expect(result.effectiveRedirectUri.path, equals('/callback'));
         expect(
-          result.callbackUri!.queryParameters['code'],
+          result.callbackUri.queryParameters['code'],
           equals('ephemeral_code'),
         );
         expect(
-          result.callbackUri!.queryParameters['state'],
+          result.callbackUri.queryParameters['state'],
           equals('state_abc'),
         );
       },
@@ -127,7 +127,7 @@ void main() {
 
       expect(result.effectiveRedirectUri.path, equals('/'));
       expect(
-        result.callbackUri!.queryParameters['error'],
+        result.callbackUri.queryParameters['error'],
         equals('access_denied'),
       );
     });
@@ -166,7 +166,7 @@ void main() {
 
       expect(result.effectiveRedirectUri.port, equals(freePort));
       expect(
-        result.callbackUri!.queryParameters['code'],
+        result.callbackUri.queryParameters['code'],
         equals('fixed_port_code'),
       );
     });

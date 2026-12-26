@@ -182,6 +182,31 @@ class SpotifyAuthClient implements SpotifyAccessTokenProvider {
     });
   }
 
+  /// Validates [clientId] and [redirectUrl] using the canonical PKCE rules,
+  /// returning the trimmed client ID and validated redirect [Uri].
+  ///
+  /// Throws [SpotifyAuthenticationException] with `code: 'authenticationError'`
+  /// when [clientId] is blank, or `code: 'invalid_redirect_uri'` when
+  /// [redirectUrl] fails [RedirectUriValidator.validate].
+  static ({String clientId, Uri redirectUri}) validateCredentials({
+    required String clientId,
+    required String redirectUrl,
+  }) {
+    final trimmedClientId = clientId.trim();
+    if (trimmedClientId.isEmpty) {
+      throw const SpotifyAuthenticationException(
+        'Client ID must not be empty.',
+        code: 'authenticationError',
+      );
+    }
+
+    final validatedRedirectUri = RedirectUriValidator.validate(redirectUrl);
+    return (clientId: trimmedClientId, redirectUri: validatedRedirectUri);
+  }
+
+  static String? _resolveScopes(String? scopes) =>
+      scopes == null ? defaultScopes : SpotifyPkce.normalizeScopes(scopes);
+
   /// Builds the Spotify `/authorize` URI for the given parameters.
   ///
   /// When [scopes] is `null`, falls back to [defaultScopes]. When [scopes] is
@@ -195,17 +220,30 @@ class SpotifyAuthClient implements SpotifyAccessTokenProvider {
     String? scopes,
     String? codeChallenge,
     bool showDialog = false,
+  }) => _buildAuthorizationUriWithResolvedScopes(
+    clientId: clientId,
+    redirectUri: redirectUri,
+    state: state,
+    resolvedScopes: _resolveScopes(scopes),
+    codeChallenge: codeChallenge,
+    showDialog: showDialog,
+  );
+
+  Uri _buildAuthorizationUriWithResolvedScopes({
+    required String clientId,
+    required Uri redirectUri,
+    required String state,
+    required String? resolvedScopes,
+    String? codeChallenge,
+    bool showDialog = false,
   }) {
-    final effectiveScopes = scopes == null
-        ? defaultScopes
-        : SpotifyPkce.normalizeScopes(scopes);
     final params = <String, String>{
       'client_id': clientId,
       'redirect_uri': redirectUri.toString(),
       'response_type': 'code',
       'state': state,
-      if (effectiveScopes != null && effectiveScopes.isNotEmpty)
-        'scope': effectiveScopes,
+      if (resolvedScopes != null && resolvedScopes.isNotEmpty)
+        'scope': resolvedScopes,
       if (showDialog) 'show_dialog': 'true',
     };
 
@@ -230,15 +268,10 @@ class SpotifyAuthClient implements SpotifyAccessTokenProvider {
     bool prefersEphemeralSession = false,
     SpotifyOAuthAdapter? adapter,
   }) async {
-    final trimmedClientId = clientId.trim();
-    if (trimmedClientId.isEmpty) {
-      throw const SpotifyAuthenticationException(
-        'Client ID must not be empty.',
-        code: 'authenticationError',
-      );
-    }
-
-    final validatedRedirectUri = RedirectUriValidator.validate(redirectUrl);
+    final credentials = validateCredentials(
+      clientId: clientId,
+      redirectUrl: redirectUrl,
+    );
     final effectiveAdapter = adapter ?? _oauthAdapter;
     if (effectiveAdapter == null) {
       throw const SpotifyAuthenticationException(
@@ -249,27 +282,26 @@ class SpotifyAuthClient implements SpotifyAccessTokenProvider {
 
     final pkce = SpotifyPkce.createPair(random: _random);
     final state = SpotifyPkce.createAuthState(random: _random);
-    final effectiveScopes = scopes == null
-        ? defaultScopes
-        : SpotifyPkce.normalizeScopes(scopes);
+    final effectiveScopes = _resolveScopes(scopes);
 
     final authResult = await effectiveAdapter.authorize(
       SpotifyAuthorizationRequest(
-        clientId: trimmedClientId,
-        redirectUri: validatedRedirectUri,
+        clientId: credentials.clientId,
+        redirectUri: credentials.redirectUri,
         pkce: pkce,
         state: state,
         scopes: effectiveScopes,
         showDialog: showDialog,
         prefersEphemeralSession: prefersEphemeralSession,
-        buildAuthorizationUri: (effectiveRedirectUri) => buildAuthorizationUri(
-          clientId: trimmedClientId,
-          redirectUri: effectiveRedirectUri,
-          state: state,
-          scopes: effectiveScopes ?? '',
-          codeChallenge: pkce.codeChallenge,
-          showDialog: showDialog,
-        ),
+        buildAuthorizationUri: (effectiveRedirectUri) =>
+            _buildAuthorizationUriWithResolvedScopes(
+              clientId: credentials.clientId,
+              redirectUri: effectiveRedirectUri,
+              state: state,
+              resolvedScopes: effectiveScopes,
+              codeChallenge: pkce.codeChallenge,
+              showDialog: showDialog,
+            ),
       ),
     );
 
@@ -279,7 +311,7 @@ class SpotifyAuthClient implements SpotifyAccessTokenProvider {
     );
 
     final token = await exchangeAuthCode(
-      clientId: trimmedClientId,
+      clientId: credentials.clientId,
       redirectUrl: authResult.effectiveRedirectUri.toString(),
       authCode: authCode,
       codeVerifier: pkce.codeVerifier,
@@ -293,33 +325,33 @@ class SpotifyAuthClient implements SpotifyAccessTokenProvider {
     required SpotifyAuthorizationResult result,
     required String expectedState,
   }) {
-    final callbackUri = result.callbackUri;
-    if (callbackUri != null) {
-      return SpotifyPkce.parseCallbackUri(
-        callbackUri: callbackUri,
-        expectedState: expectedState,
-      );
-    }
+    switch (result) {
+      case SpotifyCallbackAuthorizationResult(:final callbackUri):
+        return SpotifyPkce.parseCallbackUri(
+          callbackUri: callbackUri,
+          expectedState: expectedState,
+        );
+      case SpotifyCodeAuthorizationResult(
+        :final authorizationCode,
+        :final state,
+      ):
+        if (authorizationCode.isEmpty) {
+          throw const SpotifyAuthenticationException(
+            'Missing authorization code in Spotify callback.',
+            code: 'missing_code',
+          );
+        }
 
-    final code = result.authorizationCode;
-    if (code == null || code.isEmpty) {
-      throw const SpotifyAuthenticationException(
-        'Missing authorization code in Spotify callback.',
-        code: 'missing_code',
-      );
-    }
+        if (state != null && state.isNotEmpty && state != expectedState) {
+          throw const SpotifyAuthenticationException(
+            'OAuth state mismatch. Possible CSRF or stale authorization '
+            'response.',
+            code: 'invalid_state',
+          );
+        }
 
-    final returnedState = result.state;
-    if (returnedState != null &&
-        returnedState.isNotEmpty &&
-        returnedState != expectedState) {
-      throw const SpotifyAuthenticationException(
-        'OAuth state mismatch. Possible CSRF or stale authorization response.',
-        code: 'invalid_state',
-      );
+        return authorizationCode;
     }
-
-    return code;
   }
 
   /// Exchanges an OAuth authorization [authCode] and PKCE [codeVerifier] for a

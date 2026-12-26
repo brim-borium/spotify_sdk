@@ -697,8 +697,16 @@ class _PigeonOAuthAdapter implements SpotifyOAuthAdapter {
       );
     }
 
+    final code = result.code;
+    if (code == null || code.isEmpty) {
+      throw const SpotifyAuthenticationException(
+        'Missing authorization code in Spotify callback.',
+        code: 'missing_code',
+      );
+    }
+
     return SpotifyAuthorizationResult.code(
-      authorizationCode: result.code ?? '',
+      authorizationCode: code,
       effectiveRedirectUri: request.redirectUri,
       state: result.state,
     );

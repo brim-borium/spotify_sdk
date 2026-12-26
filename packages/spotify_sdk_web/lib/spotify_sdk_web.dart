@@ -192,13 +192,10 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     _logger.i('Connecting to Spotify...');
     final scopes = scope ?? defaultScopes;
 
-    if (clientId.trim().isEmpty) {
-      throw const SpotifyAuthenticationException(
-        'Client ID must not be empty.',
-        code: 'authenticationError',
-      );
-    }
-    RedirectUriValidator.validate(redirectUrl);
+    SpotifyAuthClient.validateCredentials(
+      clientId: clientId,
+      redirectUrl: redirectUrl,
+    );
 
     connectionStatusEventController.add(
       const ConnectionStatus(
@@ -267,7 +264,6 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     required String redirectUrl,
     String? scope,
     bool showDialog = false,
-    bool prefersEphemeralSession = false,
   }) async {
     _externalAccessToken = null;
     final token = await _authSession.authorize(
@@ -275,7 +271,6 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
       redirectUrl: redirectUrl,
       scopes: scope ?? defaultScopes,
       showDialog: showDialog,
-      prefersEphemeralSession: prefersEphemeralSession,
     );
     userStateEventController.add(
       UserStatus(0, 'OK', 'User authenticated with Spotify'),
@@ -297,7 +292,6 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
       redirectUrl: redirectUrl,
       scope: scope,
       showDialog: showDialog,
-      prefersEphemeralSession: prefersEphemeralSession,
     ),
   );
 

@@ -703,6 +703,42 @@ void main() {
       },
     );
 
+    test('validateCredentials trims clientId and validates redirectUrl', () {
+      final creds = SpotifyAuthClient.validateCredentials(
+        clientId: '  cid_123  ',
+        redirectUrl: 'spotify-sdk://auth',
+      );
+      expect(creds.clientId, equals('cid_123'));
+      expect(creds.redirectUri, equals(Uri.parse('spotify-sdk://auth')));
+
+      expect(
+        () => SpotifyAuthClient.validateCredentials(
+          clientId: '   ',
+          redirectUrl: 'spotify-sdk://auth',
+        ),
+        throwsA(
+          isA<SpotifyAuthenticationException>().having(
+            (e) => e.code,
+            'code',
+            'authenticationError',
+          ),
+        ),
+      );
+      expect(
+        () => SpotifyAuthClient.validateCredentials(
+          clientId: 'cid_123',
+          redirectUrl: '',
+        ),
+        throwsA(
+          isA<SpotifyAuthenticationException>().having(
+            (e) => e.code,
+            'code',
+            'invalid_redirect_uri',
+          ),
+        ),
+      );
+    });
+
     test(
       'matchesStoredAccessToken checks stored token without triggering refresh',
       () async {

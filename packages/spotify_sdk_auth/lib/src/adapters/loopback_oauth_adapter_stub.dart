@@ -35,7 +35,7 @@ class LoopbackOAuthAdapter implements SpotifyOAuthAdapter {
   final String? errorHtml;
 
   @override
-  Future<SpotifyAuthorizationResult> authorize(
+  Future<SpotifyCallbackAuthorizationResult> authorize(
     SpotifyAuthorizationRequest request,
   ) {
     throw UnsupportedError(

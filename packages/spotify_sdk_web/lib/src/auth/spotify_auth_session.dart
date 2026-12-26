@@ -136,14 +136,12 @@ class SpotifyAuthSession implements SpotifyAccessTokenProvider {
     required String redirectUrl,
     String? scopes,
     bool showDialog = false,
-    bool prefersEphemeralSession = false,
   }) async {
     final token = await _authClient.authorize(
       clientId: clientId,
       redirectUrl: redirectUrl,
       scopes: scopes ?? defaultScopes,
       showDialog: showDialog,
-      prefersEphemeralSession: prefersEphemeralSession,
     );
     _currentToken = token;
     return token;
