@@ -130,6 +130,42 @@ final class SpotifySessionAndRoutingTests: XCTestCase {
         )
     }
 
+    // MARK: - RemoteManager.connect redirect validation
+
+    func testConnectRejectsInsecureHttpAndUndeclaredCustomSchemeBeforeLaunchingSpotify() {
+        var factoryCalls = 0
+        let remoteManager = RemoteManager(
+            appRemoteFactory: { config in
+                factoryCalls += 1
+                return SpyAppRemote(configuration: config)
+            },
+            registeredURLSchemesProvider: { ["spotify-sdk"] }
+        )
+
+        var httpResult: Result<Bool, Error>?
+        remoteManager.connect(
+            request: makeConnectRequest(redirectUrl: "http://127.0.0.1:8080/")
+        ) { httpResult = $0 }
+        guard case .failure(let httpError) = httpResult,
+              let httpPigeon = httpError as? PigeonError else {
+            return XCTFail("Expected PigeonError for insecure http:// redirect")
+        }
+        XCTAssertEqual(httpPigeon.code, SpotifyErrorCode.authenticationError)
+        XCTAssertEqual(factoryCalls, 0)
+
+        var undeclaredResult: Result<Bool, Error>?
+        remoteManager.connect(
+            request: makeConnectRequest(redirectUrl: "unregistered-app://auth")
+        ) { undeclaredResult = $0 }
+        guard case .failure(let undeclaredError) = undeclaredResult,
+              let undeclaredPigeon = undeclaredError as? PigeonError else {
+            return XCTFail("Expected PigeonError for undeclared custom scheme")
+        }
+        XCTAssertEqual(undeclaredPigeon.code, SpotifyErrorCode.authenticationError)
+        XCTAssertTrue(undeclaredPigeon.message?.contains("CFBundleURLSchemes") == true)
+        XCTAssertEqual(factoryCalls, 0)
+    }
+
     // MARK: - RemoteManager.handleIncomingURL
 
     func testHandleIncomingURLSetsTokenAndConnectsAppRemote() {

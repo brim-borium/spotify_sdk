@@ -1191,6 +1191,24 @@ void main() {
       },
     );
 
+    test(
+      'Connect API auth failure logs once and explains PKCE authorize()',
+      () async {
+        await expectLater(
+          () => sdk.setVolume(0.5),
+          throwsA(
+            isA<SpotifyAuthenticationException>().having(
+              (e) => e.message,
+              'message',
+              contains('authorize()'),
+            ),
+          ),
+        );
+        expect(logger.errors, hasLength(1));
+        expect(logger.errors.single, startsWith('setVolume failed with:'));
+      },
+    );
+
     test('setName throws SpotifyUnimplementedException on mobile', () async {
       await expectLater(
         () => sdk.setName('Mobile Device'),

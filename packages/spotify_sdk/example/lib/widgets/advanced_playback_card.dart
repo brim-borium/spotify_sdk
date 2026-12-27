@@ -54,12 +54,16 @@ class _AdvancedPlaybackCardState extends State<AdvancedPlaybackCard> {
                     size: 20,
                   ),
                   SizedBox(width: 8),
-                  Text(
-                    'Advanced Playback Controls',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: SpotifyTheme.textDarkPrimary,
+                  Expanded(
+                    child: Text(
+                      'Advanced Playback Controls',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: SpotifyTheme.textDarkPrimary,
+                      ),
                     ),
                   ),
                 ],

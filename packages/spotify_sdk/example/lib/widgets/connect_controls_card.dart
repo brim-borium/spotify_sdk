@@ -40,6 +40,11 @@ class _ConnectControlsCardState extends State<ConnectControlsCard> {
             _dragVolume ?? widget.controller.volume ?? _fallbackVolume;
         final devices = widget.controller.devices;
         final queue = widget.controller.playbackQueue;
+        final needsPkceAuth = kIsWeb
+            ? (!widget.controller.hasPkceSession &&
+                  !widget.controller.isConnected)
+            : !widget.controller.hasPkceSession;
+        final canUseConnect = !needsPkceAuth;
 
         return Container(
           padding: const EdgeInsets.all(20),
@@ -59,24 +64,57 @@ class _ConnectControlsCardState extends State<ConnectControlsCard> {
                     size: 20,
                   ),
                   SizedBox(width: 8),
-                  Text(
-                    'Volume, Connect Devices & Queue',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: SpotifyTheme.textDarkPrimary,
+                  Expanded(
+                    child: Text(
+                      'Volume, Connect Devices & Queue',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: SpotifyTheme.textDarkPrimary,
+                      ),
                     ),
                   ),
                 ],
               ),
-              if (!kIsWeb && widget.controller.token == null) ...[
-                const SizedBox(height: 6),
-                const Text(
-                  'Tip: Tap "Authorize PKCE" above before using Connect '
-                  'devices, remote volume, or queue inspection on mobile.',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: SpotifyTheme.textDarkSecondary,
+              if (needsPkceAuth) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: SpotifyTheme.backgroundLight,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: SpotifyTheme.borderLight),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.key_rounded,
+                        size: 16,
+                        color: SpotifyTheme.pastelLavender,
+                      ),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          'Requires PKCE OAuth on mobile (separate from App '
+                          'Remote).',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: SpotifyTheme.textDarkSecondary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      TextButton(
+                        onPressed: widget.controller.isLoading
+                            ? null
+                            : () =>
+                                  unawaited(widget.controller.getAccessToken()),
+                        child: const Text('Authorize'),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -91,47 +129,55 @@ class _ConnectControlsCardState extends State<ConnectControlsCard> {
                     color: SpotifyTheme.textDarkSecondary,
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    'Volume (${(effectiveVolume * 100).round()}%)',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: SpotifyTheme.textDarkSecondary,
+                  Expanded(
+                    child: Text(
+                      'Volume (${(effectiveVolume * 100).round()}%)',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: SpotifyTheme.textDarkSecondary,
+                      ),
                     ),
                   ),
-                  const Spacer(),
                   TextButton(
-                    onPressed: () => unawaited(widget.controller.getVolume()),
+                    onPressed: canUseConnect
+                        ? () => unawaited(widget.controller.getVolume())
+                        : null,
                     child: const Text('Read'),
                   ),
                 ],
               ),
               Slider(
                 value: effectiveVolume.clamp(0.0, 1.0),
-                onChanged: (value) {
-                  setState(() {
-                    _dragVolume = value;
-                  });
-                },
-                onChangeEnd: (value) {
-                  final previous = _fallbackVolume;
-                  _fallbackVolume = value;
-                  unawaited(
-                    widget.controller.setVolume(value).then((ok) {
-                      if (!mounted) {
-                        return;
+                onChanged: canUseConnect
+                    ? (value) {
+                        setState(() {
+                          _dragVolume = value;
+                        });
                       }
-                      setState(() {
-                        if (!ok) {
-                          _fallbackVolume = previous;
-                        }
-                        if (_dragVolume == value) {
-                          _dragVolume = null;
-                        }
-                      });
-                    }),
-                  );
-                },
+                    : null,
+                onChangeEnd: canUseConnect
+                    ? (value) {
+                        final previous = _fallbackVolume;
+                        _fallbackVolume = value;
+                        unawaited(
+                          widget.controller.setVolume(value).then((ok) {
+                            if (!mounted) {
+                              return;
+                            }
+                            setState(() {
+                              if (!ok) {
+                                _fallbackVolume = previous;
+                              }
+                              if (_dragVolume == value) {
+                                _dragVolume = null;
+                              }
+                            });
+                          }),
+                        );
+                      }
+                    : null,
               ),
 
               const SizedBox(height: 12),
@@ -142,13 +188,17 @@ class _ConnectControlsCardState extends State<ConnectControlsCard> {
                 runSpacing: 8,
                 children: [
                   OutlinedButton.icon(
-                    onPressed: () =>
-                        unawaited(widget.controller.getAvailableDevices()),
+                    onPressed: canUseConnect
+                        ? () =>
+                              unawaited(widget.controller.getAvailableDevices())
+                        : null,
                     icon: const Icon(Icons.devices_rounded),
                     label: const Text('Fetch Devices'),
                   ),
                   OutlinedButton.icon(
-                    onPressed: () => unawaited(widget.controller.getQueue()),
+                    onPressed: canUseConnect
+                        ? () => unawaited(widget.controller.getQueue())
+                        : null,
                     icon: const Icon(Icons.queue_music_rounded),
                     label: const Text('Inspect Queue'),
                   ),

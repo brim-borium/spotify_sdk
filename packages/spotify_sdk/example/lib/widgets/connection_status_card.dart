@@ -23,6 +23,7 @@ class ConnectionStatusCard extends StatelessWidget {
         final state = controller.connectionState;
         final isConnected = state == SpotifyConnectionState.connected;
         final token = controller.token;
+        final hasPkceSession = controller.hasPkceSession;
 
         final (badgeLabel, badgeColor) = switch (state) {
           SpotifyConnectionState.connected => (
@@ -121,7 +122,40 @@ class ConnectionStatusCard extends StatelessWidget {
                 ],
               ),
 
-              const SizedBox(height: 16),
+              const SizedBox(height: 10),
+
+              // PKCE OAuth Session Status Pill (independent of App Remote IPC)
+              Row(
+                children: [
+                  Icon(
+                    hasPkceSession
+                        ? Icons.verified_user_rounded
+                        : Icons.lock_outline_rounded,
+                    size: 14,
+                    color: hasPkceSession
+                        ? SpotifyTheme.successPastel
+                        : SpotifyTheme.textDarkSecondary,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      hasPkceSession
+                          ? 'PKCE Auth: AUTHORIZED'
+                          : 'PKCE Auth: NOT AUTHORIZED (required for '
+                                'Connect/Volume/Queue)',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: hasPkceSession
+                            ? SpotifyTheme.successPastel
+                            : SpotifyTheme.textDarkSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 14),
 
               // Connect / Disconnect & PKCE Authorize Buttons
               Row(
@@ -180,7 +214,7 @@ class ConnectionStatusCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: controller.isLoading
+                      onPressed: (controller.isLoading || !hasPkceSession)
                           ? null
                           : () => unawaited(
                               controller.getValidAccessToken(
@@ -197,9 +231,24 @@ class ConnectionStatusCard extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: controller.isLoading
+                      onPressed: (controller.isLoading || !hasPkceSession)
                           ? null
-                          : () => unawaited(controller.clearAuth()),
+                          : () => unawaited(
+                              controller.clearAuth().then((cleared) {
+                                if (!cleared || !context.mounted) {
+                                  return;
+                                }
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'PKCE auth session cleared '
+                                      '(App Remote unchanged)',
+                                    ),
+                                    duration: Duration(seconds: 2),
+                                  ),
+                                );
+                              }),
+                            ),
                       icon: const Icon(
                         Icons.logout_rounded,
                         color: SpotifyTheme.errorPastel,

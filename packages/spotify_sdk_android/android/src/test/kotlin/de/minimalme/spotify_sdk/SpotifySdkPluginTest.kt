@@ -3,6 +3,8 @@ package de.minimalme.spotify_sdk
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
+import android.content.pm.ResolveInfo
 import android.graphics.Bitmap
 import com.spotify.android.appremote.api.AppRemote
 import com.spotify.android.appremote.api.ConnectApi
@@ -846,6 +848,81 @@ class SpotifySdkPluginTest {
     }
 
     @Test
+    fun authHandlerPreValidatesRedirectUriBeforeLaunchingLoginActivity() {
+        val dummyActivity = Activity()
+        var allowRedirect = false
+        val launchedRequests = mutableListOf<AuthorizationRequest>()
+
+        val authHandler = AuthHandler(
+            activityProvider = { dummyActivity },
+            loginActivityLauncher = { _, _, req -> launchedRequests.add(req) },
+            redirectUriValidator = { _, redirectUri ->
+                assertEquals("http://127.0.0.1:8080/", redirectUri)
+                allowRedirect
+            },
+        )
+
+        // authorizePkce fails cleanly before launching LoginActivity when manifest filter is missing
+        var pkceResult: Result<PkceAuthResultDto>? = null
+        authHandler.authorizePkce(samplePkceRequest(redirectUrl = "http://127.0.0.1:8080/")) {
+            pkceResult = it
+        }
+        val pkceErr = pkceResult?.exceptionOrNull() as? FlutterError
+        assertNotNull(pkceErr)
+        assertEquals(SpotifyErrorMapper.ERROR_AUTHENTICATION, pkceErr?.code)
+        assertTrue(pkceErr?.message?.contains("http://127.0.0.1:8080/") == true)
+        assertTrue(pkceErr?.details.toString().contains("RedirectUriReceiverActivity"))
+        assertTrue(launchedRequests.isEmpty())
+        assertNull(authHandler.pendingOperation)
+
+        // getSwapToken also fails cleanly before launching LoginActivity
+        var swapResult: Result<String>? = null
+        authHandler.getSwapToken(
+            SwapTokenRequestDto(
+                clientId = "client_123",
+                redirectUrl = "http://127.0.0.1:8080/",
+                scope = "app-remote-control",
+            ),
+        ) { swapResult = it }
+        val swapErr = swapResult?.exceptionOrNull() as? FlutterError
+        assertNotNull(swapErr)
+        assertEquals(SpotifyErrorMapper.ERROR_AUTHENTICATION, swapErr?.code)
+        assertTrue(launchedRequests.isEmpty())
+        assertNull(authHandler.pendingOperation)
+
+        // Once redirect URI matches manifest, launcher executes normally
+        allowRedirect = true
+        authHandler.authorizePkce(samplePkceRequest(redirectUrl = "http://127.0.0.1:8080/")) {}
+        assertEquals(1, launchedRequests.size)
+        assertNotNull(authHandler.pendingOperation)
+    }
+
+    @Test
+    fun authHandlerMatchesRedirectUriReceiverMatchesOwnPackageAndClassName() {
+        fun resolveInfo(pkg: String, name: String) = ResolveInfo().apply {
+            activityInfo = ActivityInfo().apply {
+                packageName = pkg
+                this.name = name
+            }
+        }
+
+        val browserOnly = listOf(resolveInfo("com.android.chrome", "com.google.android.apps.chrome.Main"))
+        assertFalse(AuthHandler.matchesRedirectUriReceiver(browserOnly, "de.minimalme.spotify_sdk_example"))
+
+        val otherAppReceiver = listOf(
+            resolveInfo("com.other.app", AuthHandler.REDIRECT_URI_RECEIVER_ACTIVITY),
+        )
+        assertFalse(AuthHandler.matchesRedirectUriReceiver(otherAppReceiver, "de.minimalme.spotify_sdk_example"))
+
+        val matchingReceiver = listOf(
+            resolveInfo("de.minimalme.spotify_sdk_example", AuthHandler.REDIRECT_URI_RECEIVER_ACTIVITY),
+        )
+        assertTrue(AuthHandler.matchesRedirectUriReceiver(matchingReceiver, "de.minimalme.spotify_sdk_example"))
+        assertTrue(AuthHandler.matchesRedirectUriReceiver(matchingReceiver, null))
+        assertFalse(AuthHandler.matchesRedirectUriReceiver(emptyList(), "de.minimalme.spotify_sdk_example"))
+    }
+
+    @Test
     fun authHandlerRoutesOnActivityResultAndGuardsConcurrentOperations() {
         val dummyActivity = Activity()
         val launched = mutableListOf<AuthorizationRequest>()
@@ -974,6 +1051,94 @@ class SpotifySdkPluginTest {
         val err = errResult?.exceptionOrNull() as? FlutterError
         assertEquals(SpotifyErrorMapper.ERROR_AUTHENTICATION, err?.code)
         assertEquals("invalid_client", err?.message)
+        assertNull(err?.details)
+
+        var unavailableResult: Result<PkceAuthResultDto>? = null
+        authHandler.pendingOperation = AuthHandler.PendingOperation.PkceAuth { unavailableResult = it }
+        authHandler.handleAuthorizationResponse(
+            AuthorizationResponse.Builder()
+                .setType(AuthorizationResponse.Type.ERROR)
+                .setError("AUTHENTICATION_SERVICE_UNAVAILABLE")
+                .build(),
+        )
+        val unavailableErr = unavailableResult?.exceptionOrNull() as? FlutterError
+        assertEquals(SpotifyErrorMapper.ERROR_AUTHENTICATION, unavailableErr?.code)
+        assertEquals("AUTHENTICATION_SERVICE_UNAVAILABLE", unavailableErr?.message)
+        assertTrue(unavailableErr?.details.toString().contains("SHA-1"))
+    }
+
+    @Test
+    fun authHandlerFallsBackToBrowserOnAuthenticationServiceUnavailableForPkce() {
+        val dummyActivity = Activity()
+        val browserLaunched = mutableListOf<AuthorizationRequest>()
+        var shouldStartBrowser = true
+
+        val authHandler = AuthHandler(
+            activityProvider = { dummyActivity },
+            loginActivityLauncher = { _, _, _ -> },
+            redirectUriValidator = { _, _ -> true },
+            browserFallbackLauncher = { _, req ->
+                browserLaunched.add(req)
+                shouldStartBrowser
+            },
+        )
+
+        // 1. Native SSO returns AUTHENTICATION_SERVICE_UNAVAILABLE -> launches browser fallback
+        var pkceResult: Result<PkceAuthResultDto>? = null
+        authHandler.authorizePkce(samplePkceRequest()) { pkceResult = it }
+        assertNull(pkceResult)
+
+        authHandler.handleAuthorizationResponse(
+            AuthorizationResponse.Builder()
+                .setType(AuthorizationResponse.Type.ERROR)
+                .setError(AuthHandler.ERROR_AUTHENTICATION_SERVICE_UNAVAILABLE)
+                .build(),
+        )
+        assertEquals(1, browserLaunched.size)
+        assertNull(pkceResult)
+        assertNotNull(authHandler.pendingOperation)
+
+        // Browser redirect completes with full callbackUrl for Dart PKCE validation/exchange
+        authHandler.completeBrowserFallback("spotify-sdk://auth?code=browser_code_99&state=csrf_state_123")
+        assertEquals(
+            PkceAuthResultDto(
+                code = null,
+                state = null,
+                callbackUrl = "spotify-sdk://auth?code=browser_code_99&state=csrf_state_123",
+            ),
+            pkceResult?.getOrNull(),
+        )
+        assertNull(authHandler.pendingOperation)
+
+        // 2. Dismissing browser fallback cancels cleanly with ERROR_AUTHENTICATION_CANCELLED
+        var cancelledResult: Result<PkceAuthResultDto>? = null
+        authHandler.authorizePkce(samplePkceRequest()) { cancelledResult = it }
+        authHandler.handleAuthorizationResponse(
+            AuthorizationResponse.Builder()
+                .setType(AuthorizationResponse.Type.ERROR)
+                .setError(AuthHandler.ERROR_AUTHENTICATION_SERVICE_UNAVAILABLE)
+                .build(),
+        )
+        assertEquals(2, browserLaunched.size)
+        authHandler.cancelBrowserFallbackIfPending()
+        val cancelledErr = cancelledResult?.exceptionOrNull() as? FlutterError
+        assertEquals(SpotifyErrorMapper.ERROR_AUTHENTICATION_CANCELLED, cancelledErr?.code)
+        assertNull(authHandler.pendingOperation)
+
+        // 3. When browser fallback cannot start, surfaces original AUTHENTICATION_SERVICE_UNAVAILABLE
+        shouldStartBrowser = false
+        var failedFallbackResult: Result<PkceAuthResultDto>? = null
+        authHandler.authorizePkce(samplePkceRequest()) { failedFallbackResult = it }
+        authHandler.handleAuthorizationResponse(
+            AuthorizationResponse.Builder()
+                .setType(AuthorizationResponse.Type.ERROR)
+                .setError(AuthHandler.ERROR_AUTHENTICATION_SERVICE_UNAVAILABLE)
+                .build(),
+        )
+        val fallbackErr = failedFallbackResult?.exceptionOrNull() as? FlutterError
+        assertEquals(SpotifyErrorMapper.ERROR_AUTHENTICATION, fallbackErr?.code)
+        assertEquals(AuthHandler.ERROR_AUTHENTICATION_SERVICE_UNAVAILABLE, fallbackErr?.message)
+        assertNull(authHandler.pendingOperation)
     }
 
     @Test

@@ -63,6 +63,15 @@ void main() {
         ),
         equals('https://fallback.example.com'),
       );
+      expect(
+        BrowserWindowAdapter.expectedCallbackOrigin(
+          Uri.https('accounts.spotify.com', '/authorize', {
+            'redirect_uri': 'spotify-sdk://auth',
+          }),
+          fallbackOrigin: 'https://fallback.example.com',
+        ),
+        equals('https://fallback.example.com'),
+      );
     });
 
     test('parseCallbackUri anchors query strings and parses full URIs', () {
@@ -219,6 +228,31 @@ void main() {
           ),
         ),
       );
+    });
+
+    test('authorize rejects non-HTTP(S) custom redirect schemes before '
+        'opening a popup', () async {
+      var opened = false;
+      final adapter = BrowserWindowAdapter(
+        pollInterval: const Duration(milliseconds: 10),
+        openWindow: (url, name) {
+          opened = true;
+          return null;
+        },
+      );
+
+      await expectLater(
+        () =>
+            adapter.authorize(_makeRequest(redirectUrl: 'spotify-sdk://auth')),
+        throwsA(
+          isA<SpotifyAuthenticationException>().having(
+            (e) => e.code,
+            'code',
+            'invalid_redirect_uri',
+          ),
+        ),
+      );
+      expect(opened, isFalse);
     });
 
     test('authorize throws SpotifyAuthenticationException when popup is '

@@ -73,7 +73,10 @@ class BrowserWindowAdapter implements SpotifyOAuthAdapter {
     final rawRedirect = authorizationUri.queryParameters['redirect_uri'];
     if (rawRedirect != null && rawRedirect.isNotEmpty) {
       final parsed = Uri.tryParse(rawRedirect);
-      if (parsed != null && parsed.hasScheme && parsed.host.isNotEmpty) {
+      final scheme = parsed?.scheme.toLowerCase();
+      if (parsed != null &&
+          (scheme == 'http' || scheme == 'https') &&
+          parsed.host.isNotEmpty) {
         return parsed.origin;
       }
     }
@@ -112,6 +115,16 @@ class BrowserWindowAdapter implements SpotifyOAuthAdapter {
   Future<SpotifyCallbackAuthorizationResult> authorize(
     SpotifyAuthorizationRequest request,
   ) async {
+    final scheme = request.redirectUri.scheme.toLowerCase();
+    if (scheme != 'http' && scheme != 'https') {
+      throw SpotifyAuthenticationException(
+        'Web OAuth requires an "http://" (loopback) or "https://" redirect '
+        'URI, but got "${request.redirectUri}". Use '
+        '"http://127.0.0.1:<port>/callback.html" for local development.',
+        code: 'invalid_redirect_uri',
+      );
+    }
+
     final authorizationUri = request.buildAuthorizationUri();
     final authPopup = _openWindow(
       authorizationUri.toString(),

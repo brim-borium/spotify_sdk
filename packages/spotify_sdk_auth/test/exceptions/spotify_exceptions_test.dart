@@ -167,6 +167,20 @@ void main() {
       );
       expect(premium, isA<SpotifyPremiumRequiredException>());
 
+      final volumeDisallow = SpotifyException.fromHttpResponse(
+        statusCode: 403,
+        domain: SpotifyErrorDomain.playback,
+        body: jsonEncode({
+          'error': {
+            'status': 403,
+            'message': 'Player command failed: Cannot control device volume',
+            'reason': 'VOLUME_CONTROL_DISALLOW',
+          },
+        }),
+      );
+      expect(volumeDisallow, isA<SpotifyPlaybackException>());
+      expect(volumeDisallow.code, equals('VOLUME_CONTROL_DISALLOW'));
+
       final forbidden = SpotifyException.fromHttpResponse(
         statusCode: 403,
         body: 'plain text forbidden',

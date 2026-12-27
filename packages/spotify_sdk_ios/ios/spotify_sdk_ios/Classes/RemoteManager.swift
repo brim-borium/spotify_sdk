@@ -9,9 +9,11 @@ import SpotifyiOS
 class RemoteManager: NSObject, SPTAppRemoteDelegate {
     typealias AppRemoteFactory = (_ configuration: SPTConfiguration) -> SPTAppRemote
     typealias InstallStateProvider = () -> SpotifyInstallState
+    typealias RegisteredURLSchemesProvider = () -> Set<String>?
 
     private let appRemoteFactory: AppRemoteFactory
     private let installStateProvider: InstallStateProvider
+    private let registeredURLSchemesProvider: RegisteredURLSchemesProvider
 
     var appRemote: SPTAppRemote?
     let playerStreamCoordinator = PlayerStreamCoordinator()
@@ -33,10 +35,14 @@ class RemoteManager: NSObject, SPTAppRemoteDelegate {
         },
         installStateProvider: @escaping InstallStateProvider = {
             SpotifyInstallChecker.currentInstallState()
+        },
+        registeredURLSchemesProvider: @escaping RegisteredURLSchemesProvider = {
+            OAuthHandler.registeredAppURLSchemes()
         }
     ) {
         self.appRemoteFactory = appRemoteFactory
         self.installStateProvider = installStateProvider
+        self.registeredURLSchemesProvider = registeredURLSchemesProvider
         super.init()
     }
 
@@ -256,6 +262,15 @@ class RemoteManager: NSObject, SPTAppRemoteDelegate {
                     )
                 )
             )
+            return
+        }
+
+        if let redirectError = OAuthHandler.validateAppSwitchRedirectURL(
+            redirectURL,
+            rawRedirectURL: rawRedirectURL,
+            registeredURLSchemes: registeredURLSchemesProvider()
+        ) {
+            completion(.failure(redirectError))
             return
         }
 

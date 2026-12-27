@@ -53,19 +53,25 @@ class _LibraryCardState extends State<LibraryCard> {
                     size: 20,
                   ),
                   const SizedBox(width: 8),
-                  const Text(
-                    'User Library & Saved Tracks',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: SpotifyTheme.textDarkPrimary,
+                  const Expanded(
+                    child: Text(
+                      'User Library & Saved Tracks',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: SpotifyTheme.textDarkPrimary,
+                      ),
                     ),
                   ),
-                  const Spacer(),
-                  if (currentTrackUri != null && currentTrackUri.isNotEmpty)
+                  if (currentTrackUri != null &&
+                      currentTrackUri.isNotEmpty) ...[
+                    const SizedBox(width: 8),
                     TextButton.icon(
                       style: TextButton.styleFrom(
                         padding: const EdgeInsets.symmetric(horizontal: 8),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
                       onPressed: () {
                         setState(() {
@@ -75,6 +81,7 @@ class _LibraryCardState extends State<LibraryCard> {
                       icon: const Icon(Icons.my_location, size: 14),
                       label: const Text('Use Playing'),
                     ),
+                  ],
                 ],
               ),
               const SizedBox(height: 14),

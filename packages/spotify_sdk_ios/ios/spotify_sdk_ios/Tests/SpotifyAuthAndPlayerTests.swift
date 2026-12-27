@@ -335,6 +335,51 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         )
     }
 
+    func testValidateSwapTokenRequestRejectsInsecureHttpAndUndeclaredCustomScheme() {
+        let httpResult = OAuthHandler.validateSwapTokenRequest(
+            SwapTokenRequestDto(
+                clientId: "client_123",
+                redirectUrl: "http://127.0.0.1:8080/",
+                scope: nil,
+                tokenSwapUrl: nil
+            ),
+            registeredURLSchemes: ["spotify-sdk"]
+        )
+        guard case .invalid(let httpErr) = httpResult else {
+            return XCTFail("Expected failure for insecure http:// redirect URI")
+        }
+        XCTAssertEqual(httpErr.code, SpotifyErrorCode.authenticationError)
+        XCTAssertTrue(httpErr.message?.contains("http://") == true)
+
+        let undeclaredResult = OAuthHandler.validateSwapTokenRequest(
+            SwapTokenRequestDto(
+                clientId: "client_123",
+                redirectUrl: "missing-scheme://auth",
+                scope: nil,
+                tokenSwapUrl: nil
+            ),
+            registeredURLSchemes: ["spotify-sdk"]
+        )
+        guard case .invalid(let undeclaredErr) = undeclaredResult else {
+            return XCTFail("Expected failure for undeclared custom scheme")
+        }
+        XCTAssertEqual(undeclaredErr.code, SpotifyErrorCode.authenticationError)
+        XCTAssertTrue(undeclaredErr.message?.contains("CFBundleURLSchemes") == true)
+
+        let declaredResult = OAuthHandler.validateSwapTokenRequest(
+            SwapTokenRequestDto(
+                clientId: "client_123",
+                redirectUrl: "spotify-sdk://auth",
+                scope: nil,
+                tokenSwapUrl: nil
+            ),
+            registeredURLSchemes: ["spotify-sdk"]
+        )
+        guard case .valid = declaredResult else {
+            return XCTFail("Expected success when custom scheme is declared")
+        }
+    }
+
     func testNormalizeRawScopeHandlesEmptyAndWhitespaceStrings() {
         XCTAssertEqual(OAuthHandler.normalizeRawScope(nil), "")
         XCTAssertEqual(OAuthHandler.normalizeRawScope(""), "")

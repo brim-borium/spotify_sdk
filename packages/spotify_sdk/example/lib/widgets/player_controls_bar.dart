@@ -62,12 +62,16 @@ class _PlayerControlsBarState extends State<PlayerControlsBar> {
                         size: 20,
                       ),
                       SizedBox(width: 8),
-                      Text(
-                        'Playback Controls & Options',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: SpotifyTheme.textDarkPrimary,
+                      Expanded(
+                        child: Text(
+                          'Playback Controls & Options',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: SpotifyTheme.textDarkPrimary,
+                          ),
                         ),
                       ),
                     ],

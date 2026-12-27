@@ -32,7 +32,10 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
     _pigeonOAuthAdapter = _PigeonOAuthAdapter(_api);
     _connectApiClient =
         connectApiClient ??
-        SpotifyConnectApiClient(tokenProvider: this, httpClient: httpClient);
+        SpotifyConnectApiClient(
+          tokenProvider: _AuthClientTokenProvider(() => _authClient),
+          httpClient: httpClient,
+        );
     _lifecycleManager = AppRemoteLifecycleManager(
       connectNative: _api.connectToSpotifyRemote,
       disconnectNative: _api.disconnect,
@@ -711,4 +714,14 @@ class _PigeonOAuthAdapter implements SpotifyOAuthAdapter {
       state: result.state,
     );
   }
+}
+
+class _AuthClientTokenProvider implements SpotifyAccessTokenProvider {
+  const new(this._authClientGetter);
+
+  final SpotifyAuthClient Function() _authClientGetter;
+
+  @override
+  Future<String> getValidAccessToken({bool forceRefresh = false}) =>
+      _authClientGetter().getValidAccessToken(forceRefresh: forceRefresh);
 }

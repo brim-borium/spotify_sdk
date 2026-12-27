@@ -65,12 +65,16 @@ class _CustomPlaybackCardState extends State<CustomPlaybackCard> {
                     size: 20,
                   ),
                   SizedBox(width: 8),
-                  Text(
-                    'Play & Queue Custom Spotify URIs',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: SpotifyTheme.textDarkPrimary,
+                  Expanded(
+                    child: Text(
+                      'Play & Queue Custom Spotify URIs',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: SpotifyTheme.textDarkPrimary,
+                      ),
                     ),
                   ),
                 ],

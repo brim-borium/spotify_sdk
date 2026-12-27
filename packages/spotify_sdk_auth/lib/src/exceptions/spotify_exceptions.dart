@@ -301,6 +301,14 @@ abstract class SpotifyException implements Exception {
           cause: cause,
         );
       }
+      if (reasonUpper != null && _isPlaybackRestrictionReason(reasonUpper)) {
+        return SpotifyPlaybackException(
+          effectiveMessage,
+          code: reason,
+          details: body,
+          cause: cause,
+        );
+      }
       return SpotifyAuthenticationException(
         effectiveMessage,
         code: reason ?? 'HTTP_403',
@@ -354,6 +362,26 @@ abstract class SpotifyException implements Exception {
           cause: cause,
         );
     }
+  }
+
+  static bool _isPlaybackRestrictionReason(String reasonUpper) {
+    if (reasonUpper.endsWith('_DISALLOW')) {
+      return true;
+    }
+    return const <String>{
+      'RESTRICTION_VIOLATED',
+      'DEVICE_NOT_CONTROLLABLE',
+      'ALREADY_PLAYING',
+      'ALREADY_PAUSED',
+      'NOT_PAUSED',
+      'NO_PREV_TRACK',
+      'NO_NEXT_TRACK',
+      'NO_SPECIFIC_TRACK',
+      'NOT_PLAYING_LOCALLY',
+      'NOT_PLAYING_TRACK',
+      'NOT_PLAYING_CONTEXT',
+      'ENDLESS_CONTEXT',
+    }.contains(reasonUpper);
   }
 
   static ({String? message, String? reason}) _parseErrorPayload(String? body) {

@@ -38,12 +38,16 @@ class DiagnosticsCard extends StatelessWidget {
                     size: 20,
                   ),
                   SizedBox(width: 8),
-                  Text(
-                    'Diagnostics & Capabilities',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: SpotifyTheme.textDarkPrimary,
+                  Expanded(
+                    child: Text(
+                      'Diagnostics & Capabilities',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: SpotifyTheme.textDarkPrimary,
+                      ),
                     ),
                   ),
                 ],
