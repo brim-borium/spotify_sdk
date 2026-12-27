@@ -11,7 +11,6 @@ import 'package:spotify_sdk_platform_interface/models/player_options.dart'
 import 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.dart'
     hide PlayerOptions;
 import 'package:spotify_sdk_web/spotify_sdk_web.dart';
-import 'package:spotify_sdk_web/src/player/web_playback_session.dart';
 
 class _RecordingLogger extends Logger {
   final List<String> errors = [];

@@ -4,7 +4,6 @@ import 'dart:js_interop';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spotify_sdk_platform_interface/logging/logger.dart';
 import 'package:spotify_sdk_web/spotify_sdk_web.dart';
-import 'package:spotify_sdk_web/src/player/web_playback_session.dart';
 import 'package:web/web.dart' as web;
 
 class _RecordingLogger extends Logger {

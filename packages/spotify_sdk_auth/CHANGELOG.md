@@ -1,3 +1,13 @@
+## 5.0.0-rc.0
+
+First release candidate of `spotify_sdk_auth`, the pure-Dart, WASM-ready OAuth 2.0 PKCE auth package behind [`spotify_sdk`](https://pub.dev/packages/spotify_sdk). Works standalone in CLI, desktop, and custom `http`/`dio` apps.
+
+- Client-side RFC 7636 PKCE (`S256`), CSRF `state` verification, and code exchange (`SpotifyAuthClient`, `SpotifyPkce`) over a pluggable `SpotifyOAuthAdapter` seam (`SpotifyAuthorizationRequest` and sealed `SpotifyAuthorizationResult`).
+- Single-flight token refresh (`SpotifyAccessTokenProvider`) with a 60-second leeway and automatic cleanup on `invalid_grant` (180-day cap).
+- Pluggable persistence (`SpotifyTokenStore`, `InMemorySpotifyTokenStore`, `BrowserSpotifyTokenStore`, `CallbackSpotifyTokenStore`).
+- Redirect URI validation (`RedirectUriValidator`, rejecting `http://localhost`) and ephemeral `127.0.0.1` / `[::1]` callback capture (`LoopbackOAuthAdapter`).
+- Pure-Dart `SpotifyException` hierarchy with HTTP `429` (`Retry-After`, `QUOTA_EXCEEDED`), `403` (`PREMIUM_REQUIRED` and player restriction codes like `VOLUME_CONTROL_DISALLOW` -> `SpotifyPlaybackException`), `invalid_redirect_uri`, and OAuth cancellation mapping.
+
 ## 5.0.0-dev.6
 
 > Note: This release has breaking changes.

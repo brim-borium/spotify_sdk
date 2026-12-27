@@ -3,6 +3,23 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-27 (`v5.0.0-rc.0`)
+
+### Changes
+
+---
+
+Release candidate `v5.0.0-rc.0` across all 6 publishable packages (public API frozen ahead of stable `v5.0.0`):
+
+ - `spotify_sdk` - `v5.0.0-rc.0`
+ - `spotify_sdk_android` - `v5.0.0-rc.0`
+ - `spotify_sdk_auth` - `v5.0.0-rc.0`
+ - `spotify_sdk_ios` - `v5.0.0-rc.0` (podspec synced to `5.0.0-rc.0`)
+ - `spotify_sdk_platform_interface` - `v5.0.0-rc.0`
+ - `spotify_sdk_web` - `v5.0.0-rc.0` (exports `WebPlaybackSdkAdapter` seam)
+
+---
+
 ## 2026-12-27
 
 ### Changes
