@@ -18,6 +18,21 @@ class _FixedTokenProvider implements SpotifyAccessTokenProvider {
   }
 }
 
+class _RefreshingTokenProvider implements SpotifyAccessTokenProvider {
+  new({required this.onRefresh});
+
+  final String Function() onRefresh;
+  String _token = 'initial_token';
+
+  @override
+  Future<String> getValidAccessToken({bool forceRefresh = false}) async {
+    if (forceRefresh) {
+      _token = onRefresh();
+    }
+    return _token;
+  }
+}
+
 void main() {
   group('New domain models JSON serialization', () {
     test('SpotifyDevice roundtrips JSON with snake_case keys', () {
@@ -331,10 +346,27 @@ void main() {
                 'uri': 'spotify:track:cur',
                 'duration_ms': 210000,
                 'album': {
+                  'album_type': 'album',
+                  'total_tracks': 10,
+                  'external_urls': {
+                    'spotify': 'https://open.spotify.com/album/cur',
+                  },
+                  'href': 'https://api.spotify.com/v1/albums/cur',
+                  'id': 'cur',
                   'name': 'Current Album',
+                  'release_date': '2026-01-01',
+                  'release_date_precision': 'day',
+                  'type': 'album',
                   'uri': 'spotify:album:cur',
+                  'artists': [
+                    {'name': 'Artist A', 'uri': 'spotify:artist:a'},
+                  ],
                   'images': [
-                    {'url': 'https://i.scdn.co/image/cur'},
+                    {
+                      'url': 'https://i.scdn.co/image/cur',
+                      'height': 640,
+                      'width': 640,
+                    },
                   ],
                 },
                 'artists': [
@@ -346,16 +378,48 @@ void main() {
               'queue': [
                 {
                   'type': 'episode',
+                  'id': 'ep1',
                   'name': 'Episode 1',
                   'uri': 'spotify:episode:ep1',
+                  'href': 'https://api.spotify.com/v1/episodes/ep1',
+                  'description': 'Episode description',
+                  'html_description': '<p>Episode description</p>',
                   'duration_ms': 1800000,
+                  'explicit': false,
+                  'external_urls': {
+                    'spotify': 'https://open.spotify.com/episode/ep1',
+                  },
+                  'is_externally_hosted': false,
+                  'is_playable': true,
+                  'languages': ['en'],
+                  'release_date': '2026-01-01',
+                  'release_date_precision': 'day',
                   'images': [
-                    {'url': 'https://i.scdn.co/image/ep1'},
+                    {
+                      'url': 'https://i.scdn.co/image/ep1',
+                      'height': 640,
+                      'width': 640,
+                    },
                   ],
                   'show': {
+                    'id': 'pod1',
+                    'type': 'show',
                     'name': 'Tech Podcast',
                     'uri': 'spotify:show:pod1',
+                    'href': 'https://api.spotify.com/v1/shows/pod1',
+                    'description': 'Show description',
+                    'html_description': '<p>Show description</p>',
+                    'explicit': false,
+                    'external_urls': {
+                      'spotify': 'https://open.spotify.com/show/pod1',
+                    },
+                    'is_externally_hosted': false,
+                    'languages': ['en'],
+                    'media_type': 'audio',
                     'publisher': 'Podcast Studio',
+                    'total_episodes': 10,
+                    'copyrights': <Map<String, dynamic>>[],
+                    'images': <Map<String, dynamic>>[],
                   },
                 },
               ],
@@ -413,6 +477,7 @@ void main() {
 
       final rateLimitClient = SpotifyConnectApiClient(
         tokenProvider: tokenProvider,
+        retryDelay: (_) async {},
         httpClient: MockClient(
           (_) async => http.Response(
             jsonEncode({
@@ -433,6 +498,68 @@ void main() {
           ),
         ),
       );
+    });
+
+    test(
+      'retries once on HTTP 401 refresh and backs off on transient 429',
+      () async {
+        var refreshCalls = 0;
+        final provider = _RefreshingTokenProvider(
+          onRefresh: () {
+            refreshCalls++;
+            return 'refreshed_token';
+          },
+        );
+        final delays = <Duration>[];
+        var attempts = 0;
+
+        final client = SpotifyConnectApiClient(
+          tokenProvider: provider,
+          retryDelay: (d) async => delays.add(d),
+          httpClient: MockClient((request) async {
+            attempts++;
+            if (attempts == 1) {
+              expect(request.headers['Authorization'], 'Bearer initial_token');
+              return http.Response(
+                '{"error":{"status":401,"message":"Token expired"}}',
+                401,
+              );
+            }
+            if (attempts == 2) {
+              expect(
+                request.headers['Authorization'],
+                'Bearer refreshed_token',
+              );
+              return http.Response(
+                '{"error":{"status":429,"message":"Rate limited"}}',
+                429,
+                headers: const {'Retry-After': '2'},
+              );
+            }
+            return http.Response(
+              jsonEncode({'devices': <Map<String, dynamic>>[]}),
+              200,
+            );
+          }),
+        );
+
+        final devices = await client.getAvailableDevices();
+        expect(devices, isEmpty);
+        expect(refreshCalls, 1);
+        expect(attempts, 3);
+        expect(delays, const [Duration(seconds: 2)]);
+      },
+    );
+
+    test('getQueue returns empty PlaybackQueue on 204', () async {
+      final client = SpotifyConnectApiClient(
+        tokenProvider: tokenProvider,
+        httpClient: MockClient((_) async => http.Response('', 204)),
+      );
+
+      final queue = await client.getQueue();
+      expect(queue.currentlyPlaying, isNull);
+      expect(queue.queue, isEmpty);
     });
 
     test('preserves underlying transport exception as cause', () async {

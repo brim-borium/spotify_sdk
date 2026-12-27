@@ -125,6 +125,24 @@ abstract interface class WebPlaybackPlayerHandle {
 
   /// Renames the browser player device visible in Spotify Connect.
   Future<void> setName(String name);
+
+  /// Pauses local browser playback without consuming Web API quota.
+  Future<void> pause();
+
+  /// Resumes local browser playback without consuming Web API quota.
+  Future<void> resume();
+
+  /// Seeks local browser playback to [positionMs] without consuming Web API
+  /// quota.
+  Future<void> seek(int positionMs);
+
+  /// Skips to the next track in local browser playback without consuming Web
+  /// API quota.
+  Future<void> nextTrack();
+
+  /// Skips to the previous track in local browser playback without consuming
+  /// Web API quota.
+  Future<void> previousTrack();
 }
 
 /// Minimal internal JS-interop seam for loading the Spotify Web Playback SDK
@@ -429,6 +447,31 @@ final class _BrowserWebPlaybackPlayerHandle implements WebPlaybackPlayerHandle {
   @override
   Future<void> setName(String name) async {
     await _player.setName(name).toDart;
+  }
+
+  @override
+  Future<void> pause() async {
+    await _player.pause().toDart;
+  }
+
+  @override
+  Future<void> resume() async {
+    await _player.resume().toDart;
+  }
+
+  @override
+  Future<void> seek(int positionMs) async {
+    await _player.seek(positionMs).toDart;
+  }
+
+  @override
+  Future<void> nextTrack() async {
+    await _player.nextTrack().toDart;
+  }
+
+  @override
+  Future<void> previousTrack() async {
+    await _player.previousTrack().toDart;
   }
 }
 
@@ -797,6 +840,105 @@ class WebPlaybackSession {
       return;
     }
     await setRemoteVolume(volume);
+  }
+
+  /// Pauses playback via the zero-quota local JS SDK when local browser
+  /// playback is active, falling back to [pauseRemote] otherwise.
+  Future<void> pause({required Future<void> Function() pauseRemote}) async {
+    if (isLocalPlaybackActive) {
+      try {
+        await _player!.pause();
+        return;
+      } on Object catch (e) {
+        throw SpotifyPlaybackException(
+          'Failed to pause Spotify Web player: $e',
+          code: 'pauseError',
+          cause: e,
+        );
+      }
+    }
+    await pauseRemote();
+  }
+
+  /// Resumes playback via the zero-quota local JS SDK when local browser
+  /// playback is active, falling back to [resumeRemote] otherwise.
+  Future<void> resume({required Future<void> Function() resumeRemote}) async {
+    if (isLocalPlaybackActive) {
+      try {
+        await _player!.resume();
+        return;
+      } on Object catch (e) {
+        throw SpotifyPlaybackException(
+          'Failed to resume Spotify Web player: $e',
+          code: 'resumeError',
+          cause: e,
+        );
+      }
+    }
+    await resumeRemote();
+    markLocalPlaybackActive();
+  }
+
+  /// Seeks to [positionMs] via the zero-quota local JS SDK when local browser
+  /// playback is active, falling back to [seekRemote] otherwise.
+  Future<void> seek(
+    int positionMs, {
+    required Future<void> Function() seekRemote,
+  }) async {
+    if (isLocalPlaybackActive) {
+      try {
+        await _player!.seek(positionMs);
+        return;
+      } on Object catch (e) {
+        throw SpotifyPlaybackException(
+          'Failed to seek Spotify Web player: $e',
+          code: 'seekToError',
+          cause: e,
+        );
+      }
+    }
+    await seekRemote();
+  }
+
+  /// Skips to the next track via the zero-quota local JS SDK when local
+  /// browser playback is active, falling back to [skipNextRemote] otherwise.
+  Future<void> skipNext({
+    required Future<void> Function() skipNextRemote,
+  }) async {
+    if (isLocalPlaybackActive) {
+      try {
+        await _player!.nextTrack();
+        return;
+      } on Object catch (e) {
+        throw SpotifyPlaybackException(
+          'Failed to skip to next track on Spotify Web player: $e',
+          code: 'skipNextError',
+          cause: e,
+        );
+      }
+    }
+    await skipNextRemote();
+  }
+
+  /// Skips to the previous track via the zero-quota local JS SDK when local
+  /// browser playback is active, falling back to [skipPreviousRemote]
+  /// otherwise.
+  Future<void> skipPrevious({
+    required Future<void> Function() skipPreviousRemote,
+  }) async {
+    if (isLocalPlaybackActive) {
+      try {
+        await _player!.previousTrack();
+        return;
+      } on Object catch (e) {
+        throw SpotifyPlaybackException(
+          'Failed to skip to previous track on Spotify Web player: $e',
+          code: 'skipPreviousError',
+          cause: e,
+        );
+      }
+    }
+    await skipPreviousRemote();
   }
 
   /// Gets the local volume (`0.0`..`1.0`) of the active browser player, or

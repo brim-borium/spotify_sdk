@@ -1,3 +1,6 @@
+// Legacy SpotifyWebApiClient compatibility test suite retained until v6.0.0.
+// ignore_for_file: deprecated_member_use_from_same_package
+
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -219,6 +222,7 @@ void main() {
       () async {
         final rateLimitClient = SpotifyWebApiClient(
           tokenProvider: authClient,
+          retryDelay: (_) async {},
           httpClient: MockClient(
             (request) async => http.Response(
               jsonEncode({

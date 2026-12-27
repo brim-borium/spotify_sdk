@@ -112,6 +112,11 @@ class _FakePlaybackPlayerHandle implements WebPlaybackPlayerHandle {
   String? lastSetName;
   int connectCalls = 0;
   int disconnectCalls = 0;
+  int pauseCalls = 0;
+  int resumeCalls = 0;
+  int nextTrackCalls = 0;
+  int previousTrackCalls = 0;
+  final List<int> seekPositions = <int>[];
 
   @override
   Future<bool> connect() async {
@@ -143,6 +148,31 @@ class _FakePlaybackPlayerHandle implements WebPlaybackPlayerHandle {
   @override
   Future<void> setName(String name) async {
     lastSetName = name;
+  }
+
+  @override
+  Future<void> pause() async {
+    pauseCalls++;
+  }
+
+  @override
+  Future<void> resume() async {
+    resumeCalls++;
+  }
+
+  @override
+  Future<void> seek(int positionMs) async {
+    seekPositions.add(positionMs);
+  }
+
+  @override
+  Future<void> nextTrack() async {
+    nextTrackCalls++;
+  }
+
+  @override
+  Future<void> previousTrack() async {
+    previousTrackCalls++;
   }
 }
 
@@ -674,6 +704,46 @@ void main() {
       await webPlugin.getAvailableDevices();
       expect(seenAuthHeaders.last, equals('Bearer external_access_token'));
 
+      // External non-refreshable tokens surface SpotifyAuthenticationException
+      // on HTTP 401 without looping.
+      var external401Attempts = 0;
+      final external401Plugin = SpotifySdkPlugin(
+        playerContextController,
+        playerStateController,
+        capabilitiesController,
+        userStatusController,
+        connectionStatusController,
+        authClient: authClient,
+        playbackSdkAdapter: _FakePlaybackSdkAdapter(
+          autoEmitReadyDeviceId: 'ext_dev',
+        ),
+        httpClient: MockClient((_) async {
+          external401Attempts++;
+          return http.Response(
+            '{"error":{"status":401,"message":"The access token expired"}}',
+            401,
+          );
+        }),
+        logger: logger,
+      );
+      addTearDown(external401Plugin.close);
+      await external401Plugin.connectToSpotifyRemote(
+        clientId: 'client_web',
+        redirectUrl: 'https://example.com/callback',
+        accessToken: 'expired_external_token',
+      );
+      await expectLater(
+        external401Plugin.getAvailableDevices,
+        throwsA(
+          isA<SpotifyAuthenticationException>().having(
+            (e) => e.code,
+            'code',
+            'token_refresh_failed',
+          ),
+        ),
+      );
+      expect(external401Attempts, equals(1));
+
       await webPlugin.disconnect();
       await expectLater(
         webPlugin.getAvailableDevices,
@@ -839,9 +909,21 @@ void main() {
       expect(requests.last.url.path, equals('/v1/me/player/repeat'));
       expect(requests.last.url.queryParameters['state'], equals('track'));
 
+      // Zero-quota local JS controls execute on the active browser player
+      // without issuing Web API REST requests.
+      final requestCountBeforeLocalControls = requests.length;
+      await webPlugin.pause();
+      await webPlugin.resume();
+      await webPlugin.seekTo(positionedMilliseconds: 9000);
       await webPlugin.seekToRelativePosition(relativeMilliseconds: 5000);
-      expect(requests.last.url.path, equals('/v1/me/player/seek'));
-      expect(requests.last.url.queryParameters['position_ms'], equals('17000'));
+      await webPlugin.skipNext();
+      await webPlugin.skipPrevious();
+      expect(requests.length, equals(requestCountBeforeLocalControls));
+      expect(localSdkAdapter.latestPlayer.pauseCalls, equals(1));
+      expect(localSdkAdapter.latestPlayer.resumeCalls, equals(1));
+      expect(localSdkAdapter.latestPlayer.seekPositions, equals([9000, 17000]));
+      expect(localSdkAdapter.latestPlayer.nextTrackCalls, equals(1));
+      expect(localSdkAdapter.latestPlayer.previousTrackCalls, equals(1));
 
       // Local player volume uses JS interop when local playback is active.
       expect(await webPlugin.getVolume(), closeTo(0.6, 0.0001));
@@ -857,8 +939,17 @@ void main() {
       );
 
       // Transferring playback to a remote device deactivates local playback
-      // so getVolume/setVolume route to Connect REST even while connected.
+      // so controls and volume fall back to spotify_sdk_web_api REST calls.
       await webPlugin.transferPlayback('remote_1', play: true);
+      await webPlugin.pause();
+      expect(requests.last.url.path, equals('/v1/me/player/pause'));
+      await webPlugin.seekTo(positionedMilliseconds: 22000);
+      expect(requests.last.url.path, equals('/v1/me/player/seek'));
+      expect(requests.last.url.queryParameters['position_ms'], equals('22000'));
+      await webPlugin.skipNext();
+      expect(requests.last.url.path, equals('/v1/me/player/next'));
+      await webPlugin.skipPrevious();
+      expect(requests.last.url.path, equals('/v1/me/player/previous'));
       expect(await webPlugin.getVolume(), closeTo(0.35, 0.0001));
       await webPlugin.setVolume(0.5);
       expect(requests.last.url.path, equals('/v1/me/player/volume'));
@@ -1262,6 +1353,8 @@ void main() {
           localCaps,
           localUser,
           localConn,
+          // Testing legacy backwards-compatible DI parameter until v6.0.0.
+          // ignore: deprecated_member_use_from_same_package
           webApiClient: externalWebApi,
           playbackSdkAdapter: sdkAdapter,
           logger: logger,
@@ -1285,6 +1378,8 @@ void main() {
   });
 }
 
+// Legacy compatibility test double retained until v6.0.0 removal.
+// ignore: deprecated_member_use_from_same_package
 class _TrackingWebApiClient extends SpotifyWebApiClient {
   int closeCalls = 0;
 

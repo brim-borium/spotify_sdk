@@ -21,6 +21,7 @@ dependencies:
   http: ^1.7.0
   spotify_sdk_auth: ^5.0.0-rc.0
   spotify_sdk_platform_interface: ^5.0.0-rc.0
+  spotify_sdk_web_api: ^5.0.0-rc.0
   web: ^1.1.2
 
 dev_dependencies:
