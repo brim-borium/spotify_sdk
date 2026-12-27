@@ -4,7 +4,7 @@
 #
 Pod::Spec.new do |s|
   s.name             = 'spotify_sdk_ios'
-  s.version          = '5.0.0-dev.2'
+  s.version          = '5.0.0-rc.0'
   s.summary          = 'iOS implementation of the spotify_sdk Flutter plugin.'
   s.description      = <<-DESC
 iOS implementation of the spotify_sdk Flutter plugin bridging SpotifyiOS.xcframework and silent ASWebAuthenticationSession PKCE.

@@ -1,3 +1,9 @@
+## 5.0.0-rc.0
+
+ - Release candidate `v5.0.0-rc.0` (API frozen ahead of stable `v5.0.0`).
+ - Exports `WebPlaybackSdkAdapter`, `BrowserWebPlaybackSdkAdapter`, `WebPlaybackPlayerHandle`, and `WebPlaybackPlayerEvents` from `package:spotify_sdk_web/spotify_sdk_web.dart` so callers constructing `SpotifySdkPlugin(playbackSdkAdapter: ...)` do not need `src/` imports.
+ - Bumps `spotify_sdk_auth` and `spotify_sdk_platform_interface` constraints to `^5.0.0-rc.0`.
+
 ## 5.0.0-dev.6
 
 > Note: This release has breaking changes.

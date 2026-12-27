@@ -1,3 +1,58 @@
+## 5.0.0-rc.0
+
+> **Release Candidate — API frozen for v5.0.0:** Read the migration steps below before upgrading from v4.x. For full examples, visual flow diagrams, and platform config, see [docs/migration-v5.md](https://github.com/brim-borium/spotify_sdk/blob/main/docs/migration-v5.md), [docs/auth-and-architecture.md](https://github.com/brim-borium/spotify_sdk/blob/main/docs/auth-and-architecture.md), and [Platform setup](https://pub.dev/packages/spotify_sdk#platform-setup). Please report any regressions on [GitHub Issues](https://github.com/brim-borium/spotify_sdk/issues) before stable `5.0.0`.
+
+v5.0.0 switches Android and iOS authentication to serverless OAuth 2.0 PKCE via the new pure-Dart [`spotify_sdk_auth`](https://pub.dev/packages/spotify_sdk_auth) package, replaces hand-written native channels with Pigeon, and adds Spotify Connect controls, native mobile `ContentApi` browsing, and opt-in App Remote auto-reconnect.
+
+### What's new
+
+- Serverless OAuth 2.0 PKCE on Android, iOS, and Web (`authorize`, `getValidAccessToken`, `configureAuth`, `clearAuth`) with single-flight token refresh (60-second leeway) and pluggable persistence (`CallbackSpotifyTokenStore`). No backend token-swap server or Client Secret needed.
+- Silent iOS PKCE via `ASWebAuthenticationSession`. Logging in no longer switches to the Spotify app or starts playback.
+- Android `Type.CODE` + `PKCEInformation.sha256` keeps native Spotify app SSO in `android-auth:5.0.0` with automatic Chrome Custom Tabs fallback (including when the Spotify app rejects native PKCE SSO with `AUTHENTICATION_SERVICE_UNAVAILABLE`) and pre-validates `RedirectUriReceiverActivity` before launch.
+- New standalone pure-Dart, WASM-ready [`spotify_sdk_auth`](https://pub.dev/packages/spotify_sdk_auth) package (re-exported by `spotify_sdk`), including `LoopbackOAuthAdapter` for CLI/desktop apps and the full `SpotifyException` hierarchy.
+- Pigeon-generated native bridge (`SpotifyHostApi`) with eager broadcast streams, so subscribing before `connectToSpotifyRemote` works on every platform.
+- Spotify Connect controls across Android, iOS, and Web: `getAvailableDevices()`, `transferPlayback(deviceId, {play})`, `getVolume()`, `setVolume(volume, {deviceId})`, `getQueue()`, plus Web `setName(name)`.
+- Native mobile `ContentApi` browsing on Android and iOS: `getRecommendedContentItems([SpotifyContentType])`, `getChildrenOfContentItem(item, {limit, offset})`, and `playContentItem(item)`.
+- Opt-in mobile auto-reconnect (`ReconnectPolicy`, `configureReconnectPolicy`) with 4-state `SpotifyConnectionState`, foreground app-resume recovery, and fail-fast handling for terminal socket drops.
+- Reliability and build cleanup: Android dropped its JitPack (`kotlin-events`) dependency; Android and iOS guard App Remote calls against nil-API hangs on disconnect with full error-code parity; Web loads `spotify-player.js` lazily on connect, supports external `accessToken` alongside PKCE refresh, fixes HTTP client leaks via `close()`, and adds `Capabilities`/`UserStatus` stream parity.
+
+### Upgrading from v4.x to v5.0.0
+
+Minimum requirements: Dart `^3.14.0`, Flutter `>=3.50.0`, Android `minSdk 21`, iOS `13.0+` (`17.4+` for `https://` Universal Link callbacks).
+
+#### 1. `authorize()` replaces `getAccessToken()` (and iOS App Remote decoupling)
+
+In v4.x, `getAccessToken` used Implicit Grant on Android and called `SPTAppRemote.authorizeAndPlayURI` on iOS (which opened Spotify, started playback, and connected App Remote). In v5.0.0, **`getAccessToken()` is removed**. Use `SpotifySdk.authorize(...)` + `SpotifySdk.getValidAccessToken()` + `SpotifySdk.clearAuth()` for serverless OAuth 2.0 PKCE on Android, iOS, and Web (`ASWebAuthenticationSession` on iOS never launches Spotify or connects App Remote), and call `SpotifySdk.connectToSpotifyRemote(...)` separately when you need local mobile playback IPC. (`getSwapToken()` remains available for confidential backend-server flows.)
+
+Omitting `scope` on mobile `authorize()` now requests default playback and library scopes (matching Web). Pass `scope: ''` if you want to omit scopes.
+
+#### 2. Android `RedirectUriReceiverActivity` and manifest
+
+`com.spotify.android:auth:5.0.0` checks for `RedirectUriReceiverActivity` at runtime on every `authorize` / `getSwapToken` call, even when the Spotify app is installed (`spotify_sdk_android` pre-validates this and throws `SpotifyAuthenticationException(code: 'invalid_redirect_uri')` if missing). Remove legacy `manifestPlaceholders` from `app/build.gradle` and declare `com.spotify.sdk.android.auth.browser.RedirectUriReceiverActivity` inside `<application>` in `AndroidManifest.xml`. Only set `android:autoVerify="true"` for `https://` App Links, never for custom schemes.
+
+#### 3. Strict redirect URI validation (`http://localhost` rejected)
+
+`http://localhost`, `*.localhost`, and non-loopback `http://` URIs throw `SpotifyAuthenticationException(code: 'invalid_redirect_uri')` on all platforms. Use `http://127.0.0.1:<port>/callback.html` or `http://[::1]:<port>/callback.html` for local Web/desktop development, `https://` in production Web, or a custom app scheme on mobile (iOS validates `CFBundleURLSchemes` and rejects `http://` on App Switch; Web rejects non-`http(s)` schemes before `window.open`).
+
+#### 4. `subscribeConnectionStatus()` states and `onError`
+
+`connectToSpotifyRemote` now emits `SpotifyConnectionState.connecting` right away. On mobile, terminal socket or terminated-app failures (such as iOS `Socket SO_ERROR`) emit a `disconnected` status and a `SpotifyConnectionException(code: 'spotifyConnectionTerminated')` stream error. Attach `onError` and switch on `status.state`.
+
+#### 5. Web `callback.html` origin check and `index.html` cleanup
+
+`BrowserWindowAdapter` checks `event.origin` against the origin of `redirect_uri` instead of accepting `'*'`. Host `web/callback.html` on the same origin as your app and post to `window.location.origin`. Remove any stub `window.onSpotifyWebPlaybackSDKReady = () => {}` from `web/index.html`.
+
+#### 6. 180-day refresh-token cap (`invalid_grant`)
+
+Spotify expires third-party PKCE refresh tokens after 180 days. When `getValidAccessToken()` hits `invalid_grant`, stale tokens are cleared automatically before `SpotifyAuthenticationException(code: 'invalid_grant')` is thrown. Catch it and prompt `SpotifySdk.authorize(...)` again.
+
+#### 7. Custom mocks, direct `spotify_sdk_web` callers, and removed v4 compatibility APIs
+
+- Removed legacy channel classes (`MethodChannelSpotifySdk`, `PlatformChannelGateway`, `platform_channels.dart`, `SpotifySdkConstants.kt`, `SpotifySdkConstants.swift`) and pre-Pigeon enum extensions (`ImageDimensionExtension`, `PodcastPlaybackSpeedExtension`).
+- Removed `SpotifySdk.getAccessToken(...)`, unused `spotifyUri` parameter from `getCapabilities()`, and `SpotifyException.fromPlatformException(...)` (use `SpotifyPlatformExceptionMapper.fromPlatformException(...)` / `SpotifyPlatformExceptionMapper.fromException(...)` on Flutter, or `SpotifyException.fromException(...)` / `SpotifyException.fromErrorCode(...)` in pure Dart).
+- HTTP `403` Connect player restriction reasons (such as `VOLUME_CONTROL_DISALLOW` when calling `setVolume` on a mobile phone) now throw `SpotifyPlaybackException` instead of `SpotifyAuthenticationException`. Check `device.supportsVolume` before enabling volume controls.
+- See [docs/migration-v5.md](https://github.com/brim-borium/spotify_sdk/blob/main/docs/migration-v5.md) for complete code snippets and `spotify_sdk_web` constructor details.
+
 ## 5.0.0-dev.6
 
 > Note: This release has breaking changes.

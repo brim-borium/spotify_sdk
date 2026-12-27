@@ -20,6 +20,12 @@ export 'package:spotify_sdk_platform_interface/enums/repeat_mode_enum.dart';
 export 'package:spotify_sdk_web/src/api/spotify_web_api_client.dart';
 export 'package:spotify_sdk_web/src/auth/browser_window_adapter.dart';
 export 'package:spotify_sdk_web/src/interop/web_playback_sdk.dart';
+export 'package:spotify_sdk_web/src/player/web_playback_session.dart'
+    show
+        BrowserWebPlaybackSdkAdapter,
+        WebPlaybackPlayerEvents,
+        WebPlaybackPlayerHandle,
+        WebPlaybackSdkAdapter;
 
 ///
 /// [SpotifySdkPlugin] is the web implementation of the Spotify SDK plugin.

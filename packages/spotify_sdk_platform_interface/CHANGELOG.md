@@ -1,3 +1,8 @@
+## 5.0.0-rc.0
+
+ - Release candidate `v5.0.0-rc.0` (API frozen ahead of stable `v5.0.0`).
+ - Bumps `spotify_sdk_auth` constraint to `^5.0.0-rc.0`.
+
 ## 5.0.0-dev.6
 
 > Note: This release has breaking changes.
