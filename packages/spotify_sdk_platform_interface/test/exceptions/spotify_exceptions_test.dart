@@ -22,24 +22,28 @@ void main() {
       },
     );
 
-    test(
-      'fromException maps Flutter PlatformException and MissingPluginException',
-      () {
-        final pe = PlatformException(
-          code: 'spotifyNotInstalled',
-          message: 'Spotify app is not installed',
-        );
-        final fromGeneric = SpotifyException.fromException(pe);
-        expect(fromGeneric, isA<SpotifyNotInstalledException>());
-        expect(fromGeneric.cause, same(pe));
+    test('SpotifyPlatformExceptionMapper.fromException maps Flutter '
+        'PlatformException and MissingPluginException', () {
+      final pe = PlatformException(
+        code: 'spotifyNotInstalled',
+        message: 'Spotify app is not installed',
+      );
+      final fromMapper = SpotifyPlatformExceptionMapper.fromException(pe);
+      expect(fromMapper, isA<SpotifyNotInstalledException>());
+      expect(fromMapper.cause, same(pe));
 
-        final mpe = MissingPluginException('Not implemented');
-        final fromMissing = SpotifyException.fromException(mpe);
-        expect(fromMissing, isA<SpotifyUnimplementedException>());
-        expect(fromMissing.message, equals('Not implemented'));
-        expect(fromMissing.cause, same(mpe));
-      },
-    );
+      final mpe = MissingPluginException('Not implemented');
+      final fromMissing = SpotifyPlatformExceptionMapper.fromException(mpe);
+      expect(fromMissing, isA<SpotifyUnimplementedException>());
+      expect(fromMissing.message, equals('Not implemented'));
+      expect(fromMissing.cause, same(mpe));
+
+      // Pure-Dart SpotifyException.fromException wraps non-SpotifyException
+      // types without dynamic Flutter platform checks.
+      final pureDartWrapped = SpotifyException.fromException(pe);
+      expect(pureDartWrapped, isA<SpotifyGeneralException>());
+      expect(pureDartWrapped.cause, same(pe));
+    });
 
     test('maps not installed codes to SpotifyNotInstalledException', () {
       final pe = PlatformException(

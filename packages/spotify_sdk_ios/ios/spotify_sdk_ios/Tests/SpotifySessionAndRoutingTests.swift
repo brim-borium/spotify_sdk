@@ -150,7 +150,7 @@ final class SpotifySessionAndRoutingTests: XCTestCase {
               let httpPigeon = httpError as? PigeonError else {
             return XCTFail("Expected PigeonError for insecure http:// redirect")
         }
-        XCTAssertEqual(httpPigeon.code, SpotifyErrorCode.authenticationError)
+        XCTAssertEqual(httpPigeon.code, SpotifyErrorCode.invalidRedirectUri)
         XCTAssertEqual(factoryCalls, 0)
 
         var undeclaredResult: Result<Bool, Error>?
@@ -161,7 +161,7 @@ final class SpotifySessionAndRoutingTests: XCTestCase {
               let undeclaredPigeon = undeclaredError as? PigeonError else {
             return XCTFail("Expected PigeonError for undeclared custom scheme")
         }
-        XCTAssertEqual(undeclaredPigeon.code, SpotifyErrorCode.authenticationError)
+        XCTAssertEqual(undeclaredPigeon.code, SpotifyErrorCode.invalidRedirectUri)
         XCTAssertTrue(undeclaredPigeon.message?.contains("CFBundleURLSchemes") == true)
         XCTAssertEqual(factoryCalls, 0)
     }

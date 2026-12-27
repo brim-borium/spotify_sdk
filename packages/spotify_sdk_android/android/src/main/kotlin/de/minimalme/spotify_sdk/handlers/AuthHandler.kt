@@ -1,21 +1,16 @@
 package de.minimalme.spotify_sdk.handlers
 
 import android.app.Activity
-import android.app.Application
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.net.Uri
 import android.os.Build
-import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
 import com.spotify.sdk.android.auth.AuthorizationClient
 import com.spotify.sdk.android.auth.AuthorizationRequest
 import com.spotify.sdk.android.auth.AuthorizationResponse
 import com.spotify.sdk.android.auth.PKCEInformation
-import com.spotify.sdk.android.auth.browser.BrowserAuthHandler
 import de.minimalme.spotify_sdk.FlutterError
 import de.minimalme.spotify_sdk.PkceAuthRequestDto
 import de.minimalme.spotify_sdk.PkceAuthResultDto
@@ -40,12 +35,17 @@ class AuthHandler internal constructor(
         browserFallbackLauncher = null,
     )
 
-    private val browserFallbackLauncher: (Activity, AuthorizationRequest) -> Boolean =
-        browserFallbackLauncher ?: ::launchBrowserFallback
+    private val browserFallbackSession = BrowserFallbackSession()
 
-    private var activeBrowserAuthHandler: BrowserAuthHandler? = null
-    private var activeLifecycleCallbacks: Application.ActivityLifecycleCallbacks? = null
-    private var registeredApplication: Application? = null
+    private val browserFallbackLauncher: (Activity, AuthorizationRequest) -> Boolean =
+        browserFallbackLauncher ?: { activity, authRequest ->
+            browserFallbackSession.start(
+                hostActivity = activity,
+                authRequest = authRequest,
+                onCallbackCaptured = ::completeBrowserFallback,
+                onCancelled = ::cancelBrowserFallbackIfPending,
+            )
+        }
 
     companion object {
         private const val LOGGING_TAG = "spotify_sdk"
@@ -53,8 +53,6 @@ class AuthHandler internal constructor(
             "AUTHENTICATION_SERVICE_UNAVAILABLE"
         internal const val REDIRECT_URI_RECEIVER_ACTIVITY =
             "com.spotify.sdk.android.auth.browser.RedirectUriReceiverActivity"
-        private const val LOGIN_ACTIVITY =
-            "com.spotify.sdk.android.auth.LoginActivity"
 
         /**
          * Mirrors `com.spotify.sdk.android.auth.AuthorizationClient`'s
@@ -288,7 +286,7 @@ class AuthHandler internal constructor(
             callback(
                 Result.failure(
                     FlutterError(
-                        SpotifyErrorMapper.ERROR_AUTHENTICATION,
+                        SpotifyErrorMapper.ERROR_INVALID_REDIRECT_URI,
                         "No intent-filter found for RedirectUriReceiverActivity matching redirect URI '${authRequest.redirectUri}'.",
                         "Declare $REDIRECT_URI_RECEIVER_ACTIVITY with a matching <intent-filter> in AndroidManifest.xml.",
                     ),
@@ -303,7 +301,7 @@ class AuthHandler internal constructor(
             callback(
                 Result.failure(
                     FlutterError(
-                        SpotifyErrorMapper.ERROR_AUTHENTICATION,
+                        SpotifyErrorMapper.ERROR_INVALID_REDIRECT_URI,
                         e.message ?: "RedirectUriReceiverActivity is not configured for redirectUri",
                         "Declare $REDIRECT_URI_RECEIVER_ACTIVITY with a matching <intent-filter> in AndroidManifest.xml.",
                     ),
@@ -431,105 +429,6 @@ class AuthHandler internal constructor(
         return launched
     }
 
-    private fun launchBrowserFallback(
-        hostActivity: Activity,
-        authRequest: AuthorizationRequest,
-    ): Boolean {
-        val application = hostActivity.application ?: return false
-        cleanupBrowserFallback()
-
-        val browserHandler = BrowserAuthHandler()
-        activeBrowserAuthHandler = browserHandler
-
-        val callbacks = object : Application.ActivityLifecycleCallbacks {
-            private var hostPaused = false
-            private var capturedCallbackUrl: String? = null
-            private var returnLaunched = false
-
-            private fun bringHostToFront(fromActivity: Activity) {
-                if (returnLaunched) {
-                    return
-                }
-                returnLaunched = true
-                val returnIntent = Intent(fromActivity, hostActivity.javaClass).apply {
-                    addFlags(
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                            Intent.FLAG_ACTIVITY_SINGLE_TOP,
-                    )
-                }
-                fromActivity.startActivity(returnIntent)
-            }
-
-            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
-                val className = activity.javaClass.name
-                if (className == REDIRECT_URI_RECEIVER_ACTIVITY) {
-                    val callbackUri = activity.intent?.data
-                    if (callbackUri != null) {
-                        capturedCallbackUrl = callbackUri.toString()
-                    }
-                } else if (className == LOGIN_ACTIVITY && capturedCallbackUrl != null) {
-                    // RedirectUriReceiverActivity forwards to LoginActivity (which exits
-                    // immediately because callingActivity is null, leaving Custom Tabs
-                    // visible on top of MainActivity). Relaunch hostActivity with
-                    // CLEAR_TOP | SINGLE_TOP from the foreground LoginActivity so Custom
-                    // Tabs closes cleanly and MainActivity resumes in the foreground
-                    // before Dart sends the /api/token HTTPS request.
-                    bringHostToFront(activity)
-                }
-            }
-
-            override fun onActivityStarted(activity: Activity) = Unit
-
-            override fun onActivityResumed(activity: Activity) {
-                if (activity === hostActivity) {
-                    val callbackUrl = capturedCallbackUrl
-                    if (callbackUrl != null) {
-                        completeBrowserFallback(callbackUrl)
-                    } else if (hostPaused) {
-                        Handler(Looper.getMainLooper()).post {
-                            val lateCallbackUrl = capturedCallbackUrl
-                            if (lateCallbackUrl != null) {
-                                completeBrowserFallback(lateCallbackUrl)
-                            } else {
-                                cancelBrowserFallbackIfPending()
-                            }
-                        }
-                    }
-                }
-            }
-
-            override fun onActivityPaused(activity: Activity) {
-                if (activity === hostActivity) {
-                    hostPaused = true
-                }
-            }
-
-            override fun onActivityStopped(activity: Activity) = Unit
-            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
-
-            override fun onActivityDestroyed(activity: Activity) {
-                if (activity === hostActivity) {
-                    cancelBrowserFallbackIfPending()
-                }
-            }
-        }
-
-        application.registerActivityLifecycleCallbacks(callbacks)
-        registeredApplication = application
-        activeLifecycleCallbacks = callbacks
-
-        return try {
-            val started = browserHandler.start(hostActivity, authRequest)
-            if (!started) {
-                cleanupBrowserFallback()
-            }
-            started
-        } catch (_: Exception) {
-            cleanupBrowserFallback()
-            false
-        }
-    }
-
     internal fun completeBrowserFallback(callbackUrl: String) {
         val pending = pendingOperation as? PendingOperation.PkceAuth ?: return
         if (!pending.usedBrowserFallback) {
@@ -565,12 +464,6 @@ class AuthHandler internal constructor(
     }
 
     private fun cleanupBrowserFallback() {
-        activeLifecycleCallbacks?.let { callbacks ->
-            registeredApplication?.unregisterActivityLifecycleCallbacks(callbacks)
-        }
-        activeLifecycleCallbacks = null
-        registeredApplication = null
-        activeBrowserAuthHandler?.stop()
-        activeBrowserAuthHandler = null
+        browserFallbackSession.cleanup()
     }
 }

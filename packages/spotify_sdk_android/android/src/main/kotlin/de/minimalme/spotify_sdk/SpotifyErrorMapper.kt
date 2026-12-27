@@ -7,6 +7,7 @@ object SpotifyErrorMapper {
     const val ERROR_CONNECTING = "errorConnecting"
     const val ERROR_DISCONNECTING = "errorDisconnecting"
     const val ERROR_AUTHENTICATION = "authenticationError"
+    const val ERROR_INVALID_REDIRECT_URI = "invalid_redirect_uri"
     const val ERROR_AUTHENTICATION_CANCELLED = "authenticationCancelled"
     const val ERROR_PENDING_OPERATION = "errorPendingOperation"
     const val ERROR_SPOTIFY_APP_REMOTE_NULL = "spotifyAppRemoteNull"

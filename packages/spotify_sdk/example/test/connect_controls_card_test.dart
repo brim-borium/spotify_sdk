@@ -93,6 +93,10 @@ void main() {
       final slider = tester.widget<Slider>(find.byType(Slider));
       expect(slider.onChanged, isNull);
       expect(slider.onChangeEnd, isNull);
+      expect(
+        find.text('Requires PKCE OAuth on mobile (separate from App Remote).'),
+        findsOneWidget,
+      );
 
       final authorizeButton = find.widgetWithText(TextButton, 'Authorize');
       expect(authorizeButton, findsOneWidget);

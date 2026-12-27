@@ -122,7 +122,8 @@ stateDiagram-v2
 | Feature | Android / iOS | Web |
 |---|---|---|
 | `play`, `pause`, `resume`, `skip*`, `seek*`, `queue`, `toggle*`, `setShuffle`, `setRepeatMode` | App Remote IPC (`connectToSpotifyRemote`) | Web Playback SDK (`connectToSpotifyRemote`) |
-| `addToLibrary`, `removeFromLibrary`, `getLibraryState`, `getCapabilities`, `getCrossFadeState`, `getImage` | App Remote IPC (`connectToSpotifyRemote`) | PKCE OAuth + Web Playback SDK |
+| `addToLibrary`, `removeFromLibrary`, `getLibraryState`, `getCapabilities`, `getImage` | App Remote IPC (`connectToSpotifyRemote`) | PKCE OAuth + Web Playback SDK |
+| `getCrossFadeState` | App Remote IPC (`connectToSpotifyRemote`) | Returns `null` (not exposed by Web Playback SDK / Web API) |
 | `getRecommendedContentItems`, `getChildrenOfContentItem`, `playContentItem` | App Remote IPC (`connectToSpotifyRemote`) | Throws `SpotifyUnimplementedException` |
 | `getAvailableDevices`, `transferPlayback`, `getVolume`, `setVolume`, `getQueue` | **PKCE OAuth** (`authorize`) via Spotify Connect REST | Local JS + Connect REST (`authorize` / `connectToSpotifyRemote`) |
 | `setVolume` on active mobile phone | Returns `SpotifyPlaybackException(code: 'VOLUME_CONTROL_DISALLOW')` (`supportsVolume == false`); works on Connect speakers/desktops | Local browser player volume (`0.0..1.0`) |

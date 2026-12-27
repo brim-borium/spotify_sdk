@@ -18,7 +18,7 @@ Adhere to these rules when working in [packages/spotify_sdk_web/lib/spotify_sdk_
 
 ### B. Session and Token Management
 - Manage browser OAuth PKCE via `SpotifyAuthClient` (`spotify_sdk_auth`) and `BrowserWindowAdapter` (`BrowserSpotifyTokenStore` default storage).
-- Expose PKCE authorization and token refresh through `authorize()`, `getAccessToken()`, `getValidAccessToken()`, and `connectToSpotifyRemote()` per ADR-0004.
+- Expose PKCE authorization and token refresh through `authorize()`, `getValidAccessToken()`, `clearAuth()`, and `connectToSpotifyRemote()` per ADR-0004.
 
 ---
 

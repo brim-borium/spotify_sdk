@@ -28,40 +28,14 @@ abstract class SpotifyException implements Exception {
   const new(this.message, {this.code, this.details, this.cause});
 
   /// Factory returning [e] unchanged if it is already a [SpotifyException],
-  /// translating Flutter platform/missing-plugin exceptions when encountered,
   /// or wrapping any other [Exception] in a [SpotifyGeneralException].
+  ///
+  /// On Flutter platforms, use `SpotifyPlatformExceptionMapper.fromException`
+  /// from `spotify_sdk_platform_interface` to translate `PlatformException`
+  /// and `MissingPluginException` instances.
   factory fromException(Exception e) {
     if (e is SpotifyException) {
       return e;
-    }
-    final typeName = e.runtimeType.toString();
-    if (typeName == 'MissingPluginException') {
-      final dynamic missingPlugin = e;
-      // Pure-Dart package avoids importing package:flutter/services.dart.
-      // ignore: avoid_dynamic_calls
-      final message = missingPlugin.message as String?;
-      return SpotifyUnimplementedException(
-        message ?? 'Method not implemented on this platform',
-        cause: e,
-      );
-    }
-    if (typeName == 'PlatformException') {
-      final dynamic platformException = e;
-      // Pure-Dart package avoids importing package:flutter/services.dart.
-      // ignore: avoid_dynamic_calls
-      final code = (platformException.code as String?) ?? 'unknown';
-      // Pure-Dart package avoids importing package:flutter/services.dart.
-      // ignore: avoid_dynamic_calls
-      final message = platformException.message as String?;
-      // Pure-Dart package avoids importing package:flutter/services.dart.
-      // ignore: avoid_dynamic_calls
-      final dynamic details = platformException.details;
-      return SpotifyException.fromErrorCode(
-        code: code,
-        message: message,
-        details: details,
-        cause: e,
-      );
     }
     return SpotifyGeneralException(e.toString(), cause: e);
   }
@@ -134,7 +108,8 @@ abstract class SpotifyException implements Exception {
     if (codeLower.contains('auth') ||
         codeLower.contains('token') ||
         codeLower.contains('notloggedin') ||
-        codeLower.contains('not_logged_in')) {
+        codeLower.contains('not_logged_in') ||
+        codeLower == 'invalid_redirect_uri') {
       return SpotifyAuthenticationException(
         msg,
         code: code,

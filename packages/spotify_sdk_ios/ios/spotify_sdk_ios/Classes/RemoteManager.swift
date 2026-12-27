@@ -37,7 +37,7 @@ class RemoteManager: NSObject, SPTAppRemoteDelegate {
             SpotifyInstallChecker.currentInstallState()
         },
         registeredURLSchemesProvider: @escaping RegisteredURLSchemesProvider = {
-            OAuthHandler.registeredAppURLSchemes()
+            RedirectURLMatcher.registeredAppURLSchemes()
         }
     ) {
         self.appRemoteFactory = appRemoteFactory
@@ -265,7 +265,7 @@ class RemoteManager: NSObject, SPTAppRemoteDelegate {
             return
         }
 
-        if let redirectError = OAuthHandler.validateAppSwitchRedirectURL(
+        if let redirectError = RedirectURLMatcher.validateAppSwitchRedirectURL(
             redirectURL,
             rawRedirectURL: rawRedirectURL,
             registeredURLSchemes: registeredURLSchemesProvider()

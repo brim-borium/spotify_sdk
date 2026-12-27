@@ -348,7 +348,7 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         guard case .invalid(let httpErr) = httpResult else {
             return XCTFail("Expected failure for insecure http:// redirect URI")
         }
-        XCTAssertEqual(httpErr.code, SpotifyErrorCode.authenticationError)
+        XCTAssertEqual(httpErr.code, SpotifyErrorCode.invalidRedirectUri)
         XCTAssertTrue(httpErr.message?.contains("http://") == true)
 
         let undeclaredResult = OAuthHandler.validateSwapTokenRequest(
@@ -363,7 +363,7 @@ final class SpotifyAuthAndPlayerTests: XCTestCase {
         guard case .invalid(let undeclaredErr) = undeclaredResult else {
             return XCTFail("Expected failure for undeclared custom scheme")
         }
-        XCTAssertEqual(undeclaredErr.code, SpotifyErrorCode.authenticationError)
+        XCTAssertEqual(undeclaredErr.code, SpotifyErrorCode.invalidRedirectUri)
         XCTAssertTrue(undeclaredErr.message?.contains("CFBundleURLSchemes") == true)
 
         let declaredResult = OAuthHandler.validateSwapTokenRequest(

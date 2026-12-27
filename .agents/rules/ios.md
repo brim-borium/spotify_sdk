@@ -22,7 +22,7 @@ Adhere to these rules when working in [packages/spotify_sdk_ios/ios/spotify_sdk_
 ### B. Access Token Handling
 - `accessToken` is optional on `connectToSpotifyRemote` (per [ADR-0001](docs/adr/0001-web-vs-native-token-requirements.md) and [ADR-0004](docs/adr/0004-serverless-pkce-auth-across-platforms.md)).
 - Passing an `accessToken` calls `SPTAppRemote.connect()` directly without app-switching (only succeeds when Spotify is already running in the background); omitting `accessToken` invokes `authorizeAndPlayURI` to wake a suspended or terminated Spotify app.
-- Serverless PKCE (`authorize` / `getAccessToken`) uses silent `ASWebAuthenticationSession` and never connects `SPTAppRemote`.
+- Serverless PKCE (`authorize`) uses silent `ASWebAuthenticationSession` and never connects `SPTAppRemote`.
 
 ---
 

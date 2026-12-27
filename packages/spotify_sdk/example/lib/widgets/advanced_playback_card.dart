@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:spotify_sdk_example/controllers/spotify_controller.dart';
 import 'package:spotify_sdk_example/theme/spotify_theme.dart';
+import 'package:spotify_sdk_example/widgets/card_header.dart';
 
 /// Card for testing advanced playback features (skip to index, local device).
 class AdvancedPlaybackCard extends StatefulWidget {
@@ -46,27 +47,10 @@ class _AdvancedPlaybackCardState extends State<AdvancedPlaybackCard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
-                children: [
-                  Icon(
-                    Icons.tune_rounded,
-                    color: SpotifyTheme.pastelLavender,
-                    size: 20,
-                  ),
-                  SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Advanced Playback Controls',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: SpotifyTheme.textDarkPrimary,
-                      ),
-                    ),
-                  ),
-                ],
+              const CardHeader(
+                icon: Icons.tune_rounded,
+                iconColor: SpotifyTheme.pastelLavender,
+                title: 'Advanced Playback Controls',
               ),
               const SizedBox(height: 14),
 

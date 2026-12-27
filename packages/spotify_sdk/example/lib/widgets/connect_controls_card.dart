@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:spotify_sdk_example/controllers/spotify_controller.dart';
 import 'package:spotify_sdk_example/theme/spotify_theme.dart';
+import 'package:spotify_sdk_example/widgets/card_header.dart';
 
 /// Card showcasing Volume, Spotify Connect Devices/Transfer, Queue inspection,
 /// and Web player naming.
@@ -60,27 +61,10 @@ class _ConnectControlsCardState extends State<ConnectControlsCard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
-                children: [
-                  Icon(
-                    Icons.speaker_group_rounded,
-                    color: SpotifyTheme.pastelMint,
-                    size: 20,
-                  ),
-                  SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Volume, Connect Devices & Queue',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: SpotifyTheme.textDarkPrimary,
-                      ),
-                    ),
-                  ),
-                ],
+              const CardHeader(
+                icon: Icons.speaker_group_rounded,
+                iconColor: SpotifyTheme.pastelMint,
+                title: 'Volume, Connect Devices & Queue',
               ),
               if (needsPkceAuth) ...[
                 const SizedBox(height: 10),
@@ -102,8 +86,11 @@ class _ConnectControlsCardState extends State<ConnectControlsCard> {
                       const SizedBox(width: 8),
                       const Expanded(
                         child: Text(
-                          'Requires PKCE OAuth on mobile (separate from App '
-                          'Remote).',
+                          kIsWeb
+                              ? 'Authorize PKCE OAuth or connect the Web '
+                                    'player to use volume, devices, and queue.'
+                              : 'Requires PKCE OAuth on mobile (separate from '
+                                    'App Remote).',
                           style: TextStyle(
                             fontSize: 12,
                             color: SpotifyTheme.textDarkSecondary,
