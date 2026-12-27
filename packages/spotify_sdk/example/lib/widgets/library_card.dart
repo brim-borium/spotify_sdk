@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:spotify_sdk_example/controllers/spotify_controller.dart';
 import 'package:spotify_sdk_example/theme/spotify_theme.dart';
+import 'package:spotify_sdk_example/widgets/card_header.dart';
 
 /// Card for interacting with Spotify User Library APIs.
 class LibraryCard extends StatefulWidget {
@@ -45,37 +46,25 @@ class _LibraryCardState extends State<LibraryCard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  const Icon(
-                    Icons.favorite_rounded,
-                    color: Colors.redAccent,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 8),
-                  const Text(
-                    'User Library & Saved Tracks',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: SpotifyTheme.textDarkPrimary,
-                    ),
-                  ),
-                  const Spacer(),
-                  if (currentTrackUri != null && currentTrackUri.isNotEmpty)
-                    TextButton.icon(
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                      ),
-                      onPressed: () {
-                        setState(() {
-                          _uriController.text = currentTrackUri;
-                        });
-                      },
-                      icon: const Icon(Icons.my_location, size: 14),
-                      label: const Text('Use Playing'),
-                    ),
-                ],
+              CardHeader(
+                icon: Icons.favorite_rounded,
+                iconColor: Colors.redAccent,
+                title: 'User Library & Saved Tracks',
+                trailing: currentTrackUri != null && currentTrackUri.isNotEmpty
+                    ? TextButton.icon(
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            _uriController.text = currentTrackUri;
+                          });
+                        },
+                        icon: const Icon(Icons.my_location, size: 14),
+                        label: const Text('Use Playing'),
+                      )
+                    : null,
               ),
               const SizedBox(height: 14),
 

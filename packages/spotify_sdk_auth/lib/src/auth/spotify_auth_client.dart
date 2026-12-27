@@ -143,7 +143,7 @@ class SpotifyAuthClient implements SpotifyAccessTokenProvider {
       final token = await loadToken();
       if (token == null || token.accessToken.isEmpty) {
         throw const SpotifyAuthenticationException(
-          'Spotify user not logged in!',
+          'No active Spotify PKCE auth session. Call authorize() first.',
           code: 'authenticationError',
         );
       }

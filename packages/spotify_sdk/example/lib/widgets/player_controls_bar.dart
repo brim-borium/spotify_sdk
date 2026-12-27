@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:spotify_sdk/spotify_sdk.dart';
 import 'package:spotify_sdk_example/controllers/spotify_controller.dart';
 import 'package:spotify_sdk_example/theme/spotify_theme.dart';
+import 'package:spotify_sdk_example/widgets/card_header.dart';
 
 /// Interactive playback options control card.
 class PlayerControlsBar extends StatefulWidget {
@@ -54,23 +55,10 @@ class _PlayerControlsBarState extends State<PlayerControlsBar> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Row(
-                    children: [
-                      Icon(
-                        Icons.tune_rounded,
-                        color: SpotifyTheme.pastelMint,
-                        size: 20,
-                      ),
-                      SizedBox(width: 8),
-                      Text(
-                        'Playback Controls & Options',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: SpotifyTheme.textDarkPrimary,
-                        ),
-                      ),
-                    ],
+                  const CardHeader(
+                    icon: Icons.tune_rounded,
+                    iconColor: SpotifyTheme.pastelMint,
+                    title: 'Playback Controls & Options',
                   ),
 
                   const SizedBox(height: 16),

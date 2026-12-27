@@ -5,6 +5,7 @@ enum SpotifyErrorCode {
     static let spotifyNotInstalled = "spotifyNotInstalled"
     static let authorizationFailed = "authorizationFailed"
     static let authenticationError = "authenticationError"
+    static let invalidRedirectUri = "invalid_redirect_uri"
     static let authenticationTokenError = "authenticationTokenError"
     static let authenticationCancelled = "authenticationCancelled"
     static let errorConnecting = "errorConnecting"
@@ -54,6 +55,14 @@ struct SpotifyErrorMapper {
     static func authenticationError(_ message: String, details: Sendable? = nil) -> PigeonError {
         return PigeonError(
             code: SpotifyErrorCode.authenticationError,
+            message: message,
+            details: details
+        )
+    }
+
+    static func invalidRedirectUriError(_ message: String, details: Sendable? = nil) -> PigeonError {
+        return PigeonError(
+            code: SpotifyErrorCode.invalidRedirectUri,
             message: message,
             details: details
         )

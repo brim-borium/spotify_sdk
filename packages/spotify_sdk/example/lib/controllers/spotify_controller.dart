@@ -14,7 +14,9 @@ class SpotifyController extends ChangeNotifier {
     _initPlayerStateListening();
   }
 
-  final Logger _logger = Logger(printer: PrettyPrinter());
+  final Logger _logger = Logger(
+    printer: PrettyPrinter(methodCount: 0, errorMethodCount: 2),
+  );
 
   static const String _defaultScopes =
       'app-remote-control, streaming, user-read-email, user-read-private, '
@@ -63,10 +65,54 @@ class SpotifyController extends ChangeNotifier {
   /// Whether Spotify Remote is connected.
   bool get isConnected => _isConnected;
 
-  /// Whether `.env` credentials (`CLIENT_ID` and `REDIRECT_URL`) are
-  /// configured.
+  /// Resolved redirect URI for the active platform.
+  ///
+  /// Prefers `WEB_REDIRECT_URL` on Web and `MOBILE_REDIRECT_URL` on Android/iOS,
+  /// falling back to `REDIRECT_URL`.
+  String get resolvedRedirectUrl {
+    const platformKey = kIsWeb ? 'WEB_REDIRECT_URL' : 'MOBILE_REDIRECT_URL';
+    final platformValue = _envValue(platformKey);
+    if (platformValue.isNotEmpty) {
+      return platformValue;
+    }
+    return _envValue('REDIRECT_URL');
+  }
+
+  /// Whether `.env` credentials (`CLIENT_ID` and redirect URL) are configured.
   bool get isEnvConfigured =>
-      _envValue('CLIENT_ID').isNotEmpty && _envValue('REDIRECT_URL').isNotEmpty;
+      _envValue('CLIENT_ID').isNotEmpty && resolvedRedirectUrl.isNotEmpty;
+
+  /// Warning message when the configured redirect URI does not match the active
+  /// platform's expected scheme.
+  String? get redirectUrlMismatchWarning {
+    final redirectUrl = resolvedRedirectUrl;
+    if (redirectUrl.isEmpty) {
+      return null;
+    }
+    final lower = redirectUrl.toLowerCase();
+    if (!kIsWeb && lower.startsWith('http://')) {
+      return 'Mobile redirect URL is "$redirectUrl", which is insecure '
+          'http:// (for Web loopback only). AndroidManifest.xml and '
+          'Info.plist in this example expect "spotify-sdk://auth". Set '
+          'MOBILE_REDIRECT_URL=spotify-sdk://auth (or update REDIRECT_URL).';
+    }
+    if (!kIsWeb && lower.startsWith('https://')) {
+      return 'Mobile redirect URL is "$redirectUrl". This example app\'s '
+          'AndroidManifest.xml and Info.plist are configured for '
+          '"spotify-sdk://auth" unless you register matching App Links / '
+          'Universal Links.';
+    }
+    if (kIsWeb &&
+        !lower.startsWith('http://') &&
+        !lower.startsWith('https://')) {
+      return 'Web redirect URL is "$redirectUrl", which is not an HTTP(S) '
+          'callback. Set WEB_REDIRECT_URL=http://127.0.0.1:8080/callback.html.';
+    }
+    return null;
+  }
+
+  /// Whether an active PKCE OAuth token session is available.
+  bool get hasPkceSession => _token != null;
 
   /// Whether opt-in mobile App Remote auto-reconnect is enabled.
   bool get autoReconnectEnabled => _autoReconnectEnabled;
@@ -276,13 +322,18 @@ class SpotifyController extends ChangeNotifier {
     if (_logs.length > 100) {
       _logs.removeLast();
     }
+    final formatted = detail != null && detail.isNotEmpty
+        ? '$message — $detail'
+        : message;
     if (severity == LogSeverity.error) {
       _unreadErrorCount++;
-      _lastErrorBanner = detail != null && detail.isNotEmpty
-          ? '$message — $detail'
-          : message;
+      _lastErrorBanner = formatted;
+      _logger.e(formatted);
+    } else if (severity == LogSeverity.warning) {
+      _logger.w(formatted);
+    } else {
+      _logger.i(formatted);
     }
-    _logger.i('$message ${detail ?? ""}');
     _safeNotify();
   }
 
@@ -338,7 +389,10 @@ class SpotifyController extends ChangeNotifier {
     } else if (e is SpotifyAuthenticationException) {
       final hint = e.code == 'invalid_grant'
           ? ' (refresh token expired/revoked — tap Authorize PKCE again)'
-          : '';
+          : (e.message.contains('AUTHENTICATION_SERVICE_UNAVAILABLE')
+                ? ' (verify package name, SHA-1, and redirect URI in '
+                      'Spotify Developer Dashboard)'
+                : '');
       log(
         'Authentication error while $actionName$hint',
         detail: '${e.code ?? "auth"}: ${e.message}',
@@ -415,7 +469,7 @@ class SpotifyController extends ChangeNotifier {
     _setLoading(true);
     try {
       final clientId = _envValue('CLIENT_ID');
-      final redirectUrl = _envValue('REDIRECT_URL');
+      final redirectUrl = resolvedRedirectUrl;
 
       final success = await SpotifySdk.connectToSpotifyRemote(
         clientId: clientId,
@@ -463,12 +517,12 @@ class SpotifyController extends ChangeNotifier {
     );
   }
 
-  /// Retrieves Spotify OAuth token via serverless PKCE.
-  Future<String?> getAccessToken() async {
+  /// Authorizes with Spotify using serverless OAuth 2.0 PKCE.
+  Future<String?> authorize() async {
     _setLoading(true);
     try {
       final clientId = _envValue('CLIENT_ID');
-      final redirectUrl = _envValue('REDIRECT_URL');
+      final redirectUrl = resolvedRedirectUrl;
 
       final token = await SpotifySdk.authorize(
         clientId: clientId,
@@ -537,16 +591,26 @@ class SpotifyController extends ChangeNotifier {
     }
   }
 
-  /// Clears cached and stored PKCE tokens.
-  Future<void> clearAuth() async {
+  /// Clears cached and stored PKCE tokens and resets Connect Web API state.
+  Future<bool> clearAuth() async {
     _setLoading(true);
     try {
       await SpotifySdk.clearAuth();
       _token = null;
-      log('Cleared PKCE auth session');
+      _devices = const [];
+      _hasFetchedDevices = false;
+      _volume = null;
+      _playbackQueue = null;
+      _lastErrorBanner = null;
+      log(
+        'Cleared PKCE auth session',
+        detail: 'App Remote IPC connection is unchanged.',
+      );
       _safeNotify();
+      return true;
     } on SpotifyException catch (e) {
       _logSpotifyException('clearing auth session', e);
+      return false;
     } finally {
       _setLoading(false);
     }
@@ -583,7 +647,7 @@ class SpotifyController extends ChangeNotifier {
     _setLoading(true);
     try {
       final clientId = _envValue('CLIENT_ID');
-      final redirectUrl = _envValue('REDIRECT_URL');
+      final redirectUrl = resolvedRedirectUrl;
 
       final token = await SpotifySdk.getSwapToken(
         clientId: clientId,

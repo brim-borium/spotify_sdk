@@ -463,7 +463,7 @@ void main() {
       expect(fakeApi.lastConnectRequest?.accessToken, equals('tok'));
     });
 
-    test('authorize (Android code+state), getAccessToken, getValidAccessToken, '
+    test('authorize (Android code+state), getValidAccessToken, '
         'getSwapToken, isSpotifyInstalled, disconnect', () async {
       final token = await sdk.authorize(
         clientId: 'cid',
@@ -491,16 +491,6 @@ void main() {
       expect(authUri.queryParameters['show_dialog'], equals('true'));
       expect(fakeAuthClient.lastExchangeCode, equals('mock_pkce_code'));
       expect(fakeAuthClient.lastExchangeVerifier, equals(req.codeVerifier));
-
-      // getAccessToken delegates through serverless PKCE.
-      final accessToken = await sdk.getAccessToken(
-        clientId: 'cid',
-        redirectUrl: 'spotify-sdk://auth',
-        spotifyUri: 'spotify:track:1',
-        asRadio: true,
-        scope: 'user-read-email',
-      );
-      expect(accessToken, equals('mock_pkce_access_token'));
 
       // getValidAccessToken returns cached token & supports forced refresh.
       expect(await sdk.getValidAccessToken(), equals('mock_pkce_access_token'));
@@ -829,9 +819,6 @@ void main() {
       fakeApi.capabilitiesResult = CapabilitiesDto(canPlayOnDemand: true);
       final caps = await sdk.getCapabilities();
       expect(caps?.canPlayOnDemand, isTrue);
-      // Verify legacy spotifyUri parameter remains accepted (#328).
-      final legacyCaps = await sdk.getCapabilities(spotifyUri: 'unused');
-      expect(legacyCaps?.canPlayOnDemand, isTrue);
 
       fakeApi.libraryStateResult = LibraryStateDto(
         uri: 'spotify:track:lib',
@@ -1188,6 +1175,24 @@ void main() {
         await mobileSdk.transferPlayback('phone_1', play: true);
         final queue = await mobileSdk.getQueue();
         expect(queue.queue, isEmpty);
+      },
+    );
+
+    test(
+      'Connect API auth failure logs once and explains PKCE authorize()',
+      () async {
+        await expectLater(
+          () => sdk.setVolume(0.5),
+          throwsA(
+            isA<SpotifyAuthenticationException>().having(
+              (e) => e.message,
+              'message',
+              contains('authorize()'),
+            ),
+          ),
+        );
+        expect(logger.errors, hasLength(1));
+        expect(logger.errors.single, startsWith('setVolume failed with:'));
       },
     );
 

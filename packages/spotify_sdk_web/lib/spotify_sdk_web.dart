@@ -320,22 +320,6 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
   });
 
   @override
-  Future<String> getAccessToken({
-    required String clientId,
-    required String redirectUrl,
-    String spotifyUri = '',
-    bool asRadio = false,
-    String? scope,
-  }) => _guard('getAccessToken', () async {
-    final token = await _authorizeInternal(
-      clientId: clientId,
-      redirectUrl: redirectUrl,
-      scope: scope,
-    );
-    return token.accessToken;
-  });
-
-  @override
   Future<String> getSwapToken({
     required String clientId,
     required String redirectUrl,
@@ -485,7 +469,7 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
       });
 
   @override
-  Future<Capabilities?> getCapabilities({String spotifyUri = ''}) =>
+  Future<Capabilities?> getCapabilities() =>
       _guard('getCapabilities', () async => _playbackSession.capabilities);
 
   @override

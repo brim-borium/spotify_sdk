@@ -3,20 +3,6 @@ import 'dart:convert';
 import 'package:spotify_sdk_auth/exceptions.dart';
 import 'package:test/test.dart';
 
-class PlatformException implements Exception {
-  const new({required this.code, this.message, this.details});
-
-  final String code;
-  final String? message;
-  final dynamic details;
-}
-
-class MissingPluginException implements Exception {
-  const new([this.message]);
-
-  final String? message;
-}
-
 void main() {
   group('Pure-Dart SpotifyException hierarchy', () {
     test(
@@ -24,24 +10,6 @@ void main() {
       () {
         const existing = SpotifyAuthenticationException('already typed');
         expect(SpotifyException.fromException(existing), same(existing));
-        // Verify deprecated shim returns existing SpotifyException unchanged.
-        // ignore: deprecated_member_use_from_same_package
-        final fromExisting = SpotifyException.fromPlatformException(existing);
-        expect(fromExisting, same(existing));
-
-        const platformErr = PlatformException(
-          code: 'spotifyNotInstalled',
-          message: 'Missing Spotify app',
-          details: 'android',
-        );
-        final mappedPlatform = SpotifyException.fromException(platformErr);
-        expect(mappedPlatform, isA<SpotifyNotInstalledException>());
-        expect(mappedPlatform.cause, same(platformErr));
-
-        const missingPlugin = MissingPluginException('Unimplemented');
-        final mappedMissing = SpotifyException.fromException(missingPlugin);
-        expect(mappedMissing, isA<SpotifyUnimplementedException>());
-        expect(mappedMissing.message, equals('Unimplemented'));
 
         final generic = Exception('boom');
         final wrapped = SpotifyException.fromException(generic);
@@ -91,6 +59,10 @@ void main() {
       );
       expect(
         SpotifyException.fromErrorCode(code: 'NotLoggedInException'),
+        isA<SpotifyAuthenticationException>(),
+      );
+      expect(
+        SpotifyException.fromErrorCode(code: 'invalid_redirect_uri'),
         isA<SpotifyAuthenticationException>(),
       );
       expect(
@@ -167,6 +139,55 @@ void main() {
       );
       expect(premium, isA<SpotifyPremiumRequiredException>());
 
+      final volumeDisallow = SpotifyException.fromHttpResponse(
+        statusCode: 403,
+        domain: SpotifyErrorDomain.playback,
+        body: jsonEncode({
+          'error': {
+            'status': 403,
+            'message': 'Player command failed: Cannot control device volume',
+            'reason': 'VOLUME_CONTROL_DISALLOW',
+          },
+        }),
+      );
+      expect(volumeDisallow, isA<SpotifyPlaybackException>());
+      expect(volumeDisallow.code, equals('VOLUME_CONTROL_DISALLOW'));
+
+      for (final reason in const [
+        'SKIPPING_PREV_DISALLOW',
+        'RESTRICTION_VIOLATED',
+        'DEVICE_NOT_CONTROLLABLE',
+        'ALREADY_PLAYING',
+        'ALREADY_PAUSED',
+        'NOT_PAUSED',
+        'NO_PREV_TRACK',
+        'NO_NEXT_TRACK',
+        'NO_SPECIFIC_TRACK',
+        'NOT_PLAYING_LOCALLY',
+        'NOT_PLAYING_TRACK',
+        'NOT_PLAYING_CONTEXT',
+        'ENDLESS_CONTEXT',
+      ]) {
+        final restriction = SpotifyException.fromHttpResponse(
+          statusCode: 403,
+          domain: SpotifyErrorDomain.playback,
+          body: jsonEncode({
+            'error': {
+              'status': 403,
+              'message': 'Player command failed: $reason',
+              'reason': reason,
+            },
+          }),
+        );
+        expect(
+          restriction,
+          isA<SpotifyPlaybackException>(),
+          reason:
+              'Expected HTTP 403 $reason to map to SpotifyPlaybackException',
+        );
+        expect(restriction.code, equals(reason));
+      }
+
       final forbidden = SpotifyException.fromHttpResponse(
         statusCode: 403,
         body: 'plain text forbidden',
@@ -199,6 +220,7 @@ void main() {
           'errorConnecting': isA<SpotifyConnectionException>(),
           'errorDisconnecting': isA<SpotifyConnectionException>(),
           'authenticationError': isA<SpotifyAuthenticationException>(),
+          'invalid_redirect_uri': isA<SpotifyAuthenticationException>(),
           'authenticationCancelled': isA<SpotifyUserCancelledException>(),
           'errorPendingOperation': isA<SpotifyConnectionException>(),
           'spotifyAppRemoteNull': isA<SpotifyConnectionException>(),
@@ -254,6 +276,7 @@ void main() {
           'spotifyNotInstalled': isA<SpotifyNotInstalledException>(),
           'authorizationFailed': isA<SpotifyAuthenticationException>(),
           'authenticationError': isA<SpotifyAuthenticationException>(),
+          'invalid_redirect_uri': isA<SpotifyAuthenticationException>(),
           'authenticationTokenError': isA<SpotifyAuthenticationException>(),
           'authenticationCancelled': isA<SpotifyUserCancelledException>(),
           'errorConnecting': isA<SpotifyConnectionException>(),
@@ -293,6 +316,10 @@ void main() {
           'authFailed': (
             'AuthenticationFailedException',
             'authenticationError',
+          ),
+          'invalidRedirectUri': (
+            'invalid_redirect_uri',
+            'invalid_redirect_uri',
           ),
           'appRemoteNull': ('spotifyAppRemoteNull', 'spotifyAppRemoteNull'),
           'connectionLost': (

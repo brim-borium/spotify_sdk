@@ -525,21 +525,33 @@ class OAuthHandler: NSObject, SPTSessionManagerDelegate, ASWebAuthenticationPres
         return configuration
     }
 
-    static func validateSwapTokenRequest(_ request: SwapTokenRequestDto) -> SwapTokenValidationResult {
+    static func validateSwapTokenRequest(
+        _ request: SwapTokenRequestDto,
+        registeredURLSchemes: Set<String>? = RedirectURLMatcher.registeredAppURLSchemes()
+    ) -> SwapTokenValidationResult {
         if request.clientId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return .invalid(SpotifyErrorMapper.authenticationError("Client ID is not set"))
         }
 
-        if request.redirectUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        let trimmedRedirect = request.redirectUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmedRedirect.isEmpty {
             return .invalid(SpotifyErrorMapper.authenticationError("Redirect URL is not set"))
         }
 
-        guard let redirectURL = URL(string: request.redirectUrl), redirectURL.scheme != nil else {
+        guard let redirectURL = URL(string: trimmedRedirect), redirectURL.scheme != nil else {
             return .invalid(
                 SpotifyErrorMapper.authenticationError(
                     "Redirect URL is not set or has invalid format"
                 )
             )
+        }
+
+        if let redirectError = RedirectURLMatcher.validateAppSwitchRedirectURL(
+            redirectURL,
+            rawRedirectURL: trimmedRedirect,
+            registeredURLSchemes: registeredURLSchemes
+        ) {
+            return .invalid(redirectError)
         }
 
         var parsedTokenSwapURL: URL?

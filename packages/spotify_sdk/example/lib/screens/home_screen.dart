@@ -43,7 +43,12 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 10),
-                const Text('Spotify SDK Showcase'),
+                const Flexible(
+                  child: Text(
+                    'Spotify SDK Showcase',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ],
             ),
             actions: [
@@ -118,6 +123,34 @@ class HomeScreen extends StatelessWidget {
                           'Missing .env configuration. Copy .env.sample to '
                           '.env and set CLIENT_ID and REDIRECT_URL.',
                           style: TextStyle(
+                            fontSize: 12,
+                            color: SpotifyTheme.textDarkPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (controller.redirectUrlMismatchWarning != null)
+                Container(
+                  width: double.infinity,
+                  color: SpotifyTheme.pastelYellow.withValues(alpha: 0.25),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.warning_amber_rounded,
+                        size: 18,
+                        color: SpotifyTheme.textDarkPrimary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          controller.redirectUrlMismatchWarning!,
+                          style: const TextStyle(
                             fontSize: 12,
                             color: SpotifyTheme.textDarkPrimary,
                           ),

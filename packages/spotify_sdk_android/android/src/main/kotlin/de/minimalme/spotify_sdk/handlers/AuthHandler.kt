@@ -2,6 +2,11 @@ package de.minimalme.spotify_sdk.handlers
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
+import android.net.Uri
+import android.os.Build
+import android.util.Log
 import com.spotify.sdk.android.auth.AuthorizationClient
 import com.spotify.sdk.android.auth.AuthorizationRequest
 import com.spotify.sdk.android.auth.AuthorizationResponse
@@ -18,12 +23,81 @@ class AuthHandler internal constructor(
         AuthorizationClient::openLoginActivity,
     private val responseParser: (Int, Intent?) -> AuthorizationResponse =
         AuthorizationClient::getResponse,
+    private val redirectUriValidator: (Activity, String) -> Boolean =
+        ::hasMatchingRedirectUriReceiver,
+    browserFallbackLauncher: ((Activity, AuthorizationRequest) -> Boolean)? = null,
 ) {
     constructor(activityProvider: () -> Activity?) : this(
         activityProvider = activityProvider,
         loginActivityLauncher = AuthorizationClient::openLoginActivity,
         responseParser = AuthorizationClient::getResponse,
+        redirectUriValidator = ::hasMatchingRedirectUriReceiver,
+        browserFallbackLauncher = null,
     )
+
+    private val browserFallbackSession = BrowserFallbackSession()
+
+    private val browserFallbackLauncher: (Activity, AuthorizationRequest) -> Boolean =
+        browserFallbackLauncher ?: { activity, authRequest ->
+            browserFallbackSession.start(
+                hostActivity = activity,
+                authRequest = authRequest,
+                onCallbackCaptured = ::completeBrowserFallback,
+                onCancelled = ::cancelBrowserFallbackIfPending,
+            )
+        }
+
+    companion object {
+        private const val LOGGING_TAG = "spotify_sdk"
+        internal const val ERROR_AUTHENTICATION_SERVICE_UNAVAILABLE =
+            "AUTHENTICATION_SERVICE_UNAVAILABLE"
+        internal const val REDIRECT_URI_RECEIVER_ACTIVITY =
+            "com.spotify.sdk.android.auth.browser.RedirectUriReceiverActivity"
+
+        /**
+         * Mirrors `com.spotify.sdk.android.auth.AuthorizationClient`'s
+         * `checkRedirectUriConfiguration` check before launching
+         * `LoginActivity`.
+         *
+         * In `com.spotify.android:auth:5.0.0`, `AuthorizationClient.openLoginActivity`
+         * returns immediately and `LoginActivity.onCreate()` throws an uncaught
+         * `IllegalStateException` on the main looper when no matching
+         * `RedirectUriReceiverActivity` intent-filter is declared, crashing the
+         * process. Pre-checking here turns that crash into a catchable
+         * `FlutterError`.
+         */
+        internal fun hasMatchingRedirectUriReceiver(
+            activity: Activity,
+            redirectUri: String,
+        ): Boolean {
+            val packageManager = activity.packageManager ?: return true
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(redirectUri)).apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+                addCategory(Intent.CATEGORY_BROWSABLE)
+            }
+            val resolvedActivities = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.queryIntentActivities(
+                    intent,
+                    PackageManager.ResolveInfoFlags.of(
+                        PackageManager.GET_RESOLVED_FILTER.toLong(),
+                    ),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.queryIntentActivities(intent, PackageManager.GET_RESOLVED_FILTER)
+            }
+            return matchesRedirectUriReceiver(resolvedActivities, activity.packageName)
+        }
+
+        internal fun matchesRedirectUriReceiver(
+            resolvedActivities: List<ResolveInfo>,
+            appPackage: String?,
+        ): Boolean = resolvedActivities.any { resolveInfo ->
+            val activityInfo = resolveInfo.activityInfo
+            activityInfo?.name == REDIRECT_URI_RECEIVER_ACTIVITY &&
+                (appPackage == null || activityInfo.packageName == appPackage)
+        }
+    }
 
     internal sealed class PendingOperation(val methodName: String) {
         abstract fun fail(error: FlutterError)
@@ -37,6 +111,8 @@ class AuthHandler internal constructor(
         }
 
         class PkceAuth(
+            val authRequest: AuthorizationRequest? = null,
+            var usedBrowserFallback: Boolean = false,
             val callback: (Result<PkceAuthResultDto>) -> Unit,
         ) : PendingOperation("authorizePkce") {
             override fun fail(error: FlutterError) {
@@ -65,6 +141,7 @@ class AuthHandler internal constructor(
     }
 
     internal fun clearPendingOperation() {
+        cleanupBrowserFallback()
         pendingOperation = null
     }
 
@@ -116,11 +193,11 @@ class AuthHandler internal constructor(
             )
             return
         }
-        if (!checkAndSetPendingOperation(PendingOperation.PkceAuth(callback))) {
+        val authRequest = buildPkceAuthorizationRequest(request)
+        if (!checkAndSetPendingOperation(PendingOperation.PkceAuth(authRequest = authRequest, callback = callback))) {
             return
         }
 
-        val authRequest = buildPkceAuthorizationRequest(request)
         openLoginActivitySafely(activity, authRequest, callback)
     }
 
@@ -204,6 +281,19 @@ class AuthHandler internal constructor(
         authRequest: AuthorizationRequest,
         callback: (Result<T>) -> Unit,
     ) {
+        if (!redirectUriValidator(activity, authRequest.redirectUri)) {
+            pendingOperation = null
+            callback(
+                Result.failure(
+                    FlutterError(
+                        SpotifyErrorMapper.ERROR_INVALID_REDIRECT_URI,
+                        "No intent-filter found for RedirectUriReceiverActivity matching redirect URI '${authRequest.redirectUri}'.",
+                        "Declare $REDIRECT_URI_RECEIVER_ACTIVITY with a matching <intent-filter> in AndroidManifest.xml.",
+                    ),
+                ),
+            )
+            return
+        }
         try {
             loginActivityLauncher(activity, requestCodeAuthentication, authRequest)
         } catch (e: IllegalStateException) {
@@ -211,9 +301,9 @@ class AuthHandler internal constructor(
             callback(
                 Result.failure(
                     FlutterError(
-                        SpotifyErrorMapper.ERROR_AUTHENTICATION,
+                        SpotifyErrorMapper.ERROR_INVALID_REDIRECT_URI,
                         e.message ?: "RedirectUriReceiverActivity is not configured for redirectUri",
-                        "Declare com.spotify.sdk.android.auth.browser.RedirectUriReceiverActivity with a matching <intent-filter> in AndroidManifest.xml.",
+                        "Declare $REDIRECT_URI_RECEIVER_ACTIVITY with a matching <intent-filter> in AndroidManifest.xml.",
                     ),
                 ),
             )
@@ -281,13 +371,34 @@ class AuthHandler internal constructor(
                     is PendingOperation.SwapToken -> pending.callback(Result.success(code ?: ""))
                 }
             }
-            AuthorizationResponse.Type.ERROR -> pending.fail(
-                FlutterError(
-                    SpotifyErrorMapper.ERROR_AUTHENTICATION,
-                    response.error ?: "Authentication failed",
-                    null,
-                ),
-            )
+            AuthorizationResponse.Type.ERROR -> {
+                val errorMessage = response.error ?: "Authentication failed"
+                if (
+                    errorMessage == ERROR_AUTHENTICATION_SERVICE_UNAVAILABLE &&
+                    pending is PendingOperation.PkceAuth &&
+                    !pending.usedBrowserFallback &&
+                    pending.authRequest != null
+                ) {
+                    val activity = activityProvider()
+                    if (activity != null && startBrowserFallback(activity, pending)) {
+                        return
+                    }
+                }
+                val details = if (errorMessage == ERROR_AUTHENTICATION_SERVICE_UNAVAILABLE) {
+                    "Spotify native SSO rejected the request. Verify that your Android " +
+                        "package name, debug/release SHA-1 fingerprint, and redirect URI " +
+                        "are registered in the Spotify Developer Dashboard."
+                } else {
+                    null
+                }
+                pending.fail(
+                    FlutterError(
+                        SpotifyErrorMapper.ERROR_AUTHENTICATION,
+                        errorMessage,
+                        details,
+                    ),
+                )
+            }
             else -> pending.fail(
                 FlutterError(
                     SpotifyErrorMapper.ERROR_AUTHENTICATION,
@@ -296,5 +407,63 @@ class AuthHandler internal constructor(
                 ),
             )
         }
+    }
+
+    private fun startBrowserFallback(
+        activity: Activity,
+        pending: PendingOperation.PkceAuth,
+    ): Boolean {
+        val authRequest = pending.authRequest ?: return false
+        Log.w(
+            LOGGING_TAG,
+            "Native Spotify SSO returned $ERROR_AUTHENTICATION_SERVICE_UNAVAILABLE for PKCE; " +
+                "falling back to browser/Custom Tabs.",
+        )
+        pending.usedBrowserFallback = true
+        pendingOperation = pending
+        val launched = browserFallbackLauncher(activity, authRequest)
+        if (!launched) {
+            pendingOperation = null
+            cleanupBrowserFallback()
+        }
+        return launched
+    }
+
+    internal fun completeBrowserFallback(callbackUrl: String) {
+        val pending = pendingOperation as? PendingOperation.PkceAuth ?: return
+        if (!pending.usedBrowserFallback) {
+            return
+        }
+        pendingOperation = null
+        cleanupBrowserFallback()
+        pending.callback(
+            Result.success(
+                PkceAuthResultDto(
+                    code = null,
+                    state = null,
+                    callbackUrl = callbackUrl,
+                ),
+            ),
+        )
+    }
+
+    internal fun cancelBrowserFallbackIfPending() {
+        val pending = pendingOperation as? PendingOperation.PkceAuth ?: return
+        if (!pending.usedBrowserFallback) {
+            return
+        }
+        pendingOperation = null
+        cleanupBrowserFallback()
+        pending.fail(
+            FlutterError(
+                SpotifyErrorMapper.ERROR_AUTHENTICATION_CANCELLED,
+                "User cancelled Spotify authentication",
+                null,
+            ),
+        )
+    }
+
+    private fun cleanupBrowserFallback() {
+        browserFallbackSession.cleanup()
     }
 }

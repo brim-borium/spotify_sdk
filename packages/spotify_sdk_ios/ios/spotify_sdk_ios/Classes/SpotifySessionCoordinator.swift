@@ -24,6 +24,60 @@ enum RedirectURLMatcher {
             .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             .lowercased()
     }
+
+    /// Returns the lowercased set of custom URL schemes declared under
+    /// `CFBundleURLTypes` -> `CFBundleURLSchemes` when running inside an iOS
+    /// application bundle (`CFBundlePackageType == "APPL"`), or `nil` in test
+    /// host bundles where app `Info.plist` entries are absent.
+    static func registeredAppURLSchemes(bundle: Bundle = .main) -> Set<String>? {
+        guard (bundle.object(forInfoDictionaryKey: "CFBundlePackageType") as? String) == "APPL" else {
+            return nil
+        }
+        guard let urlTypes = bundle.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]] else {
+            return []
+        }
+        var schemes = Set<String>()
+        for entry in urlTypes {
+            if let list = entry["CFBundleURLSchemes"] as? [String] {
+                for item in list {
+                    let trimmed = item.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                    if !trimmed.isEmpty {
+                        schemes.insert(trimmed)
+                    }
+                }
+            }
+        }
+        return schemes
+    }
+
+    /// Validates that a redirect URL used for app-switch callbacks (`SPTAppRemote`
+    /// or `SPTSessionManager`) is not an insecure `http://` URL and, for custom
+    /// URL schemes, is declared in `Info.plist` when app schemes are inspectable.
+    static func validateAppSwitchRedirectURL(
+        _ redirectURL: URL,
+        rawRedirectURL: String,
+        registeredURLSchemes: Set<String>? = RedirectURLMatcher.registeredAppURLSchemes()
+    ) -> PigeonError? {
+        guard let scheme = redirectURL.scheme, !scheme.isEmpty else {
+            return SpotifyErrorMapper.invalidRedirectUriError(
+                "Redirect URL is not set or has invalid format"
+            )
+        }
+        let schemeLower = scheme.lowercased()
+        if schemeLower == "http" {
+            return SpotifyErrorMapper.invalidRedirectUriError(
+                "iOS does not support insecure http:// redirect URIs ('\(rawRedirectURL)'). Use a custom URL scheme (e.g. spotify-sdk://auth) or an HTTPS Universal Link."
+            )
+        }
+        if schemeLower != "https",
+           let registered = registeredURLSchemes,
+           !registered.contains(schemeLower) {
+            return SpotifyErrorMapper.invalidRedirectUriError(
+                "Custom URL scheme '\(scheme)' for redirect URI '\(rawRedirectURL)' is not declared in Info.plist. Add '\(scheme)' under CFBundleURLTypes -> CFBundleURLSchemes."
+            )
+        }
+        return nil
+    }
 }
 
 /// Value representation of `UIOpenURLContext` enabling direct unit testing of

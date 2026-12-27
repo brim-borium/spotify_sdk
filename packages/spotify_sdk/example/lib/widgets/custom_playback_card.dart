@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:spotify_sdk_example/controllers/spotify_controller.dart';
 import 'package:spotify_sdk_example/theme/spotify_theme.dart';
+import 'package:spotify_sdk_example/widgets/card_header.dart';
 
 /// Card for testing custom URI play & queue requests with preset track buttons.
 class CustomPlaybackCard extends StatefulWidget {
@@ -57,23 +58,10 @@ class _CustomPlaybackCardState extends State<CustomPlaybackCard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
-                children: [
-                  Icon(
-                    Icons.play_circle_outline_rounded,
-                    color: SpotifyTheme.pastelMint,
-                    size: 20,
-                  ),
-                  SizedBox(width: 8),
-                  Text(
-                    'Play & Queue Custom Spotify URIs',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: SpotifyTheme.textDarkPrimary,
-                    ),
-                  ),
-                ],
+              const CardHeader(
+                icon: Icons.play_circle_outline_rounded,
+                iconColor: SpotifyTheme.pastelMint,
+                title: 'Play & Queue Custom Spotify URIs',
               ),
               const SizedBox(height: 14),
 

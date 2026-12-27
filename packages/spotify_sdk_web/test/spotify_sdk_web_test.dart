@@ -711,27 +711,25 @@ void main() {
       expect(seenAuthHeaders.last, equals('Bearer managed_v2_refreshed'));
     });
 
-    test(
-      'getAccessToken delegates to PKCE authorize without loading Web SDK',
-      () async {
-        plugin.configureAuth(authClient: _FakeAuthClient());
+    test('authorize runs PKCE without loading Web SDK and emits logged-in '
+        'UserStatus', () async {
+      plugin.configureAuth(authClient: _FakeAuthClient());
 
-        final userStatuses = <UserStatus>[];
-        final sub = plugin.subscribeUserStatus().listen(userStatuses.add);
+      final userStatuses = <UserStatus>[];
+      final sub = plugin.subscribeUserStatus().listen(userStatuses.add);
 
-        final accessToken = await plugin.getAccessToken(
-          clientId: 'client_web',
-          redirectUrl: 'https://example.com/callback',
-        );
-        await Future<void>.delayed(Duration.zero);
+      final token = await plugin.authorize(
+        clientId: 'client_web',
+        redirectUrl: 'https://example.com/callback',
+      );
+      await Future<void>.delayed(Duration.zero);
 
-        expect(accessToken, equals('delegated_web_token'));
-        expect(sdkAdapter.ensureLoadedCalls, equals(0));
-        expect(userStatuses, hasLength(1));
-        expect(userStatuses.single.isLoggedIn(), isTrue);
-        await sub.cancel();
-      },
-    );
+      expect(token.accessToken, equals('delegated_web_token'));
+      expect(sdkAdapter.ensureLoadedCalls, equals(0));
+      expect(userStatuses, hasLength(1));
+      expect(userStatuses.single.isLoggedIn(), isTrue);
+      await sub.cancel();
+    });
 
     test('volume, setName, Connect devices, transfer, and queue route between '
         'local browser player and remote Connect REST', () async {

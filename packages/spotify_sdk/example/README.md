@@ -23,6 +23,7 @@ Interactive Flutter demo app for `spotify_sdk` v5.0.0 across Android, iOS, and W
      ```sh
      flutter run -d chrome --web-hostname 127.0.0.1 --web-port 8080
      ```
+   - **Testing both Mobile & Web**: You can optionally set `MOBILE_REDIRECT_URL=spotify-sdk://auth` and `WEB_REDIRECT_URL=http://127.0.0.1:8080/callback.html` in `.env` so each platform picks its matching redirect URI automatically.
 3. Run the app:
    ```sh
    flutter pub get
