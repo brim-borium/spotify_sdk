@@ -114,8 +114,7 @@ class _ConnectControlsCardState extends State<ConnectControlsCard> {
                       TextButton(
                         onPressed: widget.controller.isLoading
                             ? null
-                            : () =>
-                                  unawaited(widget.controller.getAccessToken()),
+                            : () => unawaited(widget.controller.authorize()),
                         child: const Text('Authorize'),
                       ),
                     ],

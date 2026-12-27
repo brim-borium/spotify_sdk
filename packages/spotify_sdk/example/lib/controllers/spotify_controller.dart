@@ -517,8 +517,8 @@ class SpotifyController extends ChangeNotifier {
     );
   }
 
-  /// Retrieves Spotify OAuth token via serverless PKCE.
-  Future<String?> getAccessToken() async {
+  /// Authorizes with Spotify using serverless OAuth 2.0 PKCE.
+  Future<String?> authorize() async {
     _setLoading(true);
     try {
       final clientId = _envValue('CLIENT_ID');

@@ -237,7 +237,7 @@ class ConnectionStatusCard extends StatelessWidget {
                 child: OutlinedButton.icon(
                   onPressed: controller.isLoading
                       ? null
-                      : () => unawaited(controller.getAccessToken()),
+                      : () => unawaited(controller.authorize()),
                   icon: const Icon(
                     Icons.key_rounded,
                     color: SpotifyTheme.pastelLavender,

@@ -145,34 +145,6 @@ abstract class SpotifySdkPlatform extends PlatformInterface
     throw UnimplementedError('clearAuth() has not been implemented.');
   }
 
-  /// Returns an access token as a [String] using serverless OAuth 2.0 PKCE.
-  ///
-  /// Delegates to [authorize] across Android, iOS, and Web (silent on iOS;
-  /// native Spotify app SSO with `Type.CODE` + PKCE on Android). [spotifyUri]
-  /// and [asRadio] are deprecated and ignored under PKCE; call
-  /// [connectToSpotifyRemote] when App Remote IPC playback is needed.
-  Future<String> getAccessToken({
-    required String clientId,
-    required String redirectUrl,
-    // Retained for v5.x source compatibility; scheduled for removal in v6.0.0.
-    // ignore: remove_deprecations_in_breaking_versions
-    @Deprecated(
-      'Ignored under PKCE; call connectToSpotifyRemote() for App Remote '
-      'playback. Will be removed in v6.0.0.',
-    )
-    String spotifyUri = '',
-    // Retained for v5.x source compatibility; scheduled for removal in v6.0.0.
-    // ignore: remove_deprecations_in_breaking_versions
-    @Deprecated(
-      'Ignored under PKCE; call connectToSpotifyRemote() for App Remote '
-      'playback. Will be removed in v6.0.0.',
-    )
-    bool asRadio = false,
-    String? scope,
-  }) {
-    throw UnimplementedError('getAccessToken() has not been implemented.');
-  }
-
   /// Returns a swap token for Spotify using token swap authentication.
   Future<String> getSwapToken({
     required String clientId,
@@ -288,15 +260,7 @@ abstract class SpotifySdkPlatform extends PlatformInterface
   }
 
   /// Gets the [Capabilities] of the current user.
-  ///
-  /// The optional [spotifyUri] parameter is deprecated and ignored on all
-  /// platforms (tracked for v6.0.0 removal in #328).
-  Future<Capabilities?> getCapabilities({
-    // Retained for v5.x compatibility; removal tracked in #328.
-    // ignore: remove_deprecations_in_breaking_versions
-    @Deprecated('Ignored on all platforms. Will be removed in v6.0.0.')
-    String spotifyUri = '',
-  }) {
+  Future<Capabilities?> getCapabilities() {
     throw UnimplementedError('getCapabilities() has not been implemented.');
   }
 

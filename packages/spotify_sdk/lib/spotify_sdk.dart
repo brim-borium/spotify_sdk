@@ -136,42 +136,6 @@ class SpotifySdk {
   /// App Remote IPC connection.
   static Future<void> clearAuth() => SpotifySdkPlatform.instance.clearAuth();
 
-  /// Returns an access token as a [String] using serverless OAuth 2.0 PKCE.
-  ///
-  /// Delegates to [authorize] across Android, iOS, and Web (silent on iOS;
-  /// native Spotify app SSO with `Type.CODE` + PKCE on Android). [spotifyUri]
-  /// and [asRadio] are deprecated and ignored under PKCE; call
-  /// [connectToSpotifyRemote] when App Remote IPC playback is needed.
-  static Future<String> getAccessToken({
-    required String clientId,
-    required String redirectUrl,
-    // Retained for v5.x source compatibility; scheduled for removal in v6.0.0.
-    // ignore: remove_deprecations_in_breaking_versions
-    @Deprecated(
-      'Ignored under PKCE; call connectToSpotifyRemote() for App Remote '
-      'playback. Will be removed in v6.0.0.',
-    )
-    String spotifyUri = '',
-    // Retained for v5.x source compatibility; scheduled for removal in v6.0.0.
-    // ignore: remove_deprecations_in_breaking_versions
-    @Deprecated(
-      'Ignored under PKCE; call connectToSpotifyRemote() for App Remote '
-      'playback. Will be removed in v6.0.0.',
-    )
-    bool asRadio = false,
-    String? scope,
-  }) => SpotifySdkPlatform.instance.getAccessToken(
-    clientId: clientId,
-    redirectUrl: redirectUrl,
-    // Forward deprecated compatibility parameter to platform interface.
-    // ignore: deprecated_member_use
-    spotifyUri: spotifyUri,
-    // Forward deprecated compatibility parameter to platform interface.
-    // ignore: deprecated_member_use
-    asRadio: asRadio,
-    scope: scope,
-  );
-
   /// Returns an authorization code for confidential backend token-swap flows.
   ///
   /// - **Android**: requests a non-PKCE `Type.CODE` authorization code
@@ -307,20 +271,10 @@ class SpotifySdk {
 
   /// Gets the [Capabilities] of the current user.
   ///
-  /// The optional [spotifyUri] parameter is deprecated and ignored on all
-  /// platforms (tracked for v6.0.0 removal in #328). On Web, optimistically
-  /// reports `canPlayOnDemand: true` unless an `Account Error` has been
-  /// received.
-  static Future<Capabilities?> getCapabilities({
-    // Retained for v5.x compatibility; removal tracked in #328.
-    // ignore: remove_deprecations_in_breaking_versions
-    @Deprecated('Ignored on all platforms. Will be removed in v6.0.0.')
-    String spotifyUri = '',
-  }) => SpotifySdkPlatform.instance.getCapabilities(
-    // Forward deprecated compatibility parameter to platform interface.
-    // ignore: deprecated_member_use
-    spotifyUri: spotifyUri,
-  );
+  /// On Web, optimistically reports `canPlayOnDemand: true` unless an
+  /// `Account Error` has been received.
+  static Future<Capabilities?> getCapabilities() =>
+      SpotifySdkPlatform.instance.getCapabilities();
 
   /// Gets the [LibraryState] of the given [spotifyUri].
   static Future<LibraryState?> getLibraryState({required String spotifyUri}) =>
@@ -349,8 +303,8 @@ class SpotifySdk {
   /// Gets the user's available Spotify Connect devices via
   /// `GET /v1/me/player/devices`.
   ///
-  /// Requires an active PKCE session from [authorize] (or [getAccessToken])
-  /// with the `user-read-playback-state` scope.
+  /// Requires an active PKCE session from [authorize] with the
+  /// `user-read-playback-state` scope.
   static Future<List<SpotifyDevice>> getAvailableDevices() =>
       SpotifySdkPlatform.instance.getAvailableDevices();
 

@@ -236,22 +236,6 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
   Future<void> clearAuth() => _guard('clearAuth', _authClient.clearToken);
 
   @override
-  Future<String> getAccessToken({
-    required String clientId,
-    required String redirectUrl,
-    String spotifyUri = '',
-    bool asRadio = false,
-    String? scope,
-  }) async {
-    final token = await authorize(
-      clientId: clientId,
-      redirectUrl: redirectUrl,
-      scope: scope,
-    );
-    return token.accessToken;
-  }
-
-  @override
   Future<String> getSwapToken({
     required String clientId,
     required String redirectUrl,
@@ -355,7 +339,7 @@ class PigeonSpotifySdk extends SpotifySdkPlatform {
       _guard('removeFromLibrary', () => _api.removeFromLibrary(spotifyUri));
 
   @override
-  Future<Capabilities?> getCapabilities({String spotifyUri = ''}) =>
+  Future<Capabilities?> getCapabilities() =>
       _guard('getCapabilities', () async {
         final dto = await _api.getCapabilities();
         return dto != null ? _toCapabilities(dto) : null;

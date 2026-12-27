@@ -69,18 +69,6 @@ class MockSpotifySdkPlatform extends SpotifySdkPlatform
   }
 
   @override
-  Future<String> getAccessToken({
-    required String clientId,
-    required String redirectUrl,
-    String spotifyUri = '',
-    bool asRadio = false,
-    String? scope,
-  }) async {
-    calls.add('getAccessToken');
-    return 'mock_token';
-  }
-
-  @override
   Future<String> getSwapToken({
     required String clientId,
     required String redirectUrl,
@@ -212,7 +200,7 @@ class MockSpotifySdkPlatform extends SpotifySdkPlatform
   }
 
   @override
-  Future<Capabilities?> getCapabilities({String spotifyUri = ''}) async {
+  Future<Capabilities?> getCapabilities() async {
     calls.add('getCapabilities');
     return Capabilities(canPlayOnDemand: true);
   }
@@ -394,15 +382,6 @@ void main() {
       expect(mockPlatform.calls, contains('getValidAccessToken'));
     });
 
-    test('getAccessToken delegates to platform', () async {
-      final token = await SpotifySdk.getAccessToken(
-        clientId: 'client_123',
-        redirectUrl: 'redirect_123',
-      );
-      expect(token, 'mock_token');
-      expect(mockPlatform.calls, contains('getAccessToken'));
-    });
-
     test('getSwapToken delegates to platform', () async {
       final swapToken = await SpotifySdk.getSwapToken(
         clientId: 'client_123',
@@ -519,12 +498,6 @@ void main() {
     test('getCapabilities delegates to platform', () async {
       final capabilities = await SpotifySdk.getCapabilities();
       expect(capabilities?.canPlayOnDemand, true);
-      final legacyCapabilities = await SpotifySdk.getCapabilities(
-        // Verify deprecated spotifyUri parameter stays accepted (#328).
-        // ignore: deprecated_member_use_from_same_package
-        spotifyUri: 'spotify:track:123',
-      );
-      expect(legacyCapabilities?.canPlayOnDemand, true);
       expect(mockPlatform.calls, contains('getCapabilities'));
     });
 

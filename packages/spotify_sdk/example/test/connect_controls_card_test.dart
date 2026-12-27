@@ -26,7 +26,7 @@ class _TestSpotifyController extends SpotifyController {
   double? get volume => _fakeVolume;
 
   @override
-  Future<String?> getAccessToken() async {
+  Future<String?> authorize() async {
     authorizeCalled = true;
     return 'mock_token';
   }

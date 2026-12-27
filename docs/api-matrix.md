@@ -1,6 +1,8 @@
 # API capability matrix and troubleshooting
 
-Complete cross-platform reference for all 46 public methods and streams on `SpotifySdk`, verified against the Android (Kotlin), iOS (Swift), and Web (Dart/JS interop) implementations.
+Complete cross-platform reference for all 45 public methods and streams on `SpotifySdk`, verified against the Android (Kotlin), iOS (Swift), and Web (Dart/JS interop) implementations.
+
+For visual flowcharts and sequence diagrams explaining which methods use App Remote IPC vs. Serverless PKCE OAuth vs. Connect REST, see the [Auth & Architecture Guide](auth-and-architecture.md).
 
 Legend: `✔` supported, `⚠️` platform caveat (see notes), `➖` no-op or returns `null`, `❌` throws `SpotifyUnimplementedException`.
 
@@ -12,8 +14,7 @@ Legend: `✔` supported, `⚠️` platform caveat (see notes), `➖` no-op or re
 | `authorize` | ✔ | ✔ | ✔ | Serverless PKCE (`S256`). Android uses native SSO + Custom Tabs; iOS uses silent `ASWebAuthenticationSession`; Web uses popup. |
 | `getValidAccessToken` | ✔ | ✔ | ✔ | Single-flight refresh lock (60s leeway). Auto-clears token on `invalid_grant`. |
 | `clearAuth` | ✔ | ✔ | ✔ | Clears cached and persisted PKCE tokens without tearing down mobile App Remote IPC. |
-| `getAccessToken` | ✔ | ✔ | ✔ | Delegates to `authorize` and returns `token.accessToken` (`spotifyUri` and `asRadio` are deprecated and ignored). |
-| `getSwapToken` | ✔ | ✔ | ⚠️ | Returns raw auth code on Android and iOS. On Web, ignores `tokenSwapUrl` and returns a PKCE access token. |
+| `getSwapToken` | ✔ | ✔ | ⚠️ | Optional confidential-backend flow. Returns raw auth code on Android and iOS. On Web, ignores `tokenSwapUrl` and returns a PKCE access token. |
 | `connectToSpotifyRemote` | ✔ | ✔ | ✔ | Supports opt-in `reconnectPolicy` on Android/iOS; `playerName` on Web; `spotifyUri`/`asRadio` on iOS. |
 | `configureReconnectPolicy` | ✔ | ✔ | ➖ | Runtime backoff/resume policy on Android/iOS; no-op on Web. |
 | `isSpotifyInstalled` | ✔ | ✔ | ⚠️ | Checks native app on Android/iOS (requires `LSApplicationQueriesSchemes` on iOS). On Web, returns whether `spotify-player.js` is loaded. |
@@ -30,7 +31,7 @@ Native reference: [Android PlayerApi](https://spotify.github.io/android-sdk/app-
 | `getPlayerState` | ✔ | ✔ | ✔ | Returns cached player state on Web. |
 | `getQueue` | ✔ | ✔ | ✔ | Connect REST `GET /v1/me/player/queue` (requires PKCE session). |
 | `getVolume` | ✔ | ✔ | ✔ | Local Web Playback SDK on Web (with Connect fallback); Connect REST on mobile (requires PKCE session). |
-| `setVolume` | ✔ | ✔ | ✔ | `0.0`..`1.0`. Local JS interop on Web or Connect REST `PUT /v1/me/player/volume` (requires PKCE session on mobile). |
+| `setVolume` | ✔ | ✔ | ✔ | `0.0`..`1.0`. Local JS interop on Web or Connect REST `PUT /v1/me/player/volume` (requires PKCE session on mobile; throws `SpotifyPlaybackException(code: 'VOLUME_CONTROL_DISALLOW')` if the active device reports `supportsVolume == false`, e.g. phones). |
 | `play` | ✔ | ✔ | ✔ | `asRadio` is iOS-only (ignored on Android and Web). |
 | `pause` / `resume` | ✔ | ✔ | ✔ | Native `playerApi` on mobile; Connect REST on Web. |
 | `queue` | ✔ | ✔ | ✔ | Native `playerApi` on mobile; `POST /v1/me/player/queue` on Web. |
@@ -56,7 +57,7 @@ Native references: [ConnectApi](https://spotify.github.io/android-sdk/app-remote
 | `switchToLocalDevice` | ✔ | ❌ | ✔ | Throws `SpotifyUnimplementedException` on iOS; use `transferPlayback` instead. |
 | `setName` | ❌ | ❌ | ✔ | Renames active Web Playback SDK device; throws `SpotifyUnimplementedException` on mobile. |
 | `addToLibrary` / `removeFromLibrary` / `getLibraryState` | ✔ | ✔ | ✔ | Native `userApi` on mobile; unified `/v1/me/library` endpoints on Web. |
-| `getCapabilities` | ✔ | ✔ | ⚠️ | `spotifyUri` parameter is deprecated and ignored. Web returns optimistic `true` until `Account Error`. |
+| `getCapabilities` | ✔ | ✔ | ⚠️ | Web returns optimistic `true` until `Account Error`. |
 | `subscribeCapabilities` | ✔ | ✔ | ⚠️ | Eager broadcast stream. Web emits `true` on connect and `false` on `Account Error`. |
 | `subscribeUserStatus` | ✔ | ⚠️ | ⚠️ | Native `userApi` on Android; synthesized from connection/auth events on iOS and Web. |
 | `getImage` | ✔ | ✔ | ✔ | `dimension` applies on Android/iOS and is ignored on Web. |
@@ -90,6 +91,7 @@ All native and HTTP errors translate into typed `SpotifyException` subclasses pr
 | `SpotifyAuthenticationException(code: 'invalid_redirect_uri')` | Using `http://localhost` or non-loopback `http://` | Switch to `http://127.0.0.1:<port>/...`, `http://[::1]:<port>/...`, `https://`, or a custom app scheme. |
 | iOS reports `authorizationFailed` instead of `SpotifyNotInstalledException` | `spotify` missing from `LSApplicationQueriesSchemes` (or past Apple's 50-scheme limit) | Add `<string>spotify</string>` near the top of `LSApplicationQueriesSchemes` in `Info.plist`. |
 | iOS `Socket SO_ERROR` / `spotifyConnectionTerminated` | Spotify app was terminated or suspended in the background | Reconnect via `connectToSpotifyRemote(...)` without `accessToken` so iOS wakes Spotify via `authorizeAndPlayURI`. |
+| `SpotifyPlaybackException(code: 'VOLUME_CONTROL_DISALLOW')` on `setVolume` | Active playback device (such as Android/iOS phones) reports `supportsVolume == false` and disallows remote Web API volume control | Transfer playback to a desktop, web player, or Spotify Connect speaker (`device.supportsVolume == true`), or adjust system media volume locally on the phone. |
 | HTTP `403` on `getAvailableDevices`, `getVolume`, `setVolume`, `transferPlayback`, or `getQueue` | Missing PKCE session/scopes, Free account, or user not allowlisted in Personal tier | Call `SpotifySdk.authorize(...)` first, verify the user is allowlisted in the Spotify Dashboard, and confirm Spotify Premium. |
 | `SpotifyAuthenticationException(code: 'invalid_grant')` from `getValidAccessToken()` | Spotify's 180-day refresh-token cap expired or user revoked access | Stale tokens were already cleared; call `SpotifySdk.authorize(...)` to re-authenticate. |
 | Web `SpotifyAuthenticationException(code: 'popup_blocked')` | Browser blocked `window.open` | Call `SpotifySdk.authorize(...)` directly inside a user click/tap handler. |

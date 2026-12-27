@@ -24,10 +24,6 @@ void main() {
       () {
         const existing = SpotifyAuthenticationException('already typed');
         expect(SpotifyException.fromException(existing), same(existing));
-        // Verify deprecated shim returns existing SpotifyException unchanged.
-        // ignore: deprecated_member_use_from_same_package
-        final fromExisting = SpotifyException.fromPlatformException(existing);
-        expect(fromExisting, same(existing));
 
         const platformErr = PlatformException(
           code: 'spotifyNotInstalled',
