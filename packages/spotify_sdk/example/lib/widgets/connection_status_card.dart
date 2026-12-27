@@ -157,7 +157,16 @@ class ConnectionStatusCard extends StatelessWidget {
 
               const SizedBox(height: 14),
 
-              // Connect / Disconnect & PKCE Authorize Buttons
+              // 1. App Remote IPC (Local Playback & Streams)
+              const Text(
+                '1. App Remote IPC (Playback & Live Streams)',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: SpotifyTheme.textDarkSecondary,
+                ),
+              ),
+              const SizedBox(height: 8),
               Row(
                 children: [
                   if (!isConnected)
@@ -199,17 +208,44 @@ class ConnectionStatusCard extends StatelessWidget {
                     child: OutlinedButton.icon(
                       onPressed: controller.isLoading
                           ? null
-                          : () => unawaited(controller.getAccessToken()),
+                          : () =>
+                                unawaited(controller.checkIsSpotifyInstalled()),
                       icon: const Icon(
-                        Icons.key_rounded,
-                        color: SpotifyTheme.pastelLavender,
+                        Icons.phone_android_rounded,
+                        color: SpotifyTheme.pastelMint,
                       ),
-                      label: const Text('Authorize PKCE'),
+                      label: const Text('Check Installed'),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+
+              const SizedBox(height: 14),
+
+              // 2. Serverless PKCE OAuth (Connect, Volume, Queue, Web API)
+              const Text(
+                '2. Serverless PKCE OAuth (Connect, Volume & Queue)',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: SpotifyTheme.textDarkSecondary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: controller.isLoading
+                      ? null
+                      : () => unawaited(controller.getAccessToken()),
+                  icon: const Icon(
+                    Icons.key_rounded,
+                    color: SpotifyTheme.pastelLavender,
+                  ),
+                  label: const Text('Authorize PKCE'),
+                ),
+              ),
+              const SizedBox(height: 10),
               Row(
                 children: [
                   Expanded(
@@ -258,36 +294,49 @@ class ConnectionStatusCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: controller.isLoading
-                          ? null
-                          : () => unawaited(controller.getSwapToken()),
-                      icon: const Icon(
-                        Icons.swap_horiz_rounded,
-                        color: SpotifyTheme.pastelBlue,
+
+              const SizedBox(height: 8),
+              Material(
+                type: MaterialType.transparency,
+                child: Theme(
+                  data: Theme.of(context)
+                      .copyWith(dividerColor: Colors.transparent),
+                  child: ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    childrenPadding: const EdgeInsets.only(bottom: 4),
+                    title: const Text(
+                      'Advanced: Backend Token Swap (Optional)',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: SpotifyTheme.textDarkSecondary,
                       ),
-                      label: const Text('Get Swap Token'),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: controller.isLoading
-                          ? null
-                          : () =>
-                                unawaited(controller.checkIsSpotifyInstalled()),
-                      icon: const Icon(
-                        Icons.phone_android_rounded,
-                        color: SpotifyTheme.pastelMint,
+                    subtitle: const Text(
+                      'Only for apps with a confidential server holding a '
+                      'Client Secret.',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: SpotifyTheme.textDarkSecondary,
                       ),
-                      label: const Text('Check Installed'),
                     ),
+                    children: [
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: controller.isLoading
+                              ? null
+                              : () => unawaited(controller.getSwapToken()),
+                          icon: const Icon(
+                            Icons.swap_horiz_rounded,
+                            color: SpotifyTheme.pastelBlue,
+                          ),
+                          label: const Text('Get Swap Token'),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
 
               if (!kIsWeb) ...[

@@ -40,11 +40,15 @@ class _ConnectControlsCardState extends State<ConnectControlsCard> {
             _dragVolume ?? widget.controller.volume ?? _fallbackVolume;
         final devices = widget.controller.devices;
         final queue = widget.controller.playbackQueue;
+        final activeDevice = devices.where((d) => d.isActive).firstOrNull;
+        final activeDeviceBlocksVolume =
+            !kIsWeb && activeDevice != null && !activeDevice.supportsVolume;
         final needsPkceAuth = kIsWeb
             ? (!widget.controller.hasPkceSession &&
                   !widget.controller.isConnected)
             : !widget.controller.hasPkceSession;
         final canUseConnect = !needsPkceAuth;
+        final canAdjustVolume = canUseConnect && !activeDeviceBlocksVolume;
 
         return Container(
           padding: const EdgeInsets.all(20),
@@ -150,14 +154,14 @@ class _ConnectControlsCardState extends State<ConnectControlsCard> {
               ),
               Slider(
                 value: effectiveVolume.clamp(0.0, 1.0),
-                onChanged: canUseConnect
+                onChanged: canAdjustVolume
                     ? (value) {
                         setState(() {
                           _dragVolume = value;
                         });
                       }
                     : null,
-                onChangeEnd: canUseConnect
+                onChangeEnd: canAdjustVolume
                     ? (value) {
                         final previous = _fallbackVolume;
                         _fallbackVolume = value;
@@ -179,6 +183,18 @@ class _ConnectControlsCardState extends State<ConnectControlsCard> {
                       }
                     : null,
               ),
+              if (activeDeviceBlocksVolume) ...[
+                const SizedBox(height: 4),
+                Text(
+                  '"${activeDevice.name}" does not allow remote volume '
+                  'control (Spotify Connect restriction on mobile phones). '
+                  'Transfer playback to a speaker or desktop to adjust volume.',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: SpotifyTheme.textDarkSecondary,
+                  ),
+                ),
+              ],
 
               const SizedBox(height: 12),
 
@@ -241,7 +257,8 @@ class _ConnectControlsCardState extends State<ConnectControlsCard> {
                       subtitle: Text(
                         '${device.type} • '
                         '${device.volumePercent ?? 'N/A'}'
-                        '${device.volumePercent != null ? '%' : ''}',
+                        '${device.volumePercent != null ? '%' : ''}'
+                        '${device.supportsVolume ? '' : ' • Volume locked'}',
                       ),
                       trailing: device.isActive
                           ? const Chip(

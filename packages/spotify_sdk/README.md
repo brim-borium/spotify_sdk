@@ -36,6 +36,19 @@
 | Native browse catalog (`ContentApi`) | Supported | Supported | Throws `SpotifyUnimplementedException` |
 | Opt-in auto-reconnect & app-resume recovery | `ReconnectPolicy` | `ReconnectPolicy` | Built-in browser socket |
 
+### Choosing the right flow
+
+Spotify splits mobile capabilities across two independent sessions — **PKCE OAuth** (for Web API & Spotify Connect) and **App Remote IPC** (for local Spotify app playback & streams):
+
+| Flow | Status | Methods | What it controls |
+|---|---|---|---|
+| **PKCE OAuth** | **Recommended** | `authorize()`, `getValidAccessToken()`, `clearAuth()` | Spotify Connect (`getAvailableDevices`, `transferPlayback`, `getVolume`, `setVolume`, `getQueue`), Web Playback SDK, and any custom Web API calls |
+| **App Remote IPC** | **Recommended (mobile)** | `connectToSpotifyRemote()`, `disconnect()` | Local Spotify app playback (`play`, `pause`, `skip`, `seek`, `shuffle`, `repeat`, `library`, `getImage`, `ContentApi`) and live state streams |
+| **Backend Token Swap** | **Advanced (optional)** | `getSwapToken()` | Confidential server-side architectures holding a `client_secret` (not needed for typical Flutter apps) |
+| **`getAccessToken()`** | **Legacy v4 alias** | Delegates to `authorize()` | Retained temporarily for v4 migration; prefer `authorize()` in new code |
+
+> **Why mobile volume can return `VOLUME_CONTROL_DISALLOW`:** Spotify's App Remote SDK has no volume API, and Spotify's Connect Web API disallows remote volume changes (`supportsVolume == false`) on mobile phones because the OS owns hardware volume buttons. Remote `setVolume()` works on Connect speakers, TVs, desktops, and the Web Playback SDK (`supportsVolume == true`).
+
 ## Installation
 
 ```sh
@@ -307,6 +320,7 @@ See [docs/api-matrix.md](https://github.com/brim-borium/spotify_sdk/blob/main/do
 | `SpotifyAuthenticationException(code: 'invalid_redirect_uri')` | Replace `http://localhost` with `http://127.0.0.1:<port>/...`, `https://`, or a custom scheme. |
 | iOS `Socket SO_ERROR` / `spotifyConnectionTerminated` | Spotify was suspended or terminated; reconnect without `accessToken` to wake it. |
 | HTTP `403` on Connect devices, volume, or queue | Call `SpotifySdk.authorize(...)` first, confirm Spotify Premium, and allowlist the user in your Personal-tier Dashboard. |
+| `SpotifyPlaybackException(code: 'VOLUME_CONTROL_DISALLOW')` | The active device (typically an Android/iOS phone) reports `supportsVolume == false` on Spotify Connect. Transfer playback to a Connect speaker, desktop, or Web player to control volume remotely. |
 | `invalid_grant` from `getValidAccessToken()` | 180-day refresh-token cap expired or access revoked; stale tokens were cleared, so call `SpotifySdk.authorize(...)` again. |
 
 </details>
