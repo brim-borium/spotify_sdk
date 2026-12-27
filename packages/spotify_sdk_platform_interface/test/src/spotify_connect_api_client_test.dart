@@ -551,16 +551,131 @@ void main() {
       },
     );
 
-    test('getQueue returns empty PlaybackQueue on 204', () async {
-      final client = SpotifyConnectApiClient(
+    test('getQueue returns empty PlaybackQueue on 204 and empty 200', () async {
+      final client204 = SpotifyConnectApiClient(
         tokenProvider: tokenProvider,
         httpClient: MockClient((_) async => http.Response('', 204)),
       );
+      final queue204 = await client204.getQueue();
+      expect(queue204.currentlyPlaying, isNull);
+      expect(queue204.queue, isEmpty);
+
+      final clientEmpty200 = SpotifyConnectApiClient(
+        tokenProvider: tokenProvider,
+        httpClient: MockClient((_) async => http.Response('   ', 200)),
+      );
+      final queueEmpty200 = await clientEmpty200.getQueue();
+      expect(queueEmpty200.currentlyPlaying, isNull);
+      expect(queueEmpty200.queue, isEmpty);
+      expect(await clientEmpty200.getAvailableDevices(), isEmpty);
+    });
+
+    test('getQueue parses local tracks and sparse episode payloads', () async {
+      final client = SpotifyConnectApiClient(
+        tokenProvider: tokenProvider,
+        httpClient: MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'currently_playing': {
+                'type': 'track',
+                'is_local': true,
+                'name': 'Local Demo',
+                'uri': 'spotify:local:Artist:Album:Local+Demo:180',
+                'duration_ms': 180000,
+                'album': {
+                  'name': 'Local Album',
+                  'uri': null,
+                  'images': <dynamic>[],
+                },
+                'artists': [
+                  {'name': 'Local Artist', 'uri': null},
+                ],
+              },
+              'queue': [
+                {
+                  'type': 'episode',
+                  'name': 'Sparse Episode',
+                  'uri': 'spotify:episode:sparse1',
+                  'duration_ms': 600000,
+                  'show': {
+                    'name': 'Sparse Show',
+                    'uri': 'spotify:show:sparse1',
+                    'publisher': 'Indie Publisher',
+                  },
+                },
+              ],
+            }),
+            200,
+          ),
+        ),
+      );
 
       final queue = await client.getQueue();
-      expect(queue.currentlyPlaying, isNull);
-      expect(queue.queue, isEmpty);
+      expect(queue.currentlyPlaying?.name, equals('Local Demo'));
+      expect(queue.currentlyPlaying?.album.name, equals('Local Album'));
+      expect(queue.currentlyPlaying?.artist.name, equals('Local Artist'));
+      expect(queue.queue, hasLength(1));
+      expect(queue.queue.single.name, equals('Sparse Episode'));
+      expect(queue.queue.single.isEpisode, isTrue);
+      expect(queue.queue.single.album.name, equals('Sparse Show'));
+      expect(queue.queue.single.artist.name, equals('Indie Publisher'));
     });
+
+    test(
+      'deprecated sendAuthorizedRequest injects bearer auth and maps errors',
+      () async {
+        final client = SpotifyConnectApiClient(tokenProvider: tokenProvider);
+
+        Map<String, String>? seenHeaders;
+        // Legacy compatibility test retained until v6.0.0 removal (#328).
+        // ignore: deprecated_member_use_from_same_package
+        final ok = await client.sendAuthorizedRequest(
+          send: (headers) async {
+            seenHeaders = headers;
+            return http.Response('{"ok":true}', 200);
+          },
+          domain: SpotifyErrorDomain.playback,
+          onError: (e) => SpotifyPlaybackException('failed', cause: e),
+        );
+        expect(ok.statusCode, 200);
+        expect(seenHeaders?['Authorization'], 'Bearer pkce_bearer_token');
+        expect(seenHeaders?['Content-Type'], 'application/json');
+
+        await expectLater(
+          // Legacy compatibility test retained until v6.0.0 removal (#328).
+          // ignore: deprecated_member_use_from_same_package
+          () => client.sendAuthorizedRequest(
+            send: (_) async => http.Response(
+              '{"error":{"status":404,"message":"Device not found"}}',
+              404,
+            ),
+            domain: SpotifyErrorDomain.connection,
+            onError: (e) => SpotifyConnectionException('failed', cause: e),
+          ),
+          throwsA(isA<SpotifyConnectionException>()),
+        );
+
+        final rootCause = http.ClientException('network down');
+        await expectLater(
+          // Legacy compatibility test retained until v6.0.0 removal (#328).
+          // ignore: deprecated_member_use_from_same_package
+          () => client.sendAuthorizedRequest(
+            send: (_) async => throw rootCause,
+            domain: SpotifyErrorDomain.playback,
+            onError: (e) => SpotifyPlaybackException(
+              'custom wrapped',
+              code: 'customErr',
+              cause: e,
+            ),
+          ),
+          throwsA(
+            isA<SpotifyPlaybackException>()
+                .having((e) => e.code, 'code', 'customErr')
+                .having((e) => e.cause, 'cause', same(rootCause)),
+          ),
+        );
+      },
+    );
 
     test('preserves underlying transport exception as cause', () async {
       final rootCause = http.ClientException('socket closed');

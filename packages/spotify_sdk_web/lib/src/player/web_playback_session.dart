@@ -842,104 +842,80 @@ class WebPlaybackSession {
     await setRemoteVolume(volume);
   }
 
-  /// Pauses playback via the zero-quota local JS SDK when local browser
-  /// playback is active, falling back to [pauseRemote] otherwise.
-  Future<void> pause({required Future<void> Function() pauseRemote}) async {
+  Future<void> _runLocalPlaybackOrFallback({
+    required String actionDescription,
+    required String errorCode,
+    required Future<void> Function(WebPlaybackPlayerHandle player) localAction,
+    required Future<void> Function() remoteFallback,
+  }) async {
     if (isLocalPlaybackActive) {
       try {
-        await _player!.pause();
+        await localAction(_player!);
         return;
       } on Object catch (e) {
         throw SpotifyPlaybackException(
-          'Failed to pause Spotify Web player: $e',
-          code: 'pauseError',
+          'Failed to $actionDescription Spotify Web player: $e',
+          code: errorCode,
           cause: e,
         );
       }
     }
-    await pauseRemote();
+    await remoteFallback();
   }
+
+  /// Pauses playback via the zero-quota local JS SDK when local browser
+  /// playback is active, falling back to [pauseRemote] otherwise.
+  Future<void> pause({required Future<void> Function() pauseRemote}) =>
+      _runLocalPlaybackOrFallback(
+        actionDescription: 'pause',
+        errorCode: 'pauseError',
+        localAction: (player) => player.pause(),
+        remoteFallback: pauseRemote,
+      );
 
   /// Resumes playback via the zero-quota local JS SDK when local browser
   /// playback is active, falling back to [resumeRemote] otherwise.
-  Future<void> resume({required Future<void> Function() resumeRemote}) async {
-    if (isLocalPlaybackActive) {
-      try {
-        await _player!.resume();
-        return;
-      } on Object catch (e) {
-        throw SpotifyPlaybackException(
-          'Failed to resume Spotify Web player: $e',
-          code: 'resumeError',
-          cause: e,
-        );
-      }
-    }
-    await resumeRemote();
-    markLocalPlaybackActive();
-  }
+  Future<void> resume({required Future<void> Function() resumeRemote}) =>
+      _runLocalPlaybackOrFallback(
+        actionDescription: 'resume',
+        errorCode: 'resumeError',
+        localAction: (player) => player.resume(),
+        remoteFallback: resumeRemote,
+      );
 
   /// Seeks to [positionMs] via the zero-quota local JS SDK when local browser
   /// playback is active, falling back to [seekRemote] otherwise.
   Future<void> seek(
     int positionMs, {
     required Future<void> Function() seekRemote,
-  }) async {
-    if (isLocalPlaybackActive) {
-      try {
-        await _player!.seek(positionMs);
-        return;
-      } on Object catch (e) {
-        throw SpotifyPlaybackException(
-          'Failed to seek Spotify Web player: $e',
-          code: 'seekToError',
-          cause: e,
-        );
-      }
-    }
-    await seekRemote();
-  }
+  }) => _runLocalPlaybackOrFallback(
+    actionDescription: 'seek',
+    errorCode: 'seekToError',
+    localAction: (player) => player.seek(positionMs),
+    remoteFallback: seekRemote,
+  );
 
   /// Skips to the next track via the zero-quota local JS SDK when local
   /// browser playback is active, falling back to [skipNextRemote] otherwise.
-  Future<void> skipNext({
-    required Future<void> Function() skipNextRemote,
-  }) async {
-    if (isLocalPlaybackActive) {
-      try {
-        await _player!.nextTrack();
-        return;
-      } on Object catch (e) {
-        throw SpotifyPlaybackException(
-          'Failed to skip to next track on Spotify Web player: $e',
-          code: 'skipNextError',
-          cause: e,
-        );
-      }
-    }
-    await skipNextRemote();
-  }
+  Future<void> skipNext({required Future<void> Function() skipNextRemote}) =>
+      _runLocalPlaybackOrFallback(
+        actionDescription: 'skip to next track on',
+        errorCode: 'skipNextError',
+        localAction: (player) => player.nextTrack(),
+        remoteFallback: skipNextRemote,
+      );
 
   /// Skips to the previous track via the zero-quota local JS SDK when local
   /// browser playback is active, falling back to [skipPreviousRemote]
   /// otherwise.
   Future<void> skipPrevious({
     required Future<void> Function() skipPreviousRemote,
-  }) async {
-    if (isLocalPlaybackActive) {
-      try {
-        await _player!.previousTrack();
-        return;
-      } on Object catch (e) {
-        throw SpotifyPlaybackException(
-          'Failed to skip to previous track on Spotify Web player: $e',
-          code: 'skipPreviousError',
-          cause: e,
-        );
-      }
-    }
-    await skipPreviousRemote();
-  }
+  }) => _runLocalPlaybackOrFallback(
+    actionDescription: 'skip to previous track on',
+    errorCode: 'skipPreviousError',
+    localAction: (player) => player.previousTrack(),
+    remoteFallback: skipPreviousRemote,
+  );
 
   /// Gets the local volume (`0.0`..`1.0`) of the active browser player, or
   /// `null` when no player is connected.

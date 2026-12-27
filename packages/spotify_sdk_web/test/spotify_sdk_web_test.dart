@@ -939,17 +939,27 @@ void main() {
       );
 
       // Transferring playback to a remote device deactivates local playback
-      // so controls and volume fall back to spotify_sdk_web_api REST calls.
+      // so controls and volume fall back to spotify_sdk_web_api REST calls
+      // targeting the active remote device (omitting local device_id).
       await webPlugin.transferPlayback('remote_1', play: true);
       await webPlugin.pause();
       expect(requests.last.url.path, equals('/v1/me/player/pause'));
+      expect(requests.last.url.queryParameters['device_id'], isNull);
+      await webPlugin.resume();
+      expect(requests.last.url.path, equals('/v1/me/player/play'));
+      expect(requests.last.url.queryParameters['device_id'], isNull);
+      // Resuming on a remote device must NOT mark local playback active.
+      expect(await webPlugin.getVolume(), closeTo(0.35, 0.0001));
       await webPlugin.seekTo(positionedMilliseconds: 22000);
       expect(requests.last.url.path, equals('/v1/me/player/seek'));
       expect(requests.last.url.queryParameters['position_ms'], equals('22000'));
+      expect(requests.last.url.queryParameters['device_id'], isNull);
       await webPlugin.skipNext();
       expect(requests.last.url.path, equals('/v1/me/player/next'));
+      expect(requests.last.url.queryParameters['device_id'], isNull);
       await webPlugin.skipPrevious();
       expect(requests.last.url.path, equals('/v1/me/player/previous'));
+      expect(requests.last.url.queryParameters['device_id'], isNull);
       expect(await webPlugin.getVolume(), closeTo(0.35, 0.0001));
       await webPlugin.setVolume(0.5);
       expect(requests.last.url.path, equals('/v1/me/player/volume'));
@@ -1373,6 +1383,55 @@ void main() {
         await localConn.close();
         expect(customPlugin.close, returnsNormally);
         expect(externalWebApi.closeCalls, equals(0));
+      },
+    );
+
+    test(
+      'wraps non-HTTP transport errors from PlayerApi and LibraryApi in typed '
+      'domain exceptions with preserved cause',
+      () async {
+        final store = InMemorySpotifyTokenStore()
+          ..save(
+            const SpotifyToken(
+              clientId: 'client_web',
+              accessToken: 'web_token',
+              refreshToken: 'web_refresh',
+              expiry: 4102444800,
+            ),
+          );
+        final authClient = SpotifyAuthClient(tokenStore: store);
+        addTearDown(authClient.close);
+
+        final rootCause = http.ClientException('offline');
+        final failingPlugin = SpotifySdkPlugin(
+          playerContextController,
+          playerStateController,
+          capabilitiesController,
+          userStatusController,
+          connectionStatusController,
+          authClient: authClient,
+          playbackSdkAdapter: sdkAdapter,
+          httpClient: MockClient((_) async => throw rootCause),
+          logger: logger,
+        );
+        addTearDown(failingPlugin.close);
+
+        await expectLater(
+          failingPlugin.pause,
+          throwsA(
+            isA<SpotifyPlaybackException>()
+                .having((e) => e.code, 'code', 'pauseError')
+                .having((e) => e.cause, 'cause', same(rootCause)),
+          ),
+        );
+        await expectLater(
+          () => failingPlugin.addToLibrary(spotifyUri: 'spotify:track:1'),
+          throwsA(
+            isA<SpotifyLibraryException>()
+                .having((e) => e.code, 'code', 'addToLibraryError')
+                .having((e) => e.cause, 'cause', same(rootCause)),
+          ),
+        );
       },
     );
   });
