@@ -3,6 +3,148 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-27
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - [`spotify_sdk` - `v5.0.0-dev.6`](#spotify_sdk---v500-dev6)
+ - [`spotify_sdk_android` - `v5.0.0-dev.6`](#spotify_sdk_android---v500-dev6)
+ - [`spotify_sdk_auth` - `v5.0.0-dev.6`](#spotify_sdk_auth---v500-dev6)
+ - [`spotify_sdk_ios` - `v5.0.0-dev.6`](#spotify_sdk_ios---v500-dev6)
+ - [`spotify_sdk_platform_interface` - `v5.0.0-dev.6`](#spotify_sdk_platform_interface---v500-dev6)
+ - [`spotify_sdk_web` - `v5.0.0-dev.6`](#spotify_sdk_web---v500-dev6)
+
+Packages with other changes:
+
+ - There are no other changes in this release.
+
+---
+
+#### `spotify_sdk` - `v5.0.0-dev.6`
+
+ - **BREAKING** **FEAT**(auth): harden cross-platform PKCE auth, remove deprecated v4 APIs, and improve docs & example UX (#354).
+
+    * fix(auth): add Android PKCE browser fallback, cross-platform redirect validation, and example UX fixes
+    
+    * docs(readme): clarify auth/control flows and improve example volume & auth UX
+    
+    * feat(auth)!: remove deprecated v4 compatibility APIs and add auth architecture docs
+    
+    Remove deprecated v4 compatibility shims ahead of stable v5.0.0 so authorize() is the single recommended serverless PKCE entry point, add visual architecture documentation (README ASCII diagram and docs/auth-and-architecture.md Mermaid guide), and update docs/migration-v5.md, docs/api-matrix.md, ADRs, and tests.
+    
+    BREAKING CHANGE:
+    - Removed SpotifySdk.getAccessToken(...) and SpotifySdkPlatform.getAccessToken(...). Use SpotifySdk.authorize(...) + SpotifySdk.getValidAccessToken() + SpotifySdk.clearAuth() instead, and call SpotifySdk.connectToSpotifyRemote(...) explicitly for mobile App Remote IPC.
+    - Removed the unused spotifyUri parameter from SpotifySdk.getCapabilities() and SpotifySdkPlatform.getCapabilities().
+    - Removed SpotifyException.fromPlatformException(...). Use SpotifyPlatformExceptionMapper.fromPlatformException(...) on Flutter or SpotifyException.fromException(...) / SpotifyException.fromErrorCode(...) in pure Dart.
+    
+    * fix(auth): unify invalid_redirect_uri errors, extract browser fallback, and clean up review items
+
+
+#### `spotify_sdk_android` - `v5.0.0-dev.6`
+
+ - **BREAKING** **FEAT**(auth): harden cross-platform PKCE auth, remove deprecated v4 APIs, and improve docs & example UX (#354).
+
+    * fix(auth): add Android PKCE browser fallback, cross-platform redirect validation, and example UX fixes
+    
+    * docs(readme): clarify auth/control flows and improve example volume & auth UX
+    
+    * feat(auth)!: remove deprecated v4 compatibility APIs and add auth architecture docs
+    
+    Remove deprecated v4 compatibility shims ahead of stable v5.0.0 so authorize() is the single recommended serverless PKCE entry point, add visual architecture documentation (README ASCII diagram and docs/auth-and-architecture.md Mermaid guide), and update docs/migration-v5.md, docs/api-matrix.md, ADRs, and tests.
+    
+    BREAKING CHANGE:
+    - Removed SpotifySdk.getAccessToken(...) and SpotifySdkPlatform.getAccessToken(...). Use SpotifySdk.authorize(...) + SpotifySdk.getValidAccessToken() + SpotifySdk.clearAuth() instead, and call SpotifySdk.connectToSpotifyRemote(...) explicitly for mobile App Remote IPC.
+    - Removed the unused spotifyUri parameter from SpotifySdk.getCapabilities() and SpotifySdkPlatform.getCapabilities().
+    - Removed SpotifyException.fromPlatformException(...). Use SpotifyPlatformExceptionMapper.fromPlatformException(...) on Flutter or SpotifyException.fromException(...) / SpotifyException.fromErrorCode(...) in pure Dart.
+    
+    * fix(auth): unify invalid_redirect_uri errors, extract browser fallback, and clean up review items
+
+
+#### `spotify_sdk_auth` - `v5.0.0-dev.6`
+
+ - **BREAKING** **FEAT**(auth): harden cross-platform PKCE auth, remove deprecated v4 APIs, and improve docs & example UX (#354).
+
+    * fix(auth): add Android PKCE browser fallback, cross-platform redirect validation, and example UX fixes
+    
+    * docs(readme): clarify auth/control flows and improve example volume & auth UX
+    
+    * feat(auth)!: remove deprecated v4 compatibility APIs and add auth architecture docs
+    
+    Remove deprecated v4 compatibility shims ahead of stable v5.0.0 so authorize() is the single recommended serverless PKCE entry point, add visual architecture documentation (README ASCII diagram and docs/auth-and-architecture.md Mermaid guide), and update docs/migration-v5.md, docs/api-matrix.md, ADRs, and tests.
+    
+    BREAKING CHANGE:
+    - Removed SpotifySdk.getAccessToken(...) and SpotifySdkPlatform.getAccessToken(...). Use SpotifySdk.authorize(...) + SpotifySdk.getValidAccessToken() + SpotifySdk.clearAuth() instead, and call SpotifySdk.connectToSpotifyRemote(...) explicitly for mobile App Remote IPC.
+    - Removed the unused spotifyUri parameter from SpotifySdk.getCapabilities() and SpotifySdkPlatform.getCapabilities().
+    - Removed SpotifyException.fromPlatformException(...). Use SpotifyPlatformExceptionMapper.fromPlatformException(...) on Flutter or SpotifyException.fromException(...) / SpotifyException.fromErrorCode(...) in pure Dart.
+    
+    * fix(auth): unify invalid_redirect_uri errors, extract browser fallback, and clean up review items
+
+
+#### `spotify_sdk_ios` - `v5.0.0-dev.6`
+
+ - **BREAKING** **FEAT**(auth): harden cross-platform PKCE auth, remove deprecated v4 APIs, and improve docs & example UX (#354).
+
+    * fix(auth): add Android PKCE browser fallback, cross-platform redirect validation, and example UX fixes
+    
+    * docs(readme): clarify auth/control flows and improve example volume & auth UX
+    
+    * feat(auth)!: remove deprecated v4 compatibility APIs and add auth architecture docs
+    
+    Remove deprecated v4 compatibility shims ahead of stable v5.0.0 so authorize() is the single recommended serverless PKCE entry point, add visual architecture documentation (README ASCII diagram and docs/auth-and-architecture.md Mermaid guide), and update docs/migration-v5.md, docs/api-matrix.md, ADRs, and tests.
+    
+    BREAKING CHANGE:
+    - Removed SpotifySdk.getAccessToken(...) and SpotifySdkPlatform.getAccessToken(...). Use SpotifySdk.authorize(...) + SpotifySdk.getValidAccessToken() + SpotifySdk.clearAuth() instead, and call SpotifySdk.connectToSpotifyRemote(...) explicitly for mobile App Remote IPC.
+    - Removed the unused spotifyUri parameter from SpotifySdk.getCapabilities() and SpotifySdkPlatform.getCapabilities().
+    - Removed SpotifyException.fromPlatformException(...). Use SpotifyPlatformExceptionMapper.fromPlatformException(...) on Flutter or SpotifyException.fromException(...) / SpotifyException.fromErrorCode(...) in pure Dart.
+    
+    * fix(auth): unify invalid_redirect_uri errors, extract browser fallback, and clean up review items
+
+
+#### `spotify_sdk_platform_interface` - `v5.0.0-dev.6`
+
+ - **BREAKING** **FEAT**(auth): harden cross-platform PKCE auth, remove deprecated v4 APIs, and improve docs & example UX (#354).
+
+    * fix(auth): add Android PKCE browser fallback, cross-platform redirect validation, and example UX fixes
+    
+    * docs(readme): clarify auth/control flows and improve example volume & auth UX
+    
+    * feat(auth)!: remove deprecated v4 compatibility APIs and add auth architecture docs
+    
+    Remove deprecated v4 compatibility shims ahead of stable v5.0.0 so authorize() is the single recommended serverless PKCE entry point, add visual architecture documentation (README ASCII diagram and docs/auth-and-architecture.md Mermaid guide), and update docs/migration-v5.md, docs/api-matrix.md, ADRs, and tests.
+    
+    BREAKING CHANGE:
+    - Removed SpotifySdk.getAccessToken(...) and SpotifySdkPlatform.getAccessToken(...). Use SpotifySdk.authorize(...) + SpotifySdk.getValidAccessToken() + SpotifySdk.clearAuth() instead, and call SpotifySdk.connectToSpotifyRemote(...) explicitly for mobile App Remote IPC.
+    - Removed the unused spotifyUri parameter from SpotifySdk.getCapabilities() and SpotifySdkPlatform.getCapabilities().
+    - Removed SpotifyException.fromPlatformException(...). Use SpotifyPlatformExceptionMapper.fromPlatformException(...) on Flutter or SpotifyException.fromException(...) / SpotifyException.fromErrorCode(...) in pure Dart.
+    
+    * fix(auth): unify invalid_redirect_uri errors, extract browser fallback, and clean up review items
+
+
+#### `spotify_sdk_web` - `v5.0.0-dev.6`
+
+ - **BREAKING** **FEAT**(auth): harden cross-platform PKCE auth, remove deprecated v4 APIs, and improve docs & example UX (#354).
+
+    * fix(auth): add Android PKCE browser fallback, cross-platform redirect validation, and example UX fixes
+    
+    * docs(readme): clarify auth/control flows and improve example volume & auth UX
+    
+    * feat(auth)!: remove deprecated v4 compatibility APIs and add auth architecture docs
+    
+    Remove deprecated v4 compatibility shims ahead of stable v5.0.0 so authorize() is the single recommended serverless PKCE entry point, add visual architecture documentation (README ASCII diagram and docs/auth-and-architecture.md Mermaid guide), and update docs/migration-v5.md, docs/api-matrix.md, ADRs, and tests.
+    
+    BREAKING CHANGE:
+    - Removed SpotifySdk.getAccessToken(...) and SpotifySdkPlatform.getAccessToken(...). Use SpotifySdk.authorize(...) + SpotifySdk.getValidAccessToken() + SpotifySdk.clearAuth() instead, and call SpotifySdk.connectToSpotifyRemote(...) explicitly for mobile App Remote IPC.
+    - Removed the unused spotifyUri parameter from SpotifySdk.getCapabilities() and SpotifySdkPlatform.getCapabilities().
+    - Removed SpotifyException.fromPlatformException(...). Use SpotifyPlatformExceptionMapper.fromPlatformException(...) on Flutter or SpotifyException.fromException(...) / SpotifyException.fromErrorCode(...) in pure Dart.
+    
+    * fix(auth): unify invalid_redirect_uri errors, extract browser fallback, and clean up review items
+
+
+
 ## 2026-12-26
 
 ### Changes
