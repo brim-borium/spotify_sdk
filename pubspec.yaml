@@ -65,9 +65,17 @@ melos:
       run: melos exec --dir-exists="test" --depends-on="flutter" --ignore="spotify_sdk_web" -- flutter test && melos exec --dir-exists="test" --no-depends-on="flutter" -- dart test && melos exec --dir-exists="test" --no-depends-on="flutter" -- dart test -p chrome && melos exec --scope="spotify_sdk_web" -- flutter test --platform chrome && melos run test:android
       description: Run all package tests (Dart, Web, and Android native JUnit).
 
+    fetch:web_api_specs:
+      run: melos exec --scope="spotify_sdk_web_api" -- dart run tool/fetch_web_api_specs.dart
+      description: Download official Spotify Personal and Business OpenAPI 3.0 YAML specs into packages/spotify_sdk_web_api/openapi/.
+
+    generate:web_api:
+      run: melos exec --scope="spotify_sdk_web_api" -- dart run tool/generate_web_api.dart && melos exec --scope="spotify_sdk_web_api" -- dart run build_runner build && melos exec --scope="spotify_sdk_web_api" -- dart format lib/src/generated
+      description: Run deterministic offline OpenAPI 3.0 codegen (swagger_parser + json_serializable) for spotify_sdk_web_api.
+
     generate:all:
-      run: melos exec --depends-on="build_runner" -- dart run build_runner build && melos exec --depends-on="pigeon" -- dart run pigeon --input pigeons/spotify_sdk_api.dart && melos exec --depends-on="pigeon" -- dart format lib/src/generated
-      description: Run build_runner and Pigeon code generation across all packages.
+      run: melos run generate:web_api && melos exec --depends-on="build_runner" --ignore="spotify_sdk_web_api" -- dart run build_runner build && melos exec --depends-on="pigeon" -- dart run pigeon --input pigeons/spotify_sdk_api.dart && melos exec --depends-on="pigeon" -- dart format lib/src/generated
+      description: Run OpenAPI, build_runner, and Pigeon code generation across all packages.
 
     sync:license:
       run: melos exec -- cp "\$MELOS_ROOT_PATH/LICENSE" .

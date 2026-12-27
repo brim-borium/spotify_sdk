@@ -1,10 +1,12 @@
-/// Pure-Dart, WASM-compatible Spotify Web API HTTP transport with automatic
-/// OAuth token refresh, HTTP 429 `Retry-After` backoff, and pagination helpers.
+/// Pure-Dart, WASM-compatible Spotify Web API HTTP transport, pagination
+/// helpers, and Personal-tier OpenAPI 3.0 client (`SpotifyPersonalWebApi`).
+///
+/// For KYB-approved Business-tier endpoints (all 70 paths), import
+/// `package:spotify_sdk_web_api/business.dart`.
+///
+/// For tree-shakeable Web/WASM integrations that only need playback or library
+/// endpoints, import `package:spotify_sdk_web_api/player.dart` and/or
+/// `package:spotify_sdk_web_api/library.dart`.
 library;
 
-export 'package:spotify_sdk_auth/exceptions.dart';
-export 'package:spotify_sdk_auth/spotify_sdk_auth.dart'
-    show SpotifyAccessTokenProvider;
-export 'package:spotify_sdk_web_api/src/http/spotify_web_api_http_client.dart';
-export 'package:spotify_sdk_web_api/src/pagination/spotify_cursor_page.dart';
-export 'package:spotify_sdk_web_api/src/pagination/spotify_page.dart';
+export 'package:spotify_sdk_web_api/personal.dart';

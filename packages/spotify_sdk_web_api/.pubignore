@@ -1,0 +1,4 @@
+# Exclude offline OpenAPI spec snapshots and codegen tooling from pub.dev
+# tarballs while keeping them checked into git for deterministic CI codegen.
+openapi/
+tool/

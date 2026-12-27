@@ -13,10 +13,10 @@ class _StaticTokenProvider implements SpotifyAccessTokenProvider {
       _token;
 }
 
-/// Demonstrates configuring [SpotifyWebApiHttpClient] with a
+/// Demonstrates configuring [SpotifyPersonalWebApi] with a
 /// [SpotifyAccessTokenProvider] and parsing a [SpotifyPage].
 void main() {
-  final client = SpotifyWebApiHttpClient(
+  final api = SpotifyPersonalWebApi(
     tokenProvider: const _StaticTokenProvider('example_access_token'),
     maxRetryWait: const Duration(seconds: 15),
   );
@@ -33,12 +33,17 @@ void main() {
         ],
       },
       itemFromJson: (json) => json['name'] as String,
-      client: client,
+      client: api.httpClient,
     );
 
-    print('Configured client for ${SpotifyWebApiHttpClient.defaultBaseUri}');
+    print(
+      'Configured SpotifyPersonalWebApi '
+      '(OpenAPI ${SpotifyPersonalWebApi.specVersion}) for ${api.baseUrl}',
+    );
+    print('Player API ready: ${api.player.runtimeType}');
+    print('Library API ready: ${api.library.runtimeType}');
     print('Parsed page (${page.items.length}/${page.total}): ${page.items}');
   } finally {
-    client.close();
+    api.close();
   }
 }
