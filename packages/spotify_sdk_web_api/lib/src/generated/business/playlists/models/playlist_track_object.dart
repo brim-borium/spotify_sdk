@@ -41,24 +41,24 @@ class PlaylistTrackObject {
   });
 
   factory PlaylistTrackObject.fromJson(Map<String, Object?> json) =>
-      _$PlaylistTrackObjectFromJson(json);
+      _$PlaylistTrackObjectFromJson({
+        for (final entry in json.entries)
+          if ((entry.value != null ||
+              !const <String>{"item", "track"}.contains(entry.key)))
+            entry.key: entry.value,
+      });
 
   /// The primary color set for this playlist entry, if any.
   @JsonKey(name: "primary_color", includeIfNull: false)
   final String? primaryColor;
 
   /// Video thumbnail information for this playlist entry.
-  @JsonKey(
-    name: "video_thumbnail",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "video_thumbnail", includeIfNull: false)
   final PlaylistTrackObjectVideoThumbnail? videoThumbnail;
 
   /// The date and time the track or episode was added. _**Note**: some very old playlists may return `null` in this field._
   @JsonKey(
     name: "added_at",
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: PlaylistTrackObject._read_addedAt,
     toJson: PlaylistTrackObject._write_addedAt,
@@ -66,11 +66,11 @@ class PlaylistTrackObject {
   final DateTime? addedAt;
 
   /// The Spotify user who added the track or episode. _**Note**: some very old playlists may return `null` in this field._
-  @JsonKey(name: "added_by", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "added_by", includeIfNull: false)
   final PlaylistUserObject? addedBy;
 
   /// Whether this track or episode is a [local file](/documentation/web-api/concepts/playlists/#local-files) or not.
-  @JsonKey(name: "is_local", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "is_local", includeIfNull: false)
   final bool? isLocal;
 
   /// Information about the track or episode, or `null` if unavailable.

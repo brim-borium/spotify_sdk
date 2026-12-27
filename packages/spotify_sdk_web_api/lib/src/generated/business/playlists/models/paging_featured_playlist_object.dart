@@ -25,10 +25,10 @@ class PagingFeaturedPlaylistObject {
       _$PagingFeaturedPlaylistObjectFromJson(json);
 
   /// The localized message of a playlist.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? message;
 
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final PagingPlaylistObject? playlists;
 
   static const _knownKeys = <String>{"message", "playlists"};

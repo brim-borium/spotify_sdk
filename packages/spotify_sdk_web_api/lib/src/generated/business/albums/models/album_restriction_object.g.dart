@@ -8,18 +8,15 @@ part of 'album_restriction_object.dart';
 
 AlbumRestrictionObject _$AlbumRestrictionObjectFromJson(
   Map<String, dynamic> json,
-) {
-  $checkKeys(json, disallowNullValues: const ['reason']);
-  return AlbumRestrictionObject(
-    reason: AlbumRestrictionObject._read_reason(json['reason']),
-    additionalProperties:
-        AlbumRestrictionObject._extras(json, 'additionalProperties') == null
-        ? const {}
-        : AlbumRestrictionObject._readExtras(
-            AlbumRestrictionObject._extras(json, 'additionalProperties'),
-          ),
-  );
-}
+) => AlbumRestrictionObject(
+  reason: AlbumRestrictionObject._read_reason(json['reason']),
+  additionalProperties:
+      AlbumRestrictionObject._extras(json, 'additionalProperties') == null
+      ? const {}
+      : AlbumRestrictionObject._readExtras(
+          AlbumRestrictionObject._extras(json, 'additionalProperties'),
+        ),
+);
 
 Map<String, dynamic> _$AlbumRestrictionObjectToJson(
   AlbumRestrictionObject instance,

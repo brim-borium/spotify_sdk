@@ -28,15 +28,15 @@ class TimeIntervalObject {
       _$TimeIntervalObjectFromJson(json);
 
   /// The starting point (in seconds) of the time interval.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final num? start;
 
   /// The duration (in seconds) of the time interval.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final num? duration;
 
   /// The confidence, from 0.0 to 1.0, of the reliability of the interval.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final num? confidence;
 
   static const _knownKeys = <String>{"start", "duration", "confidence"};

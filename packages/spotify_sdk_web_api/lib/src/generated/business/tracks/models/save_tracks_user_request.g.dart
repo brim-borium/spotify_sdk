@@ -9,11 +9,7 @@ part of 'save_tracks_user_request.dart';
 SaveTracksUserRequest _$SaveTracksUserRequestFromJson(
   Map<String, dynamic> json,
 ) {
-  $checkKeys(
-    json,
-    requiredKeys: const ['uris'],
-    disallowNullValues: const ['ids', 'timestamped_ids'],
-  );
+  $checkKeys(json, requiredKeys: const ['uris']);
   return SaveTracksUserRequest(
     ids: (json['ids'] as List<dynamic>?)?.map((e) => e as String).toList(),
     timestampedIds: (json['timestamped_ids'] as List<dynamic>?)

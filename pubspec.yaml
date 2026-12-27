@@ -70,7 +70,7 @@ melos:
       description: Download official Spotify Personal and Business OpenAPI 3.0 YAML specs into packages/spotify_sdk_web_api/openapi/.
 
     generate:web_api:
-      run: melos exec --scope="spotify_sdk_web_api" -- dart run tool/generate_web_api.dart && melos exec --scope="spotify_sdk_web_api" -- dart run build_runner build && melos exec --scope="spotify_sdk_web_api" -- dart format lib/src/generated
+      run: melos exec --scope="spotify_sdk_web_api" -- dart run tool/generate_web_api.dart && melos exec --scope="spotify_sdk_web_api" -- dart run build_runner build && melos exec --scope="spotify_sdk_web_api" -- dart format lib/src/generated lib/player.dart lib/library.dart
       description: Run deterministic offline OpenAPI 3.0 codegen (swagger_parser + json_serializable) for spotify_sdk_web_api.
 
     generate:all:

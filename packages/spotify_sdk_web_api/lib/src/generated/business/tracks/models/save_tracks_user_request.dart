@@ -28,15 +28,11 @@ class SaveTracksUserRequest {
       _$SaveTracksUserRequestFromJson(json);
 
   /// A JSON array of the [Spotify IDs](/documentation/web-api/concepts/spotify-uris-ids). For example: `["4iV5W9uYEdYUVa79Axb7Rh", "1301WleyT98MSxVHPZCA6M"]`<br/>A maximum of 50 items can be specified in one request. _**Note**: if the `timestamped_ids` is present in the body, any IDs listed in the query parameters (deprecated) or the `ids` field in the body will be ignored._
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final List<String>? ids;
 
   /// A JSON array of objects containing track IDs with their corresponding timestamps. Each object must include a track ID and an `added_at` timestamp. This allows you to specify when tracks were added to maintain a specific chronological order in the user's library.<br/>A maximum of 50 items can be specified in one request. _**Note**: if the `timestamped_ids` is present in the body, any IDs listed in the query parameters (deprecated) or the `ids` field in the body will be ignored._
-  @JsonKey(
-    name: "timestamped_ids",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "timestamped_ids", includeIfNull: false)
   final List<SaveTracksUserRequestTimestampedIdsItem>? timestampedIds;
 
   @JsonKey(required: true)

@@ -46,35 +46,35 @@ class PrivateUserObject {
       _$PrivateUserObjectFromJson(json);
 
   /// A public, immutable identifier for the user's account. Use this field rather than `id` for account linking.
-  @JsonKey(name: "account_id", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "account_id", includeIfNull: false)
   final String? accountId;
 
   /// The name displayed on the user's profile. `null` if not available.
-  @JsonKey(name: "display_name", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "display_name", includeIfNull: false)
   final String? displayName;
 
   /// Known external URLs for this user.
-  @JsonKey(name: "external_urls", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "external_urls", includeIfNull: false)
   final ExternalUrlObject? externalUrls;
 
   /// A link to the Web API endpoint for this user.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? href;
 
   /// The [Spotify user ID](/documentation/web-api/concepts/spotify-uris-ids) for the user.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? id;
 
   /// The user's profile image.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final List<ImageObject>? images;
 
   /// The object type: "user"
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? type;
 
   /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the user.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? uri;
 
   static const _knownKeys = <String>{

@@ -1,4 +1,6 @@
-# Exclude offline OpenAPI spec snapshots and codegen tooling from pub.dev
-# tarballs while keeping them checked into git for deterministic CI codegen.
+# Exclude offline OpenAPI spec snapshots, codegen tooling, and tool-only
+# unit tests from pub.dev tarballs while keeping them checked into git for
+# deterministic CI codegen and verification.
 openapi/
 tool/
+test/tool/

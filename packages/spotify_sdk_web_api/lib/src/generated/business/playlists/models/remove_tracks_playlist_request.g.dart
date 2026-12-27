@@ -12,7 +12,7 @@ RemoveTracksPlaylistRequest _$RemoveTracksPlaylistRequestFromJson(
   $checkKeys(
     json,
     requiredKeys: const ['tracks'],
-    disallowNullValues: const ['tracks', 'snapshot_id'],
+    disallowNullValues: const ['tracks'],
   );
   return RemoveTracksPlaylistRequest(
     tracks: (json['tracks'] as List<dynamic>)

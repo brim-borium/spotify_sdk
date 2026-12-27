@@ -96,7 +96,7 @@ Future<void> loadPlaybackAndLibrary() async {
       uris: 'spotify:track:58kNJana4w5BIjlZE2wq5m',
     );
     // Automatic single-flight 401 refresh & 429 Retry-After backoff on every call.
-    print('Devices: ${devicesResponse.devices.length}, saved: $savedFlags');
+    print('Devices: ${devicesResponse?.devices.length ?? 0}, saved: $savedFlags');
   } finally {
     api.close();
   }
@@ -137,7 +137,7 @@ final httpClient = SpotifyWebApiHttpClient(
   maxRetryWait: const Duration(seconds: 30),
 );
 
-final api = SpotifyPersonalWebApi(httpClient: httpClient);
+final api = SpotifyPersonalWebApi.withClient(httpClient);
 final queue = await api.player.getQueue();
 ```
 

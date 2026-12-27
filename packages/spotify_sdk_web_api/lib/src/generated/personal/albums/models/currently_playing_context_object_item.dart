@@ -45,6 +45,10 @@ sealed class PlaylistTrackObjectTrack {
         return TrackObject.fromJson(json);
       case "EpisodeObject":
         return EpisodeObject.fromJson(json);
+      case "track":
+        return TrackObject.fromJson(json);
+      case "episode":
+        return EpisodeObject.fromJson(json);
       default:
         if (json["type"] is! String) {
           throw ArgumentError("Expected a string discriminator: type");
@@ -64,6 +68,10 @@ sealed class QueueObjectCurrentlyPlaying {
         return TrackObject.fromJson(json);
       case "EpisodeObject":
         return EpisodeObject.fromJson(json);
+      case "track":
+        return TrackObject.fromJson(json);
+      case "episode":
+        return EpisodeObject.fromJson(json);
       default:
         if (json["type"] is! String) {
           throw ArgumentError("Expected a string discriminator: type");
@@ -81,6 +89,10 @@ sealed class QueueObjectQueueItem {
       case "TrackObject":
         return TrackObject.fromJson(json);
       case "EpisodeObject":
+        return EpisodeObject.fromJson(json);
+      case "track":
+        return TrackObject.fromJson(json);
+      case "episode":
         return EpisodeObject.fromJson(json);
       default:
         if (json["type"] is! String) {
@@ -145,6 +157,10 @@ sealed class GetUsersTopArtistsAndTracksResponse200ItemsItem {
       case "ArtistObject":
         return ArtistObject.fromJson(json);
       case "TrackObject":
+        return TrackObject.fromJson(json);
+      case "artist":
+        return ArtistObject.fromJson(json);
+      case "track":
         return TrackObject.fromJson(json);
       default:
         if (json["type"] is! String) {
@@ -257,6 +273,7 @@ class ArtistObject
 
   factory ArtistObject.fromJson(Map<String, Object?> json) {
     if (json.containsKey("type") &&
+        json["type"] != null &&
         !const <Object>{"artist"}.contains(json["type"])) {
       throw ArgumentError("Invalid discriminator: type");
     }
@@ -264,28 +281,27 @@ class ArtistObject
   }
 
   /// Known external URLs for this artist.
-  @JsonKey(name: "external_urls", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "external_urls", includeIfNull: false)
   final ExternalUrlObject? externalUrls;
 
   /// A link to the Web API endpoint providing full details of the artist.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? href;
 
   /// The [Spotify ID](/documentation/web-api/concepts/spotify-uris-ids) for the artist.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? id;
 
   /// Images of the artist in various sizes, widest first.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final List<ImageObject>? images;
 
   /// The name of the artist.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? name;
 
   /// The object type.
   @JsonKey(
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: ArtistObject._read_type,
     toJson: ArtistObject._write_type,
@@ -293,7 +309,7 @@ class ArtistObject
   final ArtistObjectType? type;
 
   /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the artist.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? uri;
 
   static const _knownKeys = <String>{
@@ -408,6 +424,7 @@ class TrackObject
 
   factory TrackObject.fromJson(Map<String, Object?> json) {
     if (json.containsKey("type") &&
+        json["type"] != null &&
         !const <Object>{"track"}.contains(json["type"])) {
       throw ArgumentError("Invalid discriminator: type");
     }
@@ -415,26 +432,21 @@ class TrackObject
   }
 
   /// The album on which the track appears. The album object includes a link in `href` to full information about the album.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final SimplifiedAlbumObject? album;
 
   /// The artists who performed the track. Each artist object includes a link in `href` to more detailed information about the artist.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final List<SimplifiedArtistObject>? artists;
 
   /// A list of the countries in which the track can be played, identified by their [ISO 3166-1 alpha-2](http://en.wikipedia.org/wiki/ISO_3166-1_alpha-2) code.
-  @JsonKey(
-    name: "available_markets",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "available_markets", includeIfNull: false)
   @Deprecated('Deprecated in the API specification.')
   final List<String>? availableMarkets;
 
   /// The disc number (usually `1` unless the album consists of more than one disc).
   @JsonKey(
     name: "disc_number",
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: TrackObject._read_discNumber,
     toJson: TrackObject._write_discNumber,
@@ -444,7 +456,6 @@ class TrackObject
   /// The track length in milliseconds.
   @JsonKey(
     name: "duration_ms",
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: TrackObject._read_durationMs,
     toJson: TrackObject._write_durationMs,
@@ -452,42 +463,41 @@ class TrackObject
   final int? durationMs;
 
   /// Whether or not the track has explicit lyrics ( `true` = yes it does; `false` = no it does not OR unknown).
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final bool? explicit;
 
   /// Known external IDs for the track.
-  @JsonKey(name: "external_ids", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "external_ids", includeIfNull: false)
   @Deprecated('Deprecated in the API specification.')
   final ExternalIdObject? externalIds;
 
   /// Known external URLs for this track.
-  @JsonKey(name: "external_urls", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "external_urls", includeIfNull: false)
   final ExternalUrlObject? externalUrls;
 
   /// A link to the Web API endpoint providing full details of the track.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? href;
 
   /// The [Spotify ID](/documentation/web-api/concepts/spotify-uris-ids) for the track.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? id;
 
   /// Part of the response when [Track Relinking](/documentation/web-api/concepts/track-relinking) is applied. If `true`, the track is playable in the given market. Otherwise `false`.
-  @JsonKey(name: "is_playable", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "is_playable", includeIfNull: false)
   final bool? isPlayable;
 
   /// Included in the response when a content restriction is applied.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final TrackRestrictionObject? restrictions;
 
   /// The name of the track.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? name;
 
   /// The number of the track. If an album has several discs, the track number is the number on the specified disc.
   @JsonKey(
     name: "track_number",
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: TrackObject._read_trackNumber,
     toJson: TrackObject._write_trackNumber,
@@ -496,7 +506,6 @@ class TrackObject
 
   /// The object type: "track".
   @JsonKey(
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: TrackObject._read_type,
     toJson: TrackObject._write_type,
@@ -504,11 +513,11 @@ class TrackObject
   final TrackObjectType? type;
 
   /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the track.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? uri;
 
   /// Whether or not the track is from a local file.
-  @JsonKey(name: "is_local", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "is_local", includeIfNull: false)
   final bool? isLocal;
 
   static const _knownKeys = <String>{
@@ -641,26 +650,21 @@ class PlaylistCatalogTrackObject implements PlaylistTrackObjectItem {
       _$PlaylistCatalogTrackObjectFromJson(json);
 
   /// The album on which the track appears. The album object includes a link in `href` to full information about the album.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final SimplifiedAlbumObject? album;
 
   /// The artists who performed the track. Each artist object includes a link in `href` to more detailed information about the artist.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final List<SimplifiedArtistObject>? artists;
 
   /// A list of the countries in which the track can be played, identified by their [ISO 3166-1 alpha-2](http://en.wikipedia.org/wiki/ISO_3166-1_alpha-2) code.
-  @JsonKey(
-    name: "available_markets",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "available_markets", includeIfNull: false)
   @Deprecated('Deprecated in the API specification.')
   final List<String>? availableMarkets;
 
   /// The disc number (usually `1` unless the album consists of more than one disc).
   @JsonKey(
     name: "disc_number",
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: PlaylistCatalogTrackObject._read_discNumber,
     toJson: PlaylistCatalogTrackObject._write_discNumber,
@@ -670,7 +674,6 @@ class PlaylistCatalogTrackObject implements PlaylistTrackObjectItem {
   /// The track length in milliseconds.
   @JsonKey(
     name: "duration_ms",
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: PlaylistCatalogTrackObject._read_durationMs,
     toJson: PlaylistCatalogTrackObject._write_durationMs,
@@ -678,42 +681,41 @@ class PlaylistCatalogTrackObject implements PlaylistTrackObjectItem {
   final int? durationMs;
 
   /// Whether or not the track has explicit lyrics ( `true` = yes it does; `false` = no it does not OR unknown).
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final bool? explicit;
 
   /// Known external IDs for the track.
-  @JsonKey(name: "external_ids", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "external_ids", includeIfNull: false)
   @Deprecated('Deprecated in the API specification.')
   final ExternalIdObject? externalIds;
 
   /// Known external URLs for this track.
-  @JsonKey(name: "external_urls", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "external_urls", includeIfNull: false)
   final ExternalUrlObject? externalUrls;
 
   /// A link to the Web API endpoint providing full details of the track.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? href;
 
   /// The [Spotify ID](/documentation/web-api/concepts/spotify-uris-ids) for the track.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? id;
 
   /// Part of the response when [Track Relinking](/documentation/web-api/concepts/track-relinking) is applied. If `true`, the track is playable in the given market. Otherwise `false`.
-  @JsonKey(name: "is_playable", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "is_playable", includeIfNull: false)
   final bool? isPlayable;
 
   /// Included in the response when a content restriction is applied.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final TrackRestrictionObject? restrictions;
 
   /// The name of the track.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? name;
 
   /// The number of the track. If an album has several discs, the track number is the number on the specified disc.
   @JsonKey(
     name: "track_number",
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: PlaylistCatalogTrackObject._read_trackNumber,
     toJson: PlaylistCatalogTrackObject._write_trackNumber,
@@ -722,7 +724,6 @@ class PlaylistCatalogTrackObject implements PlaylistTrackObjectItem {
 
   /// The object type: "track".
   @JsonKey(
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: PlaylistCatalogTrackObject._read_type,
     toJson: PlaylistCatalogTrackObject._write_type,
@@ -730,12 +731,11 @@ class PlaylistCatalogTrackObject implements PlaylistTrackObjectItem {
   final TrackObjectType? type;
 
   /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the track.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? uri;
 
   @JsonKey(
     name: "is_local",
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: PlaylistCatalogTrackObject._read_isLocal,
     toJson: PlaylistCatalogTrackObject._write_isLocal,
@@ -839,22 +839,17 @@ class LocalTrackObject implements PlaylistTrackObjectItem {
   factory LocalTrackObject.fromJson(Map<String, Object?> json) =>
       _$LocalTrackObjectFromJson(json);
 
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final LocalAlbumObject? album;
 
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final List<LocalArtistObject>? artists;
 
-  @JsonKey(
-    name: "available_markets",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "available_markets", includeIfNull: false)
   final List<String>? availableMarkets;
 
   @JsonKey(
     name: "disc_number",
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: LocalTrackObject._read_discNumber,
     toJson: LocalTrackObject._write_discNumber,
@@ -869,13 +864,13 @@ class LocalTrackObject implements PlaylistTrackObjectItem {
   )
   final int? durationMs;
 
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final bool? explicit;
 
-  @JsonKey(name: "external_ids", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "external_ids", includeIfNull: false)
   final ExternalIdObject? externalIds;
 
-  @JsonKey(name: "external_urls", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "external_urls", includeIfNull: false)
   final ExternalUrlObject? externalUrls;
 
   @JsonKey(includeIfNull: false)
@@ -898,7 +893,6 @@ class LocalTrackObject implements PlaylistTrackObjectItem {
 
   @JsonKey(
     name: "track_number",
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: LocalTrackObject._read_trackNumber,
     toJson: LocalTrackObject._write_trackNumber,
@@ -913,7 +907,7 @@ class LocalTrackObject implements PlaylistTrackObjectItem {
   )
   final LocalTrackObjectType type;
 
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? uri;
 
   static const _knownKeys = <String>{
@@ -1052,11 +1046,7 @@ class SimplifiedShowObject implements SearchResponse200BestMatchItemsItem {
 
   /// A list of the countries in which the show can be played, identified by their [ISO 3166-1 alpha-2](http://en.wikipedia.org/wiki/ISO_3166-1_alpha-2) code.
   /// This field may be omitted when the request includes a `market` filter.
-  @JsonKey(
-    name: "available_markets",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "available_markets", includeIfNull: false)
   @Deprecated('Deprecated in the API specification.')
   final List<String>? availableMarkets;
 
@@ -1336,7 +1326,7 @@ class EpisodeObject
   final EpisodeObjectReleaseDatePrecision releaseDatePrecision;
 
   /// The user's most recent position in the episode. Set if the supplied access token is a user token and has the scope 'user-read-playback-position'.
-  @JsonKey(name: "resume_point", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "resume_point", includeIfNull: false)
   final ResumePointObject? resumePoint;
 
   /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the episode.
@@ -1344,7 +1334,7 @@ class EpisodeObject
   final String uri;
 
   /// Included in the response when a content restriction is applied.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final EpisodeRestrictionObject? restrictions;
 
   /// The show on which the episode belongs.
@@ -1476,60 +1466,60 @@ class SimplifiedPlaylistObject implements SearchResponse200BestMatchItemsItem {
   final String? primaryColor;
 
   /// `true` if the owner allows other users to modify the playlist.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final bool? collaborative;
 
   /// The playlist description. _Only returned for modified, verified playlists, otherwise_ `null`.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? description;
 
   /// Known external URLs for this playlist.
-  @JsonKey(name: "external_urls", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "external_urls", includeIfNull: false)
   final ExternalUrlObject? externalUrls;
 
   /// A link to the Web API endpoint providing full details of the playlist.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? href;
 
   /// The [Spotify ID](/documentation/web-api/concepts/spotify-uris-ids) for the playlist.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? id;
 
   /// Images for the playlist. The array may be empty or contain up to three images. The images are returned by size in descending order. See [Working with Playlists](/documentation/web-api/concepts/playlists). _**Note**: If returned, the source URL for the image (`url`) is temporary and will expire in less than a day._
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final List<ImageObject>? images;
 
   /// The name of the playlist.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? name;
 
   /// The user who owns the playlist
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final PlaylistOwnerObject? owner;
 
   /// The playlist's public/private status (if it is added to the user's profile): `true` the playlist is public, `false` the playlist is private, `null` the playlist status is not relevant. For more about public/private status, see [Working with Playlists](/documentation/web-api/concepts/playlists)
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final bool? public;
 
   /// The version identifier for the current playlist. Can be supplied in other requests to target a specific playlist version
-  @JsonKey(name: "snapshot_id", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "snapshot_id", includeIfNull: false)
   final String? snapshotId;
 
   /// A collection containing a link ( `href` ) to the Web API endpoint where full details of the playlist's items can be retrieved, along with the `total` number of items in the playlist. Note, a track object may be `null`. This can happen if a track is no longer available.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final PlaylistTracksRefObject? items;
 
   /// **Deprecated:** Use `items` instead. A collection containing a link ( `href` ) to the Web API endpoint where full details of the playlist's tracks can be retrieved, along with the `total` number of tracks in the playlist. Note, a track object may be `null`. This can happen if a track is no longer available.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   @Deprecated('Deprecated in the API specification.')
   final PlaylistTracksRefObject? tracks;
 
   /// The object type: "playlist"
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? type;
 
   /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the playlist.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? uri;
 
   static const _knownKeys = <String>{
@@ -1666,11 +1656,7 @@ class AlbumObject implements SearchResponse200BestMatchItemsItem {
 
   /// The markets in which the album is available: [ISO 3166-1 alpha-2 country codes](http://en.wikipedia.org/wiki/ISO_3166-1_alpha-2). _**NOTE**: an album is considered available in a market when at least 1 of its tracks is available in that market._
   /// This field may be omitted when the request includes a `market` filter.
-  @JsonKey(
-    name: "available_markets",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "available_markets", includeIfNull: false)
   @Deprecated('Deprecated in the API specification.')
   final List<String>? availableMarkets;
 
@@ -1709,7 +1695,7 @@ class AlbumObject implements SearchResponse200BestMatchItemsItem {
   final SimplifiedAlbumObjectReleaseDatePrecision releaseDatePrecision;
 
   /// Included in the response when a content restriction is applied.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final AlbumRestrictionObject? restrictions;
 
   /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the album.
@@ -1949,7 +1935,7 @@ class SimplifiedEpisodeObject implements SearchResponse200BestMatchItemsItem {
   final EpisodeObjectReleaseDatePrecision releaseDatePrecision;
 
   /// The user's most recent position in the episode. Set if the supplied access token is a user token and has the scope 'user-read-playback-position'.
-  @JsonKey(name: "resume_point", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "resume_point", includeIfNull: false)
   final ResumePointObject? resumePoint;
 
   /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the episode.
@@ -1957,7 +1943,7 @@ class SimplifiedEpisodeObject implements SearchResponse200BestMatchItemsItem {
   final String uri;
 
   /// Included in the response when a content restriction is applied.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final EpisodeRestrictionObject? restrictions;
 
   static const _knownKeys = <String>{
@@ -2102,11 +2088,7 @@ class SimplifiedAudiobookObject implements SearchResponse200BestMatchItemsItem {
 
   /// A list of the countries in which the audiobook can be played, identified by their [ISO 3166-1 alpha-2](http://en.wikipedia.org/wiki/ISO_3166-1_alpha-2) code.
   /// This field may be omitted when the request includes a `market` filter.
-  @JsonKey(
-    name: "available_markets",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "available_markets", includeIfNull: false)
   @Deprecated('Deprecated in the API specification.')
   final List<String>? availableMarkets;
 
@@ -2123,7 +2105,7 @@ class SimplifiedAudiobookObject implements SearchResponse200BestMatchItemsItem {
   final String htmlDescription;
 
   /// The edition of the audiobook.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? edition;
 
   /// Whether or not the audiobook has explicit content (true = yes it does; false = no it does not OR unknown).

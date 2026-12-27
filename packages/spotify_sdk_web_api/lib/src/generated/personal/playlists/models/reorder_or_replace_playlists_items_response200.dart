@@ -21,7 +21,7 @@ class ReorderOrReplacePlaylistsItemsResponse200 {
     Map<String, Object?> json,
   ) => _$ReorderOrReplacePlaylistsItemsResponse200FromJson(json);
 
-  @JsonKey(name: "snapshot_id", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "snapshot_id", includeIfNull: false)
   final String? snapshotId;
 
   static const _knownKeys = <String>{"snapshot_id"};

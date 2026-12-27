@@ -23,7 +23,7 @@ class SearchResponse200BestMatch {
   factory SearchResponse200BestMatch.fromJson(Map<String, Object?> json) =>
       _$SearchResponse200BestMatchFromJson(json);
 
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final List<SearchResponse200BestMatchItemsItem>? items;
 
   static const _knownKeys = <String>{"items"};

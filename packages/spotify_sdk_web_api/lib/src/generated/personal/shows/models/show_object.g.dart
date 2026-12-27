@@ -29,7 +29,6 @@ ShowObject _$ShowObjectFromJson(Map<String, dynamic> json) {
       'episodes',
     ],
     disallowNullValues: const [
-      'available_markets',
       'copyrights',
       'description',
       'html_description',

@@ -20,7 +20,7 @@ class GetAvailableMarketsResponse200 {
   factory GetAvailableMarketsResponse200.fromJson(Map<String, Object?> json) =>
       _$GetAvailableMarketsResponse200FromJson(json);
 
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final List<String>? markets;
 
   static const _knownKeys = <String>{"markets"};

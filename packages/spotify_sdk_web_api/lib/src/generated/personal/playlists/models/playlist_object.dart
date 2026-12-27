@@ -72,7 +72,7 @@ class PlaylistObject {
   factory PlaylistObject.fromJson(Map<String, Object?> json) =>
       _$PlaylistObjectFromJson(json);
 
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final FollowersObject? followers;
 
   /// The playlist's primary color, if set.
@@ -80,7 +80,7 @@ class PlaylistObject {
   final String? primaryColor;
 
   /// `true` if the owner allows other users to modify the playlist.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final bool? collaborative;
 
   /// The playlist description. _Only returned for modified, verified playlists, otherwise_ `null`.
@@ -88,52 +88,52 @@ class PlaylistObject {
   final String? description;
 
   /// Known external URLs for this playlist.
-  @JsonKey(name: "external_urls", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "external_urls", includeIfNull: false)
   final ExternalUrlObject? externalUrls;
 
   /// A link to the Web API endpoint providing full details of the playlist.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? href;
 
   /// The [Spotify ID](/documentation/web-api/concepts/spotify-uris-ids) for the playlist.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? id;
 
   /// Images for the playlist. The array may be empty or contain up to three images. The images are returned by size in descending order. See [Working with Playlists](/documentation/web-api/concepts/playlists). _**Note**: If returned, the source URL for the image (`url`) is temporary and will expire in less than a day._
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final List<ImageObject>? images;
 
   /// The name of the playlist.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? name;
 
   /// The user who owns the playlist
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final PlaylistOwnerObject? owner;
 
   /// The playlist's public/private status (if it is added to the user's profile): `true` the playlist is public, `false` the playlist is private, `null` the playlist status is not relevant. For more about public/private status, see [Working with Playlists](/documentation/web-api/concepts/playlists)
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final bool? public;
 
   /// The version identifier for the current playlist. Can be supplied in other requests to target a specific playlist version
-  @JsonKey(name: "snapshot_id", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "snapshot_id", includeIfNull: false)
   final String? snapshotId;
 
   /// The items of the playlist, when accessible. Omitted for Spotify-owned editorial playlists.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final PlaylistObjectItems? items;
 
   /// **Deprecated:** Use `items` instead. The tracks of the playlist.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   @Deprecated('Deprecated in the API specification.')
   final PlaylistObjectTracks? tracks;
 
   /// The object type: "playlist"
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? type;
 
   /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the playlist.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? uri;
 
   static const _knownKeys = <String>{

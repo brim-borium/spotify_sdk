@@ -25,15 +25,11 @@ class ExplicitContentSettingsObject {
       _$ExplicitContentSettingsObjectFromJson(json);
 
   /// When `true`, indicates that explicit content should not be played.
-  @JsonKey(
-    name: "filter_enabled",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "filter_enabled", includeIfNull: false)
   final bool? filterEnabled;
 
   /// When `true`, indicates that the explicit content setting is locked and can't be changed by the user.
-  @JsonKey(name: "filter_locked", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "filter_locked", includeIfNull: false)
   final bool? filterLocked;
 
   static const _knownKeys = <String>{"filter_enabled", "filter_locked"};

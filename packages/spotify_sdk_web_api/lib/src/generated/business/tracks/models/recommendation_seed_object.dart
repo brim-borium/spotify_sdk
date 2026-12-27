@@ -38,7 +38,6 @@ class RecommendationSeedObject {
 
   /// The number of tracks available after min\_\* and max\_\* filters have been applied.
   @JsonKey(
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: RecommendationSeedObject._read_afterFilteringSize,
     toJson: RecommendationSeedObject._write_afterFilteringSize,
@@ -47,7 +46,6 @@ class RecommendationSeedObject {
 
   /// The number of tracks available after relinking for regional availability.
   @JsonKey(
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: RecommendationSeedObject._read_afterRelinkingSize,
     toJson: RecommendationSeedObject._write_afterRelinkingSize,
@@ -55,16 +53,15 @@ class RecommendationSeedObject {
   final int? afterRelinkingSize;
 
   /// A link to the full track or artist data for this seed. For tracks this will be a link to a Track Object. For artists a link to an Artist Object. For genre seeds, this value will be `null`.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? href;
 
   /// The id used to select this seed. This will be the same as the string used in the `seed_artists`, `seed_tracks` or `seed_genres` parameter.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? id;
 
   /// The number of recommended tracks available for this seed.
   @JsonKey(
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: RecommendationSeedObject._read_initialPoolSize,
     toJson: RecommendationSeedObject._write_initialPoolSize,
@@ -72,7 +69,7 @@ class RecommendationSeedObject {
   final int? initialPoolSize;
 
   /// The entity type of this seed. One of `artist`, `track` or `genre`.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? type;
 
   static const _knownKeys = <String>{

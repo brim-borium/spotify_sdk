@@ -255,7 +255,7 @@ class EpisodesClient {
     prepareRequest?.call(request, extra);
     final response = await _transport.send(request);
     final _status = response.statusCode;
-    if (!(_status == 200)) {
+    if (!(_status == 200 || _status == 204)) {
       await response.stream.listen(null).cancel();
       throw http.ClientException('HTTP $_status', _url);
     }
@@ -305,7 +305,7 @@ class EpisodesClient {
     prepareRequest?.call(request, extra);
     final response = await _transport.send(request);
     final _status = response.statusCode;
-    if (!(_status == 200)) {
+    if (!(_status == 200 || _status == 204)) {
       await response.stream.listen(null).cancel();
       throw http.ClientException('HTTP $_status', _url);
     }

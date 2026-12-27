@@ -30,7 +30,6 @@ ChapterObject _$ChapterObjectFromJson(Map<String, dynamic> json) {
       'audiobook',
     ],
     disallowNullValues: const [
-      'available_markets',
       'chapter_number',
       'description',
       'html_description',
@@ -45,10 +44,8 @@ ChapterObject _$ChapterObjectFromJson(Map<String, dynamic> json) {
       'name',
       'release_date',
       'release_date_precision',
-      'resume_point',
       'type',
       'uri',
-      'restrictions',
       'audiobook',
     ],
   );

@@ -75,21 +75,16 @@ class SimplifiedTrackObject {
       _$SimplifiedTrackObjectFromJson(json);
 
   /// The artists who performed the track. Each artist object includes a link in `href` to more detailed information about the artist.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final List<SimplifiedArtistObject>? artists;
 
   /// A list of the countries in which the track can be played, identified by their [ISO 3166-1 alpha-2](http://en.wikipedia.org/wiki/ISO_3166-1_alpha-2) code.
-  @JsonKey(
-    name: "available_markets",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "available_markets", includeIfNull: false)
   final List<String>? availableMarkets;
 
   /// The disc number (usually `1` unless the album consists of more than one disc).
   @JsonKey(
     name: "disc_number",
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: SimplifiedTrackObject._read_discNumber,
     toJson: SimplifiedTrackObject._write_discNumber,
@@ -99,7 +94,6 @@ class SimplifiedTrackObject {
   /// The track length in milliseconds.
   @JsonKey(
     name: "duration_ms",
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: SimplifiedTrackObject._read_durationMs,
     toJson: SimplifiedTrackObject._write_durationMs,
@@ -107,35 +101,35 @@ class SimplifiedTrackObject {
   final int? durationMs;
 
   /// Whether or not the track has explicit lyrics ( `true` = yes it does; `false` = no it does not OR unknown).
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final bool? explicit;
 
   /// External URLs for this track.
-  @JsonKey(name: "external_urls", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "external_urls", includeIfNull: false)
   final ExternalUrlObject? externalUrls;
 
   /// A link to the Web API endpoint providing full details of the track.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? href;
 
   /// The [Spotify ID](/documentation/web-api/concepts/spotify-uris-ids) for the track.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? id;
 
   /// Part of the response when [Track Relinking](/documentation/web-api/concepts/track-relinking/) is applied. If `true`, the track is playable in the given market. Otherwise `false`.
-  @JsonKey(name: "is_playable", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "is_playable", includeIfNull: false)
   final bool? isPlayable;
 
   /// Part of the response when [Track Relinking](/documentation/web-api/concepts/track-relinking/) is applied and is only part of the response if the track linking, in fact, exists. The requested track has been replaced with a different track. The track in the `linked_from` object contains information about the originally requested track.
-  @JsonKey(name: "linked_from", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "linked_from", includeIfNull: false)
   final LinkedTrackObject? linkedFrom;
 
   /// Included in the response when a content restriction is applied.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final TrackRestrictionObject? restrictions;
 
   /// The name of the track.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? name;
 
   /// A URL to a 30 second preview (MP3 format) of the track.
@@ -146,7 +140,6 @@ class SimplifiedTrackObject {
   /// The number of the track. If an album has several discs, the track number is the number on the specified disc.
   @JsonKey(
     name: "track_number",
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: SimplifiedTrackObject._read_trackNumber,
     toJson: SimplifiedTrackObject._write_trackNumber,
@@ -154,15 +147,15 @@ class SimplifiedTrackObject {
   final int? trackNumber;
 
   /// The object type: "track".
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? type;
 
   /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the track.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? uri;
 
   /// Whether or not the track is from a local file.
-  @JsonKey(name: "is_local", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "is_local", includeIfNull: false)
   final bool? isLocal;
 
   static const _knownKeys = <String>{

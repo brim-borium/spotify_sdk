@@ -9,11 +9,7 @@ part of 'save_episodes_user_request.dart';
 SaveEpisodesUserRequest _$SaveEpisodesUserRequestFromJson(
   Map<String, dynamic> json,
 ) {
-  $checkKeys(
-    json,
-    requiredKeys: const ['uris'],
-    disallowNullValues: const ['ids'],
-  );
+  $checkKeys(json, requiredKeys: const ['uris']);
   return SaveEpisodesUserRequest(
     ids: (json['ids'] as List<dynamic>?)?.map((e) => e as String).toList(),
     uris: json['uris'],

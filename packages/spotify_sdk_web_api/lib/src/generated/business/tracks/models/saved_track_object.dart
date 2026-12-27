@@ -33,7 +33,6 @@ class SavedTrackObject {
   /// If the time is imprecise (for example, the date/time of an album release), an additional field indicates the precision; see for example, release_date in an album object.
   @JsonKey(
     name: "added_at",
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: SavedTrackObject._read_addedAt,
     toJson: SavedTrackObject._write_addedAt,
@@ -41,7 +40,7 @@ class SavedTrackObject {
   final DateTime? addedAt;
 
   /// Information about the track.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final TrackObject? track;
 
   static const _knownKeys = <String>{"added_at", "track"};

@@ -42,9 +42,7 @@ ShowEpisodeItem _$ShowEpisodeItemFromJson(Map<String, dynamic> json) {
       'name',
       'release_date',
       'release_date_precision',
-      'resume_point',
       'uri',
-      'restrictions',
       'type',
     ],
   );

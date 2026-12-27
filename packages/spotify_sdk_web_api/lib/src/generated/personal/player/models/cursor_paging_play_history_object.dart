@@ -38,12 +38,11 @@ class CursorPagingPlayHistoryObject {
       _$CursorPagingPlayHistoryObjectFromJson(json);
 
   /// A link to the Web API endpoint returning the full result of the request.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? href;
 
   /// The maximum number of items in the response (as set in the query or by default).
   @JsonKey(
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: CursorPagingPlayHistoryObject._read_limit,
     toJson: CursorPagingPlayHistoryObject._write_limit,
@@ -51,23 +50,22 @@ class CursorPagingPlayHistoryObject {
   final int? limit;
 
   /// URL to the next page of items. ( `null` if none)
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? next;
 
   /// The cursors used to find the next set of items.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final CursorObject? cursors;
 
   /// The total number of items available to return.
   @JsonKey(
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: CursorPagingPlayHistoryObject._read_total,
     toJson: CursorPagingPlayHistoryObject._write_total,
   )
   final int? total;
 
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final List<PlayHistoryObject>? items;
 
   static const _knownKeys = <String>{

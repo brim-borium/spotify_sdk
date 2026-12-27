@@ -40,9 +40,15 @@ jobs:
       - name: Detect Schema or Codegen Drift
         id: drift
         run: |
-          if [ -n "$(git status --porcelain -- packages/spotify_sdk_web_api/openapi packages/spotify_sdk_web_api/lib/src/generated)" ]; then
+          TRACKED_PATHS=(
+            packages/spotify_sdk_web_api/openapi
+            packages/spotify_sdk_web_api/lib/src/generated
+            packages/spotify_sdk_web_api/lib/player.dart
+            packages/spotify_sdk_web_api/lib/library.dart
+          )
+          if [ -n "$(git status --porcelain -- "${TRACKED_PATHS[@]}")" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
-            git status --short -- packages/spotify_sdk_web_api/openapi packages/spotify_sdk_web_api/lib/src/generated
+            git status --short -- "${TRACKED_PATHS[@]}"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "No Spotify OpenAPI schema drift detected."
@@ -56,6 +62,13 @@ jobs:
         if: steps.drift.outputs.changed == 'true'
         run: melos run analyze
 
+      - name: Verify WASM Compilation
+        if: steps.drift.outputs.changed == 'true'
+        run: |
+          cd packages/spotify_sdk_web_api
+          dart compile wasm example/spotify_sdk_web_api_example.dart -o /tmp/spotify_sdk_web_api_example.wasm
+          rm -f /tmp/spotify_sdk_web_api_example.wasm /tmp/spotify_sdk_web_api_example.mjs
+
       - name: Run Full Test Suite
         if: steps.drift.outputs.changed == 'true'
         run: melos run test:all
@@ -66,14 +79,20 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           BRANCH="chore/openapi-sync"
+          REMOTE_URL="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git checkout -B "$BRANCH"
-          git add packages/spotify_sdk_web_api/openapi packages/spotify_sdk_web_api/lib/src/generated
+          git add \
+            packages/spotify_sdk_web_api/openapi \
+            packages/spotify_sdk_web_api/lib/src/generated \
+            packages/spotify_sdk_web_api/lib/player.dart \
+            packages/spotify_sdk_web_api/lib/library.dart
           git commit -m "chore(web-api): sync Spotify OpenAPI 3.0 specifications and generated clients"
 
-          git push --force-with-lease "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${BRANCH}"
+          REMOTE_SHA="$(git ls-remote --heads "$REMOTE_URL" "$BRANCH" | awk '{print $1}')"
+          git push --force-with-lease="refs/heads/${BRANCH}:${REMOTE_SHA}" "$REMOTE_URL" "HEAD:refs/heads/${BRANCH}"
 
           EXISTING_PR="$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')"
           PR_BODY="$(cat <<'EOF'
@@ -87,6 +106,7 @@ jobs:
           - `melos run generate:web_api`
           - `melos run format`
           - `melos run analyze`
+          - `dart compile wasm example/spotify_sdk_web_api_example.dart`
           - `melos run test:all`
 
           ## Merge Danger

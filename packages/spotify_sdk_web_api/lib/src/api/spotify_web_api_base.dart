@@ -2,84 +2,83 @@ import 'package:http/http.dart' as http;
 import 'package:spotify_sdk_auth/spotify_sdk_auth.dart';
 import 'package:spotify_sdk_web_api/src/http/spotify_web_api_http_client.dart';
 
-/// Callback invoked before each generated Spotify Web API HTTP request is sent.
-typedef SpotifyRequestPreparer = void Function(
-  http.BaseRequest request,
-  Map<String, Object?> extra,
-);
+/// Transport configuration options used when a Spotify Web API facade creates
+/// its own internal [SpotifyWebApiHttpClient].
+///
+/// Pass this to `SpotifyPersonalWebApi(tokenProvider: ..., options: ...)` or
+/// `SpotifyBusinessWebApi(tokenProvider: ..., options: ...)`. When reusing an
+/// existing [SpotifyWebApiHttpClient], use the `.withClient(httpClient)`
+/// constructor instead so transport configuration is never silently ignored.
+class SpotifyWebApiClientOptions {
+  /// Creates a [SpotifyWebApiClientOptions].
+  const new({
+    this.inner,
+    this.maxRateLimitRetries =
+        SpotifyWebApiHttpClient.defaultMaxRateLimitRetries,
+    this.maxRetryWait = SpotifyWebApiHttpClient.defaultMaxRetryWait,
+    this.defaultRateLimitDelay =
+        SpotifyWebApiHttpClient.defaultFallbackRateLimitDelay,
+    this.errorDomainResolver,
+    this.delay,
+  });
+
+  /// Optional underlying [http.Client]. If omitted, an internal client is
+  /// created and closed when the facade is closed.
+  final http.Client? inner;
+
+  /// Maximum automatic retries for short-term HTTP `429` responses.
+  final int maxRateLimitRetries;
+
+  /// Maximum cumulative wait budget across HTTP `429` retries per request.
+  final Duration maxRetryWait;
+
+  /// Fallback delay when a short-term HTTP `429` response omits `Retry-After`.
+  final Duration defaultRateLimitDelay;
+
+  /// Optional per-URI resolver selecting the [SpotifyErrorDomain] for error
+  /// mapping (defaults to [SpotifyWebApiBase.inferErrorDomain]).
+  final SpotifyErrorDomain Function(Uri uri)? errorDomainResolver;
+
+  /// Optional sleep implementation used for HTTP `429` backoff (injectable for
+  /// deterministic tests).
+  final Future<void> Function(Duration duration)? delay;
+}
 
 /// Shared base class for tier-segregated Spotify Web API facades
 /// (`SpotifyPersonalWebApi` and `SpotifyBusinessWebApi`).
 ///
 /// Manages [SpotifyWebApiHttpClient] ownership so callers can either pass a
 /// [SpotifyAccessTokenProvider] (for example `SpotifySdk.accessTokenProvider`
-/// or `SpotifyAuthClient`) or reuse an existing [SpotifyWebApiHttpClient].
+/// or `SpotifyAuthClient`) via the default constructor or reuse an existing
+/// [SpotifyWebApiHttpClient] via `.withClient`.
 abstract class SpotifyWebApiBase {
-  /// Constructs a [SpotifyWebApiBase] backed by either [tokenProvider] or
-  /// [httpClient] (exactly one must be provided).
+  /// Constructs a [SpotifyWebApiBase] backed by [tokenProvider], creating an
+  /// owned [SpotifyWebApiHttpClient] configured with [options].
   ///
-  /// When [tokenProvider] is supplied, an internal [SpotifyWebApiHttpClient] is
-  /// created and closed when [close] is called. When [httpClient] is supplied,
-  /// the caller retains ownership and [close] is a no-op.
+  /// Call [close] when finished to release the owned [httpClient].
   new({
-    SpotifyAccessTokenProvider? tokenProvider,
-    SpotifyWebApiHttpClient? httpClient,
+    required SpotifyAccessTokenProvider tokenProvider,
     Uri? baseUrl,
-    http.Client? inner,
-    int maxRateLimitRetries =
-        SpotifyWebApiHttpClient.defaultMaxRateLimitRetries,
-    Duration maxRetryWait = SpotifyWebApiHttpClient.defaultMaxRetryWait,
-    Duration defaultRateLimitDelay =
-        SpotifyWebApiHttpClient.defaultFallbackRateLimitDelay,
-    SpotifyErrorDomain Function(Uri uri)? errorDomainResolver,
-    Future<void> Function(Duration duration)? delay,
-    this.prepareRequest,
+    SpotifyWebApiClientOptions options = const SpotifyWebApiClientOptions(),
   }) : baseUrl = baseUrl ?? SpotifyWebApiHttpClient.defaultBaseUri,
-       _ownsHttpClient = httpClient == null,
-       httpClient = _resolveHttpClient(
+       _ownsHttpClient = true,
+       httpClient = SpotifyWebApiHttpClient(
          tokenProvider: tokenProvider,
-         httpClient: httpClient,
-         inner: inner,
-         maxRateLimitRetries: maxRateLimitRetries,
-         maxRetryWait: maxRetryWait,
-         defaultRateLimitDelay: defaultRateLimitDelay,
-         errorDomainResolver: errorDomainResolver,
-         delay: delay,
+         inner: options.inner,
+         maxRateLimitRetries: options.maxRateLimitRetries,
+         maxRetryWait: options.maxRetryWait,
+         defaultRateLimitDelay: options.defaultRateLimitDelay,
+         errorDomainResolver: options.errorDomainResolver ?? inferErrorDomain,
+         delay: options.delay,
        );
 
-  static SpotifyWebApiHttpClient _resolveHttpClient({
-    required SpotifyAccessTokenProvider? tokenProvider,
-    required SpotifyWebApiHttpClient? httpClient,
-    required http.Client? inner,
-    required int maxRateLimitRetries,
-    required Duration maxRetryWait,
-    required Duration defaultRateLimitDelay,
-    required SpotifyErrorDomain Function(Uri uri)? errorDomainResolver,
-    required Future<void> Function(Duration duration)? delay,
-  }) {
-    if (httpClient != null && tokenProvider != null) {
-      throw ArgumentError(
-        'Provide either tokenProvider or httpClient, not both.',
-      );
-    }
-    if (httpClient != null) {
-      return httpClient;
-    }
-    if (tokenProvider == null) {
-      throw ArgumentError(
-        'Either tokenProvider or httpClient must be provided.',
-      );
-    }
-    return SpotifyWebApiHttpClient(
-      tokenProvider: tokenProvider,
-      inner: inner,
-      maxRateLimitRetries: maxRateLimitRetries,
-      maxRetryWait: maxRetryWait,
-      defaultRateLimitDelay: defaultRateLimitDelay,
-      errorDomainResolver: errorDomainResolver ?? inferErrorDomain,
-      delay: delay,
-    );
-  }
+  /// Constructs a [SpotifyWebApiBase] backed by an externally managed
+  /// [httpClient].
+  ///
+  /// The caller retains ownership of [httpClient]; [close] is a no-op.
+  new withClient(this.httpClient, {Uri? baseUrl})
+    : baseUrl = baseUrl ?? SpotifyWebApiHttpClient.defaultBaseUri,
+      _ownsHttpClient = false;
 
   /// Default path-based [SpotifyErrorDomain] resolver mapping `/me/player*` to
   /// [SpotifyErrorDomain.playback] and `/me/library*` to
@@ -100,9 +99,6 @@ abstract class SpotifyWebApiBase {
 
   /// Base Spotify Web API URI (defaults to `https://api.spotify.com/v1`).
   final Uri baseUrl;
-
-  /// Optional hook invoked before each request is sent.
-  final SpotifyRequestPreparer? prepareRequest;
 
   final bool _ownsHttpClient;
 

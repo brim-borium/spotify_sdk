@@ -32,20 +32,20 @@ class ChangePlaylistDetailsRequest {
       _$ChangePlaylistDetailsRequestFromJson(json);
 
   /// The new name for the playlist, for example `"My New Playlist Title"`
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? name;
 
   /// The playlist's public/private status (if it should be added to the user's profile or not): `true` the playlist will be public, `false` the playlist will be private, `null` the playlist status is not relevant. For more about public/private status, see [Working with Playlists](/documentation/web-api/concepts/playlists)
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final bool? public;
 
   /// If `true`, the playlist will become collaborative and other users will be able to modify the playlist in their Spotify client. <br/>
   /// _**Note**: You can only set `collaborative` to `true` on non-public playlists._
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final bool? collaborative;
 
   /// Value for playlist description as displayed in Spotify Clients and in the Web API.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? description;
 
   static const _knownKeys = <String>{

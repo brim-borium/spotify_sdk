@@ -7,27 +7,25 @@ part of 'currently_playing_context_object_actions.dart';
 // **************************************************************************
 
 CurrentlyPlayingContextObjectActions
-_$CurrentlyPlayingContextObjectActionsFromJson(Map<String, dynamic> json) {
-  $checkKeys(json, disallowNullValues: const ['disallows']);
-  return CurrentlyPlayingContextObjectActions(
-    disallows: json['disallows'] == null
-        ? null
-        : DisallowsObject.fromJson(json['disallows'] as Map<String, dynamic>),
-    additionalProperties:
-        CurrentlyPlayingContextObjectActions._extras(
-              json,
-              'additionalProperties',
-            ) ==
-            null
-        ? const {}
-        : CurrentlyPlayingContextObjectActions._readExtras(
-            CurrentlyPlayingContextObjectActions._extras(
-              json,
-              'additionalProperties',
+_$CurrentlyPlayingContextObjectActionsFromJson(Map<String, dynamic> json) =>
+    CurrentlyPlayingContextObjectActions(
+      disallows: json['disallows'] == null
+          ? null
+          : DisallowsObject.fromJson(json['disallows'] as Map<String, dynamic>),
+      additionalProperties:
+          CurrentlyPlayingContextObjectActions._extras(
+                json,
+                'additionalProperties',
+              ) ==
+              null
+          ? const {}
+          : CurrentlyPlayingContextObjectActions._readExtras(
+              CurrentlyPlayingContextObjectActions._extras(
+                json,
+                'additionalProperties',
+              ),
             ),
-          ),
-  );
-}
+    );
 
 Map<String, dynamic> _$CurrentlyPlayingContextObjectActionsToJson(
   CurrentlyPlayingContextObjectActions instance,

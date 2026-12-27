@@ -27,15 +27,11 @@ class QueueObject {
       _$QueueObjectFromJson(json);
 
   /// The currently playing track or episode. Can be `null`.
-  @JsonKey(
-    name: "currently_playing",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "currently_playing", includeIfNull: false)
   final QueueObjectCurrentlyPlaying? currentlyPlaying;
 
   /// The tracks or episodes in the queue. Can be empty.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final List<QueueObjectQueueItem>? queue;
 
   static const _knownKeys = <String>{"currently_playing", "queue"};

@@ -6,41 +6,27 @@ part of 'currently_playing_context_object_item.dart';
 // JsonSerializableGenerator
 // **************************************************************************
 
-ArtistObject _$ArtistObjectFromJson(Map<String, dynamic> json) {
-  $checkKeys(
-    json,
-    disallowNullValues: const [
-      'external_urls',
-      'href',
-      'id',
-      'images',
-      'name',
-      'type',
-      'uri',
-    ],
-  );
-  return ArtistObject(
-    externalUrls: json['external_urls'] == null
-        ? null
-        : ExternalUrlObject.fromJson(
-            json['external_urls'] as Map<String, dynamic>,
-          ),
-    href: json['href'] as String?,
-    id: json['id'] as String?,
-    images: (json['images'] as List<dynamic>?)
-        ?.map((e) => ImageObject.fromJson(e as Map<String, dynamic>))
-        .toList(),
-    name: json['name'] as String?,
-    type: ArtistObject._read_type(json['type']),
-    uri: json['uri'] as String?,
-    additionalProperties:
-        ArtistObject._extras(json, 'additionalProperties') == null
-        ? const {}
-        : ArtistObject._readExtras(
-            ArtistObject._extras(json, 'additionalProperties'),
-          ),
-  );
-}
+ArtistObject _$ArtistObjectFromJson(Map<String, dynamic> json) => ArtistObject(
+  externalUrls: json['external_urls'] == null
+      ? null
+      : ExternalUrlObject.fromJson(
+          json['external_urls'] as Map<String, dynamic>,
+        ),
+  href: json['href'] as String?,
+  id: json['id'] as String?,
+  images: (json['images'] as List<dynamic>?)
+      ?.map((e) => ImageObject.fromJson(e as Map<String, dynamic>))
+      .toList(),
+  name: json['name'] as String?,
+  type: ArtistObject._read_type(json['type']),
+  uri: json['uri'] as String?,
+  additionalProperties:
+      ArtistObject._extras(json, 'additionalProperties') == null
+      ? const {}
+      : ArtistObject._readExtras(
+          ArtistObject._extras(json, 'additionalProperties'),
+        ),
+);
 
 Map<String, dynamic> _$ArtistObjectToJson(ArtistObject instance) =>
     <String, dynamic>{
@@ -53,73 +39,47 @@ Map<String, dynamic> _$ArtistObjectToJson(ArtistObject instance) =>
       'uri': ?instance.uri,
     };
 
-TrackObject _$TrackObjectFromJson(Map<String, dynamic> json) {
-  $checkKeys(
-    json,
-    disallowNullValues: const [
-      'album',
-      'artists',
-      'available_markets',
-      'disc_number',
-      'duration_ms',
-      'explicit',
-      'external_ids',
-      'external_urls',
-      'href',
-      'id',
-      'is_playable',
-      'restrictions',
-      'name',
-      'track_number',
-      'type',
-      'uri',
-      'is_local',
-    ],
-  );
-  return TrackObject(
-    album: json['album'] == null
-        ? null
-        : SimplifiedAlbumObject.fromJson(json['album'] as Map<String, dynamic>),
-    artists: (json['artists'] as List<dynamic>?)
-        ?.map((e) => SimplifiedArtistObject.fromJson(e as Map<String, dynamic>))
-        .toList(),
-    availableMarkets: (json['available_markets'] as List<dynamic>?)
-        ?.map((e) => e as String)
-        .toList(),
-    discNumber: TrackObject._read_discNumber(json['disc_number']),
-    durationMs: TrackObject._read_durationMs(json['duration_ms']),
-    explicit: json['explicit'] as bool?,
-    externalIds: json['external_ids'] == null
-        ? null
-        : ExternalIdObject.fromJson(
-            json['external_ids'] as Map<String, dynamic>,
-          ),
-    externalUrls: json['external_urls'] == null
-        ? null
-        : ExternalUrlObject.fromJson(
-            json['external_urls'] as Map<String, dynamic>,
-          ),
-    href: json['href'] as String?,
-    id: json['id'] as String?,
-    isPlayable: json['is_playable'] as bool?,
-    restrictions: json['restrictions'] == null
-        ? null
-        : TrackRestrictionObject.fromJson(
-            json['restrictions'] as Map<String, dynamic>,
-          ),
-    name: json['name'] as String?,
-    trackNumber: TrackObject._read_trackNumber(json['track_number']),
-    type: TrackObject._read_type(json['type']),
-    uri: json['uri'] as String?,
-    isLocal: json['is_local'] as bool?,
-    additionalProperties:
-        TrackObject._extras(json, 'additionalProperties') == null
-        ? const {}
-        : TrackObject._readExtras(
-            TrackObject._extras(json, 'additionalProperties'),
-          ),
-  );
-}
+TrackObject _$TrackObjectFromJson(Map<String, dynamic> json) => TrackObject(
+  album: json['album'] == null
+      ? null
+      : SimplifiedAlbumObject.fromJson(json['album'] as Map<String, dynamic>),
+  artists: (json['artists'] as List<dynamic>?)
+      ?.map((e) => SimplifiedArtistObject.fromJson(e as Map<String, dynamic>))
+      .toList(),
+  availableMarkets: (json['available_markets'] as List<dynamic>?)
+      ?.map((e) => e as String)
+      .toList(),
+  discNumber: TrackObject._read_discNumber(json['disc_number']),
+  durationMs: TrackObject._read_durationMs(json['duration_ms']),
+  explicit: json['explicit'] as bool?,
+  externalIds: json['external_ids'] == null
+      ? null
+      : ExternalIdObject.fromJson(json['external_ids'] as Map<String, dynamic>),
+  externalUrls: json['external_urls'] == null
+      ? null
+      : ExternalUrlObject.fromJson(
+          json['external_urls'] as Map<String, dynamic>,
+        ),
+  href: json['href'] as String?,
+  id: json['id'] as String?,
+  isPlayable: json['is_playable'] as bool?,
+  restrictions: json['restrictions'] == null
+      ? null
+      : TrackRestrictionObject.fromJson(
+          json['restrictions'] as Map<String, dynamic>,
+        ),
+  name: json['name'] as String?,
+  trackNumber: TrackObject._read_trackNumber(json['track_number']),
+  type: TrackObject._read_type(json['type']),
+  uri: json['uri'] as String?,
+  isLocal: json['is_local'] as bool?,
+  additionalProperties:
+      TrackObject._extras(json, 'additionalProperties') == null
+      ? const {}
+      : TrackObject._readExtras(
+          TrackObject._extras(json, 'additionalProperties'),
+        ),
+);
 
 Map<String, dynamic> _$TrackObjectToJson(TrackObject instance) =>
     <String, dynamic>{
@@ -144,79 +104,49 @@ Map<String, dynamic> _$TrackObjectToJson(TrackObject instance) =>
 
 PlaylistCatalogTrackObject _$PlaylistCatalogTrackObjectFromJson(
   Map<String, dynamic> json,
-) {
-  $checkKeys(
-    json,
-    disallowNullValues: const [
-      'album',
-      'artists',
-      'available_markets',
-      'disc_number',
-      'duration_ms',
-      'explicit',
-      'external_ids',
-      'external_urls',
-      'href',
-      'id',
-      'is_playable',
-      'restrictions',
-      'name',
-      'track_number',
-      'type',
-      'uri',
-      'is_local',
-    ],
-  );
-  return PlaylistCatalogTrackObject(
-    album: json['album'] == null
-        ? null
-        : SimplifiedAlbumObject.fromJson(json['album'] as Map<String, dynamic>),
-    artists: (json['artists'] as List<dynamic>?)
-        ?.map((e) => SimplifiedArtistObject.fromJson(e as Map<String, dynamic>))
-        .toList(),
-    availableMarkets: (json['available_markets'] as List<dynamic>?)
-        ?.map((e) => e as String)
-        .toList(),
-    discNumber: PlaylistCatalogTrackObject._read_discNumber(
-      json['disc_number'],
-    ),
-    durationMs: PlaylistCatalogTrackObject._read_durationMs(
-      json['duration_ms'],
-    ),
-    explicit: json['explicit'] as bool?,
-    externalIds: json['external_ids'] == null
-        ? null
-        : ExternalIdObject.fromJson(
-            json['external_ids'] as Map<String, dynamic>,
-          ),
-    externalUrls: json['external_urls'] == null
-        ? null
-        : ExternalUrlObject.fromJson(
-            json['external_urls'] as Map<String, dynamic>,
-          ),
-    href: json['href'] as String?,
-    id: json['id'] as String?,
-    isPlayable: json['is_playable'] as bool?,
-    restrictions: json['restrictions'] == null
-        ? null
-        : TrackRestrictionObject.fromJson(
-            json['restrictions'] as Map<String, dynamic>,
-          ),
-    name: json['name'] as String?,
-    trackNumber: PlaylistCatalogTrackObject._read_trackNumber(
-      json['track_number'],
-    ),
-    type: PlaylistCatalogTrackObject._read_type(json['type']),
-    uri: json['uri'] as String?,
-    isLocal: PlaylistCatalogTrackObject._read_isLocal(json['is_local']),
-    additionalProperties:
-        PlaylistCatalogTrackObject._extras(json, 'additionalProperties') == null
-        ? const {}
-        : PlaylistCatalogTrackObject._readExtras(
-            PlaylistCatalogTrackObject._extras(json, 'additionalProperties'),
-          ),
-  );
-}
+) => PlaylistCatalogTrackObject(
+  album: json['album'] == null
+      ? null
+      : SimplifiedAlbumObject.fromJson(json['album'] as Map<String, dynamic>),
+  artists: (json['artists'] as List<dynamic>?)
+      ?.map((e) => SimplifiedArtistObject.fromJson(e as Map<String, dynamic>))
+      .toList(),
+  availableMarkets: (json['available_markets'] as List<dynamic>?)
+      ?.map((e) => e as String)
+      .toList(),
+  discNumber: PlaylistCatalogTrackObject._read_discNumber(json['disc_number']),
+  durationMs: PlaylistCatalogTrackObject._read_durationMs(json['duration_ms']),
+  explicit: json['explicit'] as bool?,
+  externalIds: json['external_ids'] == null
+      ? null
+      : ExternalIdObject.fromJson(json['external_ids'] as Map<String, dynamic>),
+  externalUrls: json['external_urls'] == null
+      ? null
+      : ExternalUrlObject.fromJson(
+          json['external_urls'] as Map<String, dynamic>,
+        ),
+  href: json['href'] as String?,
+  id: json['id'] as String?,
+  isPlayable: json['is_playable'] as bool?,
+  restrictions: json['restrictions'] == null
+      ? null
+      : TrackRestrictionObject.fromJson(
+          json['restrictions'] as Map<String, dynamic>,
+        ),
+  name: json['name'] as String?,
+  trackNumber: PlaylistCatalogTrackObject._read_trackNumber(
+    json['track_number'],
+  ),
+  type: PlaylistCatalogTrackObject._read_type(json['type']),
+  uri: json['uri'] as String?,
+  isLocal: PlaylistCatalogTrackObject._read_isLocal(json['is_local']),
+  additionalProperties:
+      PlaylistCatalogTrackObject._extras(json, 'additionalProperties') == null
+      ? const {}
+      : PlaylistCatalogTrackObject._readExtras(
+          PlaylistCatalogTrackObject._extras(json, 'additionalProperties'),
+        ),
+);
 
 Map<String, dynamic> _$PlaylistCatalogTrackObjectToJson(
   PlaylistCatalogTrackObject instance,
@@ -250,19 +180,7 @@ LocalTrackObject _$LocalTrackObjectFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
     requiredKeys: const ['is_local', 'type'],
-    disallowNullValues: const [
-      'album',
-      'artists',
-      'available_markets',
-      'disc_number',
-      'explicit',
-      'external_ids',
-      'external_urls',
-      'is_local',
-      'track_number',
-      'type',
-      'uri',
-    ],
+    disallowNullValues: const ['is_local', 'type'],
   );
   return LocalTrackObject(
     album: json['album'] == null
@@ -344,7 +262,6 @@ SimplifiedShowObject _$SimplifiedShowObjectFromJson(Map<String, dynamic> json) {
       'total_episodes',
     ],
     disallowNullValues: const [
-      'available_markets',
       'copyrights',
       'description',
       'html_description',
@@ -459,9 +376,7 @@ EpisodeObject _$EpisodeObjectFromJson(Map<String, dynamic> json) {
       'name',
       'release_date',
       'release_date_precision',
-      'resume_point',
       'uri',
-      'restrictions',
       'show',
     ],
   );
@@ -535,66 +450,43 @@ Map<String, dynamic> _$EpisodeObjectToJson(EpisodeObject instance) =>
 
 SimplifiedPlaylistObject _$SimplifiedPlaylistObjectFromJson(
   Map<String, dynamic> json,
-) {
-  $checkKeys(
-    json,
-    disallowNullValues: const [
-      'collaborative',
-      'description',
-      'external_urls',
-      'href',
-      'id',
-      'images',
-      'name',
-      'owner',
-      'public',
-      'snapshot_id',
-      'items',
-      'tracks',
-      'type',
-      'uri',
-    ],
-  );
-  return SimplifiedPlaylistObject(
-    primaryColor: json['primary_color'] as String?,
-    collaborative: json['collaborative'] as bool?,
-    description: json['description'] as String?,
-    externalUrls: json['external_urls'] == null
-        ? null
-        : ExternalUrlObject.fromJson(
-            json['external_urls'] as Map<String, dynamic>,
-          ),
-    href: json['href'] as String?,
-    id: json['id'] as String?,
-    images: (json['images'] as List<dynamic>?)
-        ?.map((e) => ImageObject.fromJson(e as Map<String, dynamic>))
-        .toList(),
-    name: json['name'] as String?,
-    owner: json['owner'] == null
-        ? null
-        : PlaylistOwnerObject.fromJson(json['owner'] as Map<String, dynamic>),
-    public: json['public'] as bool?,
-    snapshotId: json['snapshot_id'] as String?,
-    items: json['items'] == null
-        ? null
-        : PlaylistTracksRefObject.fromJson(
-            json['items'] as Map<String, dynamic>,
-          ),
-    tracks: json['tracks'] == null
-        ? null
-        : PlaylistTracksRefObject.fromJson(
-            json['tracks'] as Map<String, dynamic>,
-          ),
-    type: json['type'] as String?,
-    uri: json['uri'] as String?,
-    additionalProperties:
-        SimplifiedPlaylistObject._extras(json, 'additionalProperties') == null
-        ? const {}
-        : SimplifiedPlaylistObject._readExtras(
-            SimplifiedPlaylistObject._extras(json, 'additionalProperties'),
-          ),
-  );
-}
+) => SimplifiedPlaylistObject(
+  primaryColor: json['primary_color'] as String?,
+  collaborative: json['collaborative'] as bool?,
+  description: json['description'] as String?,
+  externalUrls: json['external_urls'] == null
+      ? null
+      : ExternalUrlObject.fromJson(
+          json['external_urls'] as Map<String, dynamic>,
+        ),
+  href: json['href'] as String?,
+  id: json['id'] as String?,
+  images: (json['images'] as List<dynamic>?)
+      ?.map((e) => ImageObject.fromJson(e as Map<String, dynamic>))
+      .toList(),
+  name: json['name'] as String?,
+  owner: json['owner'] == null
+      ? null
+      : PlaylistOwnerObject.fromJson(json['owner'] as Map<String, dynamic>),
+  public: json['public'] as bool?,
+  snapshotId: json['snapshot_id'] as String?,
+  items: json['items'] == null
+      ? null
+      : PlaylistTracksRefObject.fromJson(json['items'] as Map<String, dynamic>),
+  tracks: json['tracks'] == null
+      ? null
+      : PlaylistTracksRefObject.fromJson(
+          json['tracks'] as Map<String, dynamic>,
+        ),
+  type: json['type'] as String?,
+  uri: json['uri'] as String?,
+  additionalProperties:
+      SimplifiedPlaylistObject._extras(json, 'additionalProperties') == null
+      ? const {}
+      : SimplifiedPlaylistObject._readExtras(
+          SimplifiedPlaylistObject._extras(json, 'additionalProperties'),
+        ),
+);
 
 Map<String, dynamic> _$SimplifiedPlaylistObjectToJson(
   SimplifiedPlaylistObject instance,
@@ -639,7 +531,6 @@ AlbumObject _$AlbumObjectFromJson(Map<String, dynamic> json) {
     disallowNullValues: const [
       'album_type',
       'total_tracks',
-      'available_markets',
       'external_urls',
       'href',
       'id',
@@ -647,7 +538,6 @@ AlbumObject _$AlbumObjectFromJson(Map<String, dynamic> json) {
       'name',
       'release_date',
       'release_date_precision',
-      'restrictions',
       'uri',
       'artists',
       'tracks',
@@ -763,9 +653,7 @@ SimplifiedEpisodeObject _$SimplifiedEpisodeObjectFromJson(
       'name',
       'release_date',
       'release_date_precision',
-      'resume_point',
       'uri',
-      'restrictions',
     ],
   );
   return SimplifiedEpisodeObject(
@@ -863,11 +751,9 @@ SimplifiedAudiobookObject _$SimplifiedAudiobookObjectFromJson(
     ],
     disallowNullValues: const [
       'authors',
-      'available_markets',
       'copyrights',
       'description',
       'html_description',
-      'edition',
       'explicit',
       'external_urls',
       'href',

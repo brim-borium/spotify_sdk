@@ -100,12 +100,22 @@ class AudioAnalysisObjectTrack {
   });
 
   factory AudioAnalysisObjectTrack.fromJson(Map<String, Object?> json) =>
-      _$AudioAnalysisObjectTrackFromJson(json);
+      _$AudioAnalysisObjectTrackFromJson({
+        for (final entry in json.entries)
+          if ((entry.value != null ||
+              !const <String>{
+                "loudness",
+                "tempo",
+                "time_signature",
+                "key",
+                "mode",
+              }.contains(entry.key)))
+            entry.key: entry.value,
+      });
 
   /// The exact number of audio samples analyzed from this track. See also `analysis_sample_rate`.
   @JsonKey(
     name: "num_samples",
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: AudioAnalysisObjectTrack._read_numSamples,
     toJson: AudioAnalysisObjectTrack._write_numSamples,
@@ -113,17 +123,16 @@ class AudioAnalysisObjectTrack {
   final int? numSamples;
 
   /// Length of the track in seconds.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final num? duration;
 
   /// This field will always contain the empty string.
-  @JsonKey(name: "sample_md5", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "sample_md5", includeIfNull: false)
   final String? sampleMd5;
 
   /// An offset to the start of the region of the track that was analyzed. (As the entire track is analyzed, this should always be 0.)
   @JsonKey(
     name: "offset_seconds",
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: AudioAnalysisObjectTrack._read_offsetSeconds,
     toJson: AudioAnalysisObjectTrack._write_offsetSeconds,
@@ -133,7 +142,6 @@ class AudioAnalysisObjectTrack {
   /// The length of the region of the track was analyzed, if a subset of the track was analyzed. (As the entire track is analyzed, this should always be 0.)
   @JsonKey(
     name: "window_seconds",
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: AudioAnalysisObjectTrack._read_windowSeconds,
     toJson: AudioAnalysisObjectTrack._write_windowSeconds,
@@ -143,7 +151,6 @@ class AudioAnalysisObjectTrack {
   /// The sample rate used to decode and analyze this track. May differ from the actual sample rate of this track available on Spotify.
   @JsonKey(
     name: "analysis_sample_rate",
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: AudioAnalysisObjectTrack._read_analysisSampleRate,
     toJson: AudioAnalysisObjectTrack._write_analysisSampleRate,
@@ -153,7 +160,6 @@ class AudioAnalysisObjectTrack {
   /// The number of channels used for analysis. If 1, all channels are summed together to mono before analysis.
   @JsonKey(
     name: "analysis_channels",
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: AudioAnalysisObjectTrack._read_analysisChannels,
     toJson: AudioAnalysisObjectTrack._write_analysisChannels,
@@ -161,19 +167,11 @@ class AudioAnalysisObjectTrack {
   final int? analysisChannels;
 
   /// The time, in seconds, at which the track's fade-in period ends. If the track has no fade-in, this will be 0.0.
-  @JsonKey(
-    name: "end_of_fade_in",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "end_of_fade_in", includeIfNull: false)
   final num? endOfFadeIn;
 
   /// The time, in seconds, at which the track's fade-out period starts. If the track has no fade-out, this should match the track's length.
-  @JsonKey(
-    name: "start_of_fade_out",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "start_of_fade_out", includeIfNull: false)
   final num? startOfFadeOut;
 
   /// The overall loudness of a track in decibels (dB). Loudness values are averaged across the entire track and are useful for comparing relative loudness of tracks. Loudness is the quality of a sound that is the primary psychological correlate of physical strength (amplitude). Values typically range between -60 and 0 db.
@@ -193,11 +191,7 @@ class AudioAnalysisObjectTrack {
   final Tempo? tempo;
 
   /// The confidence, from 0.0 to 1.0, of the reliability of the `tempo`.
-  @JsonKey(
-    name: "tempo_confidence",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "tempo_confidence", includeIfNull: false)
   final num? tempoConfidence;
 
   /// An estimated time signature. The time signature (meter) is a notational convention to specify how many beats are in each bar (or measure). The time signature ranges from 3 to 7 indicating time signatures of "3/4", to "7/4".
@@ -210,11 +204,7 @@ class AudioAnalysisObjectTrack {
   final TimeSignature? timeSignature;
 
   /// The confidence, from 0.0 to 1.0, of the reliability of the `time_signature`.
-  @JsonKey(
-    name: "time_signature_confidence",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "time_signature_confidence", includeIfNull: false)
   final num? timeSignatureConfidence;
 
   /// The key the track is in. Integers map to pitches using standard [Pitch Class notation](https://en.wikipedia.org/wiki/Pitch_class). E.g. 0 = C, 1 = C♯/D♭, 2 = D, and so on. If no key was detected, the value is -1.
@@ -226,11 +216,7 @@ class AudioAnalysisObjectTrack {
   final Key? key;
 
   /// The confidence, from 0.0 to 1.0, of the reliability of the `key`.
-  @JsonKey(
-    name: "key_confidence",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "key_confidence", includeIfNull: false)
   final num? keyConfidence;
 
   /// Mode indicates the modality (major or minor) of a track, the type of scale from which its melodic content is derived. Major is represented by 1 and minor is 0.
@@ -242,51 +228,39 @@ class AudioAnalysisObjectTrack {
   final Mode? mode;
 
   /// The confidence, from 0.0 to 1.0, of the reliability of the `mode`.
-  @JsonKey(
-    name: "mode_confidence",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "mode_confidence", includeIfNull: false)
   final num? modeConfidence;
 
   /// An [Echo Nest Musical Fingerprint (ENMFP)](https://academiccommons.columbia.edu/doi/10.7916/D8Q248M4) codestring for this track.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? codestring;
 
   /// A version number for the Echo Nest Musical Fingerprint format used in the codestring field.
-  @JsonKey(name: "code_version", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "code_version", includeIfNull: false)
   final num? codeVersion;
 
   /// An [EchoPrint](https://github.com/spotify/echoprint-codegen) codestring for this track.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? echoprintstring;
 
   /// A version number for the EchoPrint format used in the echoprintstring field.
-  @JsonKey(
-    name: "echoprint_version",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "echoprint_version", includeIfNull: false)
   final num? echoprintVersion;
 
   /// A [Synchstring](https://github.com/echonest/synchdata) for this track.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? synchstring;
 
   /// A version number for the Synchstring used in the synchstring field.
-  @JsonKey(name: "synch_version", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "synch_version", includeIfNull: false)
   final num? synchVersion;
 
   /// A Rhythmstring for this track. The format of this string is similar to the Synchstring.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? rhythmstring;
 
   /// A version number for the Rhythmstring used in the rhythmstring field.
-  @JsonKey(
-    name: "rhythm_version",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "rhythm_version", includeIfNull: false)
   final num? rhythmVersion;
 
   static const _knownKeys = <String>{

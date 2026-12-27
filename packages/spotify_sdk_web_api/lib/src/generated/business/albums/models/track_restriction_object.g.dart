@@ -8,18 +8,15 @@ part of 'track_restriction_object.dart';
 
 TrackRestrictionObject _$TrackRestrictionObjectFromJson(
   Map<String, dynamic> json,
-) {
-  $checkKeys(json, disallowNullValues: const ['reason']);
-  return TrackRestrictionObject(
-    reason: json['reason'] as String?,
-    additionalProperties:
-        TrackRestrictionObject._extras(json, 'additionalProperties') == null
-        ? const {}
-        : TrackRestrictionObject._readExtras(
-            TrackRestrictionObject._extras(json, 'additionalProperties'),
-          ),
-  );
-}
+) => TrackRestrictionObject(
+  reason: json['reason'] as String?,
+  additionalProperties:
+      TrackRestrictionObject._extras(json, 'additionalProperties') == null
+      ? const {}
+      : TrackRestrictionObject._readExtras(
+          TrackRestrictionObject._extras(json, 'additionalProperties'),
+        ),
+);
 
 Map<String, dynamic> _$TrackRestrictionObjectToJson(
   TrackRestrictionObject instance,

@@ -6,62 +6,43 @@ part of 'audio_features_object.dart';
 // JsonSerializableGenerator
 // **************************************************************************
 
-AudioFeaturesObject _$AudioFeaturesObjectFromJson(Map<String, dynamic> json) {
-  $checkKeys(
-    json,
-    disallowNullValues: const [
-      'acousticness',
-      'analysis_url',
-      'danceability',
-      'duration_ms',
-      'energy',
-      'id',
-      'instrumentalness',
-      'liveness',
-      'speechiness',
-      'track_href',
-      'type',
-      'uri',
-      'valence',
-    ],
-  );
-  return AudioFeaturesObject(
-    acousticness: json['acousticness'] as num?,
-    analysisUrl: json['analysis_url'] as String?,
-    danceability: json['danceability'] as num?,
-    durationMs: AudioFeaturesObject._read_durationMs(json['duration_ms']),
-    energy: json['energy'] as num?,
-    id: json['id'] as String?,
-    instrumentalness: json['instrumentalness'] as num?,
-    key: !json.containsKey('key')
-        ? null
-        : AudioFeaturesObject._read_key(json['key']),
-    liveness: json['liveness'] as num?,
-    loudness: !json.containsKey('loudness')
-        ? null
-        : AudioFeaturesObject._read_loudness(json['loudness']),
-    mode: !json.containsKey('mode')
-        ? null
-        : AudioFeaturesObject._read_mode(json['mode']),
-    speechiness: json['speechiness'] as num?,
-    tempo: !json.containsKey('tempo')
-        ? null
-        : AudioFeaturesObject._read_tempo(json['tempo']),
-    timeSignature: !json.containsKey('time_signature')
-        ? null
-        : AudioFeaturesObject._read_timeSignature(json['time_signature']),
-    trackHref: json['track_href'] as String?,
-    type: AudioFeaturesObject._read_type(json['type']),
-    uri: json['uri'] as String?,
-    valence: json['valence'] as num?,
-    additionalProperties:
-        AudioFeaturesObject._extras(json, 'additionalProperties') == null
-        ? const {}
-        : AudioFeaturesObject._readExtras(
-            AudioFeaturesObject._extras(json, 'additionalProperties'),
-          ),
-  );
-}
+AudioFeaturesObject _$AudioFeaturesObjectFromJson(Map<String, dynamic> json) =>
+    AudioFeaturesObject(
+      acousticness: json['acousticness'] as num?,
+      analysisUrl: json['analysis_url'] as String?,
+      danceability: json['danceability'] as num?,
+      durationMs: AudioFeaturesObject._read_durationMs(json['duration_ms']),
+      energy: json['energy'] as num?,
+      id: json['id'] as String?,
+      instrumentalness: json['instrumentalness'] as num?,
+      key: !json.containsKey('key')
+          ? null
+          : AudioFeaturesObject._read_key(json['key']),
+      liveness: json['liveness'] as num?,
+      loudness: !json.containsKey('loudness')
+          ? null
+          : AudioFeaturesObject._read_loudness(json['loudness']),
+      mode: !json.containsKey('mode')
+          ? null
+          : AudioFeaturesObject._read_mode(json['mode']),
+      speechiness: json['speechiness'] as num?,
+      tempo: !json.containsKey('tempo')
+          ? null
+          : AudioFeaturesObject._read_tempo(json['tempo']),
+      timeSignature: !json.containsKey('time_signature')
+          ? null
+          : AudioFeaturesObject._read_timeSignature(json['time_signature']),
+      trackHref: json['track_href'] as String?,
+      type: AudioFeaturesObject._read_type(json['type']),
+      uri: json['uri'] as String?,
+      valence: json['valence'] as num?,
+      additionalProperties:
+          AudioFeaturesObject._extras(json, 'additionalProperties') == null
+          ? const {}
+          : AudioFeaturesObject._readExtras(
+              AudioFeaturesObject._extras(json, 'additionalProperties'),
+            ),
+    );
 
 Map<String, dynamic> _$AudioFeaturesObjectToJson(
   AudioFeaturesObject instance,

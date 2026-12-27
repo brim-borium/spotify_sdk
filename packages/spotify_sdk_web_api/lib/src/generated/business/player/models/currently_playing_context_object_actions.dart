@@ -24,7 +24,7 @@ class CurrentlyPlayingContextObjectActions {
     Map<String, Object?> json,
   ) => _$CurrentlyPlayingContextObjectActionsFromJson(json);
 
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final DisallowsObject? disallows;
 
   static const _knownKeys = <String>{"disallows"};

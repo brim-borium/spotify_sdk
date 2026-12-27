@@ -63,59 +63,55 @@ class PrivateUserObject {
       _$PrivateUserObjectFromJson(json);
 
   /// A public, immutable identifier for the user's account. Use this field rather than `id` for account linking.
-  @JsonKey(name: "account_id", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "account_id", includeIfNull: false)
   final String? accountId;
 
   /// The country of the user, as set in the user's account profile. An [ISO 3166-1 alpha-2 country code](http://en.wikipedia.org/wiki/ISO_3166-1_alpha-2). _This field is only available when the current user has granted access to the [user-read-private](/documentation/web-api/concepts/scopes/#list-of-scopes) scope._
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? country;
 
   /// The name displayed on the user's profile. `null` if not available.
-  @JsonKey(name: "display_name", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "display_name", includeIfNull: false)
   final String? displayName;
 
   /// The user's email address, as entered by the user when creating their account. _**Important!** This email address is unverified; there is no proof that it actually belongs to the user._ _This field is only available when the current user has granted access to the [user-read-email](/documentation/web-api/concepts/scopes/#list-of-scopes) scope._
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? email;
 
   /// The user's explicit content settings. _This field is only available when the current user has granted access to the [user-read-private](/documentation/web-api/concepts/scopes/#list-of-scopes) scope._
-  @JsonKey(
-    name: "explicit_content",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "explicit_content", includeIfNull: false)
   final ExplicitContentSettingsObject? explicitContent;
 
   /// Known external URLs for this user.
-  @JsonKey(name: "external_urls", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "external_urls", includeIfNull: false)
   final ExternalUrlObject? externalUrls;
 
   /// Information about the followers of the user.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final FollowersObject? followers;
 
   /// A link to the Web API endpoint for this user.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? href;
 
   /// The [Spotify user ID](/documentation/web-api/concepts/spotify-uris-ids) for the user.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? id;
 
   /// The user's profile image.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final List<ImageObject>? images;
 
   /// The user's Spotify subscription level: "premium", "free", etc. (The subscription level "open" can be considered the same as "free".) _This field is only available when the current user has granted access to the [user-read-private](/documentation/web-api/concepts/scopes/#list-of-scopes) scope._
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? product;
 
   /// The object type: "user"
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? type;
 
   /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the user.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? uri;
 
   static const _knownKeys = <String>{

@@ -58,6 +58,14 @@ typedef BusinessUsersApi = UsersClient;
 /// (all 70 paths, 96 operations: every Personal endpoint plus all 24
 /// Business-only paths and Business-only response schema fields).
 ///
+/// Because Spotify's Business OpenAPI schema extends shared response models
+/// (such as `PrivateUserObject` with `email`, `country`, and `product`) and
+/// adds Business-only operations onto shared domain clients (`AlbumsClient`,
+/// `ArtistsClient`, `TracksClient`, `PlaylistsClient`, `UsersClient`),
+/// [SpotifyBusinessWebApi] extends [SpotifyWebApiBase] alongside
+/// `SpotifyPersonalWebApi` with its own strictly typed Business DTO tree rather
+/// than subclassing `SpotifyPersonalWebApi`.
+///
 /// > **Requires Spotify KYB Business Developer Tier access:**
 /// > Calling Business-only endpoints (such as `/v1/browse/categories*`,
 /// > `/v1/browse/featured-playlists`, `/v1/browse/new-releases`, `/v1/markets`,
@@ -69,20 +77,12 @@ typedef BusinessUsersApi = UsersClient;
 /// > For Personal-tier apps, use `SpotifyPersonalWebApi` from
 /// > `package:spotify_sdk_web_api/spotify_sdk_web_api.dart`.
 class SpotifyBusinessWebApi extends SpotifyWebApiBase {
-  /// Creates a [SpotifyBusinessWebApi] backed by either [tokenProvider] or
+  /// Creates a [SpotifyBusinessWebApi] backed by [tokenProvider].
+  new({required super.tokenProvider, super.baseUrl, super.options});
+
+  /// Creates a [SpotifyBusinessWebApi] backed by an externally managed
   /// [httpClient].
-  new({
-    super.tokenProvider,
-    super.httpClient,
-    super.baseUrl,
-    super.inner,
-    super.maxRateLimitRetries,
-    super.maxRetryWait,
-    super.defaultRateLimitDelay,
-    super.errorDomainResolver,
-    super.delay,
-    super.prepareRequest,
-  });
+  new withClient(super.httpClient, {super.baseUrl}) : super.withClient();
 
   /// Spotify OpenAPI document version bundled in this release.
   static const String apiVersion = BusinessGeneratedApi.apiVersion;
@@ -95,7 +95,6 @@ class SpotifyBusinessWebApi extends SpotifyWebApiBase {
   late final BusinessAlbumsApi albums = BusinessAlbumsApi(
     httpClient,
     baseUrl: baseUrl,
-    prepareRequest: prepareRequest,
   );
 
   /// Business Artists endpoints (includes `/v1/artists/{id}/related-artists`
@@ -103,35 +102,30 @@ class SpotifyBusinessWebApi extends SpotifyWebApiBase {
   late final BusinessArtistsApi artists = BusinessArtistsApi(
     httpClient,
     baseUrl: baseUrl,
-    prepareRequest: prepareRequest,
   );
 
   /// Business Audiobooks endpoints.
   late final BusinessAudiobooksApi audiobooks = BusinessAudiobooksApi(
     httpClient,
     baseUrl: baseUrl,
-    prepareRequest: prepareRequest,
   );
 
   /// Business-only Browse Categories endpoints (`/v1/browse/categories*`).
   late final BusinessCategoriesApi categories = BusinessCategoriesApi(
     httpClient,
     baseUrl: baseUrl,
-    prepareRequest: prepareRequest,
   );
 
   /// Business Chapters endpoints.
   late final BusinessChaptersApi chapters = BusinessChaptersApi(
     httpClient,
     baseUrl: baseUrl,
-    prepareRequest: prepareRequest,
   );
 
   /// Business Episodes endpoints.
   late final BusinessEpisodesApi episodes = BusinessEpisodesApi(
     httpClient,
     baseUrl: baseUrl,
-    prepareRequest: prepareRequest,
   );
 
   /// Business-only Genres endpoint
@@ -139,28 +133,24 @@ class SpotifyBusinessWebApi extends SpotifyWebApiBase {
   late final BusinessGenresApi genres = BusinessGenresApi(
     httpClient,
     baseUrl: baseUrl,
-    prepareRequest: prepareRequest,
   );
 
   /// Business Library endpoints.
   late final BusinessLibraryApi library = BusinessLibraryApi(
     httpClient,
     baseUrl: baseUrl,
-    prepareRequest: prepareRequest,
   );
 
   /// Business-only Markets endpoint (`/v1/markets`).
   late final BusinessMarketsApi markets = BusinessMarketsApi(
     httpClient,
     baseUrl: baseUrl,
-    prepareRequest: prepareRequest,
   );
 
   /// Spotify Connect & Player endpoints (`/v1/me/player/*`).
   late final BusinessPlayerApi player = BusinessPlayerApi(
     httpClient,
     baseUrl: baseUrl,
-    prepareRequest: prepareRequest,
   );
 
   /// Business Playlists endpoints (includes `/v1/browse/featured-playlists`,
@@ -168,21 +158,18 @@ class SpotifyBusinessWebApi extends SpotifyWebApiBase {
   late final BusinessPlaylistsApi playlists = BusinessPlaylistsApi(
     httpClient,
     baseUrl: baseUrl,
-    prepareRequest: prepareRequest,
   );
 
   /// Business Search endpoint (`/v1/search`).
   late final BusinessSearchApi search = BusinessSearchApi(
     httpClient,
     baseUrl: baseUrl,
-    prepareRequest: prepareRequest,
   );
 
   /// Business Shows endpoints.
   late final BusinessShowsApi shows = BusinessShowsApi(
     httpClient,
     baseUrl: baseUrl,
-    prepareRequest: prepareRequest,
   );
 
   /// Business Tracks endpoints (includes `/v1/recommendations`,
@@ -191,7 +178,6 @@ class SpotifyBusinessWebApi extends SpotifyWebApiBase {
   late final BusinessTracksApi tracks = BusinessTracksApi(
     httpClient,
     baseUrl: baseUrl,
-    prepareRequest: prepareRequest,
   );
 
   /// Business Users endpoints (includes `/v1/users/{user_id}` and
@@ -199,6 +185,5 @@ class SpotifyBusinessWebApi extends SpotifyWebApiBase {
   late final BusinessUsersApi users = BusinessUsersApi(
     httpClient,
     baseUrl: baseUrl,
-    prepareRequest: prepareRequest,
   );
 }

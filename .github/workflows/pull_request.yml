@@ -145,6 +145,12 @@ jobs:
           cd packages/spotify_sdk/example
           flutter build web
 
+      - name: Verify spotify_sdk_web_api WASM Compilation
+        run: |
+          cd packages/spotify_sdk_web_api
+          dart compile wasm example/spotify_sdk_web_api_example.dart -o /tmp/spotify_sdk_web_api_example.wasm
+          rm -f /tmp/spotify_sdk_web_api_example.wasm /tmp/spotify_sdk_web_api_example.mjs
+
   # macOS Job: Tests iOS compilation (Swift, CocoaPods) and native XCTests
   build-ios:
     runs-on: macos-latest

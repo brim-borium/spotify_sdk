@@ -109,6 +109,9 @@ class PlayerClient {
       return null;
     }
     return await convert.utf8.decoder.bind(response.stream).join().then((text) {
+      if (text.trim().isEmpty) {
+        return null;
+      }
       final Object? value = convert.jsonDecode(text);
       return models.CurrentlyPlayingContextObject.fromJson(
         value as Map<String, Object?>,
@@ -149,7 +152,7 @@ class PlayerClient {
     prepareRequest?.call(request, extra);
     final response = await _transport.send(request);
     final _status = response.statusCode;
-    if (!(_status == 204)) {
+    if (!(_status == 200 || _status == 204)) {
       await response.stream.listen(null).cancel();
       throw http.ClientException('HTTP $_status', _url);
     }
@@ -160,7 +163,7 @@ class PlayerClient {
   ///
   ///
   /// Get information about a user’s available Spotify Connect devices. Some device models are not supported and will not be listed in the API response.
-  Future<models.GetAUsersAvailableDevicesResponse200>
+  Future<models.GetAUsersAvailableDevicesResponse200?>
   getAUsersAvailableDevices({
     Map<String, Object?> extra = const {},
     Future<void>? abortTrigger,
@@ -185,11 +188,18 @@ class PlayerClient {
     prepareRequest?.call(request, extra);
     final response = await _transport.send(request);
     final _status = response.statusCode;
-    if (!(_status == 200)) {
+    if (!(_status == 200 || _status == 204)) {
       await response.stream.listen(null).cancel();
       throw http.ClientException('HTTP $_status', _url);
     }
+    if (response.statusCode == 204) {
+      await response.stream.drain<void>();
+      return null;
+    }
     return await convert.utf8.decoder.bind(response.stream).join().then((text) {
+      if (text.trim().isEmpty) {
+        return null;
+      }
       final Object? value = convert.jsonDecode(text);
       return models.GetAUsersAvailableDevicesResponse200.fromJson(
         value as Map<String, Object?>,
@@ -245,6 +255,9 @@ class PlayerClient {
       return null;
     }
     return await convert.utf8.decoder.bind(response.stream).join().then((text) {
+      if (text.trim().isEmpty) {
+        return null;
+      }
       final Object? value = convert.jsonDecode(text);
       return models.CurrentlyPlayingItemObject.fromJson(
         value as Map<String, Object?>,
@@ -294,7 +307,7 @@ class PlayerClient {
     prepareRequest?.call(request, extra);
     final response = await _transport.send(request);
     final _status = response.statusCode;
-    if (!(_status == 204)) {
+    if (!(_status == 200 || _status == 204)) {
       await response.stream.listen(null).cancel();
       throw http.ClientException('HTTP $_status', _url);
     }
@@ -338,7 +351,7 @@ class PlayerClient {
     prepareRequest?.call(request, extra);
     final response = await _transport.send(request);
     final _status = response.statusCode;
-    if (!(_status == 204)) {
+    if (!(_status == 200 || _status == 204)) {
       await response.stream.listen(null).cancel();
       throw http.ClientException('HTTP $_status', _url);
     }
@@ -382,7 +395,7 @@ class PlayerClient {
     prepareRequest?.call(request, extra);
     final response = await _transport.send(request);
     final _status = response.statusCode;
-    if (!(_status == 204)) {
+    if (!(_status == 200 || _status == 204)) {
       await response.stream.listen(null).cancel();
       throw http.ClientException('HTTP $_status', _url);
     }
@@ -426,7 +439,7 @@ class PlayerClient {
     prepareRequest?.call(request, extra);
     final response = await _transport.send(request);
     final _status = response.statusCode;
-    if (!(_status == 204)) {
+    if (!(_status == 200 || _status == 204)) {
       await response.stream.listen(null).cancel();
       throw http.ClientException('HTTP $_status', _url);
     }
@@ -472,7 +485,7 @@ class PlayerClient {
     prepareRequest?.call(request, extra);
     final response = await _transport.send(request);
     final _status = response.statusCode;
-    if (!(_status == 204)) {
+    if (!(_status == 200 || _status == 204)) {
       await response.stream.listen(null).cancel();
       throw http.ClientException('HTTP $_status', _url);
     }
@@ -518,7 +531,7 @@ class PlayerClient {
     prepareRequest?.call(request, extra);
     final response = await _transport.send(request);
     final _status = response.statusCode;
-    if (!(_status == 204)) {
+    if (!(_status == 200 || _status == 204)) {
       await response.stream.listen(null).cancel();
       throw http.ClientException('HTTP $_status', _url);
     }
@@ -564,7 +577,7 @@ class PlayerClient {
     prepareRequest?.call(request, extra);
     final response = await _transport.send(request);
     final _status = response.statusCode;
-    if (!(_status == 204)) {
+    if (!(_status == 200 || _status == 204)) {
       await response.stream.listen(null).cancel();
       throw http.ClientException('HTTP $_status', _url);
     }
@@ -610,7 +623,7 @@ class PlayerClient {
     prepareRequest?.call(request, extra);
     final response = await _transport.send(request);
     final _status = response.statusCode;
-    if (!(_status == 204)) {
+    if (!(_status == 200 || _status == 204)) {
       await response.stream.listen(null).cancel();
       throw http.ClientException('HTTP $_status', _url);
     }
@@ -677,7 +690,7 @@ class PlayerClient {
   ///
   ///
   /// Get the list of objects that make up the user's queue.
-  Future<models.QueueObject> getQueue({
+  Future<models.QueueObject?> getQueue({
     Map<String, Object?> extra = const {},
     Future<void>? abortTrigger,
     HttpRequestOptions? options,
@@ -701,11 +714,18 @@ class PlayerClient {
     prepareRequest?.call(request, extra);
     final response = await _transport.send(request);
     final _status = response.statusCode;
-    if (!(_status == 200)) {
+    if (!(_status == 200 || _status == 204)) {
       await response.stream.listen(null).cancel();
       throw http.ClientException('HTTP $_status', _url);
     }
+    if (response.statusCode == 204) {
+      await response.stream.drain<void>();
+      return null;
+    }
     return await convert.utf8.decoder.bind(response.stream).join().then((text) {
+      if (text.trim().isEmpty) {
+        return null;
+      }
       final Object? value = convert.jsonDecode(text);
       return models.QueueObject.fromJson(value as Map<String, Object?>);
     });
@@ -750,7 +770,7 @@ class PlayerClient {
     prepareRequest?.call(request, extra);
     final response = await _transport.send(request);
     final _status = response.statusCode;
-    if (!(_status == 204)) {
+    if (!(_status == 200 || _status == 204)) {
       await response.stream.listen(null).cancel();
       throw http.ClientException('HTTP $_status', _url);
     }

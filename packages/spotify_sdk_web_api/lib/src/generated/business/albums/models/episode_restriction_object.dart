@@ -34,7 +34,7 @@ class EpisodeRestrictionObject {
   ///
   /// Additional reasons may be added in the future.
   /// **Note**: If you use this field, make sure that your application safely handles unknown values.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? reason;
 
   static const _knownKeys = <String>{"reason"};

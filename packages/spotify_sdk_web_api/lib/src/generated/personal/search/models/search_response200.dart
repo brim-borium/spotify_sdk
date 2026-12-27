@@ -38,28 +38,28 @@ class SearchResponse200 {
       _$SearchResponse200FromJson(json);
 
   /// When `best_match=true`, returns at most one item matching the query across all requested item types.
-  @JsonKey(name: "best_match", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "best_match", includeIfNull: false)
   final SearchResponse200BestMatch? bestMatch;
 
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final PagingTrackObject? tracks;
 
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final PagingArtistObject? artists;
 
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final PagingSimplifiedAlbumObject? albums;
 
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final PagingPlaylistObject? playlists;
 
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final PagingSimplifiedShowObject? shows;
 
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final PagingSimplifiedEpisodeObject? episodes;
 
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final PagingSimplifiedAudiobookObject? audiobooks;
 
   static const _knownKeys = <String>{

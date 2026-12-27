@@ -31,13 +31,12 @@ class PlayHistoryObject {
       _$PlayHistoryObjectFromJson(json);
 
   /// The track the user listened to.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final TrackObject? track;
 
   /// The date and time the track was played.
   @JsonKey(
     name: "played_at",
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: PlayHistoryObject._read_playedAt,
     toJson: PlayHistoryObject._write_playedAt,
@@ -45,7 +44,7 @@ class PlayHistoryObject {
   final DateTime? playedAt;
 
   /// The context the track was played from, or `null` if unavailable.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final ContextObject? context;
 
   static const _knownKeys = <String>{"track", "played_at", "context"};

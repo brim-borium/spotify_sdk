@@ -40,24 +40,23 @@ class SimplifiedArtistObject {
       _$SimplifiedArtistObjectFromJson(json);
 
   /// Known external URLs for this artist.
-  @JsonKey(name: "external_urls", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "external_urls", includeIfNull: false)
   final ExternalUrlObject? externalUrls;
 
   /// A link to the Web API endpoint providing full details of the artist.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? href;
 
   /// The [Spotify ID](/documentation/web-api/concepts/spotify-uris-ids) for the artist.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? id;
 
   /// The name of the artist.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? name;
 
   /// The object type.
   @JsonKey(
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: SimplifiedArtistObject._read_type,
     toJson: SimplifiedArtistObject._write_type,
@@ -65,7 +64,7 @@ class SimplifiedArtistObject {
   final SimplifiedArtistObjectType? type;
 
   /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the artist.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? uri;
 
   static const _knownKeys = <String>{

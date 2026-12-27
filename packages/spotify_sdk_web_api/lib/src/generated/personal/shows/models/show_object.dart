@@ -81,11 +81,7 @@ class ShowObject {
 
   /// A list of the countries in which the show can be played, identified by their [ISO 3166-1 alpha-2](http://en.wikipedia.org/wiki/ISO_3166-1_alpha-2) code.
   /// This field may be omitted when the request includes a `market` filter.
-  @JsonKey(
-    name: "available_markets",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "available_markets", includeIfNull: false)
   @Deprecated('Deprecated in the API specification.')
   final List<String>? availableMarkets;
 

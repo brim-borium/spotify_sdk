@@ -37,7 +37,7 @@ class RemoveItemsPlaylistRequest {
   /// The playlist's snapshot ID against which you want to make the changes.
   /// The API will validate that the specified items exist and in the specified positions and make the changes,
   /// even if more recent changes have been made to the playlist.
-  @JsonKey(name: "snapshot_id", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "snapshot_id", includeIfNull: false)
   final String? snapshotId;
 
   static const _knownKeys = <String>{"items", "snapshot_id"};

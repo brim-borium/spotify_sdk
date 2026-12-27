@@ -22,7 +22,7 @@ class FollowPlaylistRequest {
       _$FollowPlaylistRequestFromJson(json);
 
   /// Defaults to `true`. If `true` the playlist will be included in user's public playlists (added to profile), if `false` it will remain private. For more about public/private status, see [Working with Playlists](/documentation/web-api/concepts/playlists)
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final bool? public;
 
   static const _knownKeys = <String>{"public"};

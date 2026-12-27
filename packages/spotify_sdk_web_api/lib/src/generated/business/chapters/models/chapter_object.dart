@@ -96,11 +96,7 @@ class ChapterObject {
   final String? audioPreviewUrl;
 
   /// A list of the countries in which the chapter can be played, identified by their [ISO 3166-1 alpha-2](http://en.wikipedia.org/wiki/ISO_3166-1_alpha-2) code.
-  @JsonKey(
-    name: "available_markets",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "available_markets", includeIfNull: false)
   final List<String>? availableMarkets;
 
   /// The number of the chapter
@@ -178,7 +174,7 @@ class ChapterObject {
   final SimplifiedChapterObjectReleaseDatePrecision releaseDatePrecision;
 
   /// The user's most recent position in the chapter. Set if the supplied access token is a user token and has the scope 'user-read-playback-position'.
-  @JsonKey(name: "resume_point", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "resume_point", includeIfNull: false)
   final ResumePointObject? resumePoint;
 
   /// The object type.
@@ -195,7 +191,7 @@ class ChapterObject {
   final String uri;
 
   /// Included in the response when a content restriction is applied.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final ChapterRestrictionObject? restrictions;
 
   /// The audiobook for which the chapter belongs.

@@ -8,19 +8,16 @@ part of 'playlist_tracks_ref_object.dart';
 
 PlaylistTracksRefObject _$PlaylistTracksRefObjectFromJson(
   Map<String, dynamic> json,
-) {
-  $checkKeys(json, disallowNullValues: const ['href', 'total']);
-  return PlaylistTracksRefObject(
-    href: json['href'] as String?,
-    total: PlaylistTracksRefObject._read_total(json['total']),
-    additionalProperties:
-        PlaylistTracksRefObject._extras(json, 'additionalProperties') == null
-        ? const {}
-        : PlaylistTracksRefObject._readExtras(
-            PlaylistTracksRefObject._extras(json, 'additionalProperties'),
-          ),
-  );
-}
+) => PlaylistTracksRefObject(
+  href: json['href'] as String?,
+  total: PlaylistTracksRefObject._read_total(json['total']),
+  additionalProperties:
+      PlaylistTracksRefObject._extras(json, 'additionalProperties') == null
+      ? const {}
+      : PlaylistTracksRefObject._readExtras(
+          PlaylistTracksRefObject._extras(json, 'additionalProperties'),
+        ),
+);
 
 Map<String, dynamic> _$PlaylistTracksRefObjectToJson(
   PlaylistTracksRefObject instance,

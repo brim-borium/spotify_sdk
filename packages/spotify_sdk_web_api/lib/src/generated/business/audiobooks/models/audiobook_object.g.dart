@@ -31,11 +31,9 @@ AudiobookObject _$AudiobookObjectFromJson(Map<String, dynamic> json) {
     ],
     disallowNullValues: const [
       'authors',
-      'available_markets',
       'copyrights',
       'description',
       'html_description',
-      'edition',
       'explicit',
       'external_urls',
       'href',

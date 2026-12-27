@@ -25,12 +25,11 @@ class PlaylistTracksRefObject {
       _$PlaylistTracksRefObjectFromJson(json);
 
   /// A link to the Web API endpoint where full details of the playlist's tracks can be retrieved.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? href;
 
   /// Number of tracks in the playlist.
   @JsonKey(
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: PlaylistTracksRefObject._read_total,
     toJson: PlaylistTracksRefObject._write_total,

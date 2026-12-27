@@ -25,11 +25,11 @@ class CopyrightObject {
       _$CopyrightObjectFromJson(json);
 
   /// The copyright text for this content.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? text;
 
   /// The type of copyright: `C` = the copyright, `P` = the sound recording (performance) copyright.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? type;
 
   static const _knownKeys = <String>{"text", "type"};

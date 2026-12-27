@@ -152,7 +152,7 @@ class ShowEpisodeItem {
   final EpisodeObjectReleaseDatePrecision releaseDatePrecision;
 
   /// The user's most recent position in the episode. Set if the supplied access token is a user token and has the scope 'user-read-playback-position'.
-  @JsonKey(name: "resume_point", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "resume_point", includeIfNull: false)
   final ResumePointObject? resumePoint;
 
   /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the episode.
@@ -160,7 +160,7 @@ class ShowEpisodeItem {
   final String uri;
 
   /// Included in the response when a content restriction is applied.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final EpisodeRestrictionObject? restrictions;
 
   /// The object type.

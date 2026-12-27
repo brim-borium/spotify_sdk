@@ -39,12 +39,11 @@ class CursorPagingSimplifiedArtistObject {
   ) => _$CursorPagingSimplifiedArtistObjectFromJson(json);
 
   /// A link to the Web API endpoint returning the full result of the request.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? href;
 
   /// The maximum number of items in the response (as set in the query or by default).
   @JsonKey(
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: CursorPagingSimplifiedArtistObject._read_limit,
     toJson: CursorPagingSimplifiedArtistObject._write_limit,
@@ -52,23 +51,22 @@ class CursorPagingSimplifiedArtistObject {
   final int? limit;
 
   /// URL to the next page of items. ( `null` if none)
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? next;
 
   /// The cursors used to find the next set of items.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final CursorObject? cursors;
 
   /// The total number of items available to return.
   @JsonKey(
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: CursorPagingSimplifiedArtistObject._read_total,
     toJson: CursorPagingSimplifiedArtistObject._write_total,
   )
   final int? total;
 
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final List<ArtistObject>? items;
 
   static const _knownKeys = <String>{

@@ -23,7 +23,7 @@ class RemoveTracksPlaylistRequestTracksItem {
   ) => _$RemoveTracksPlaylistRequestTracksItemFromJson(json);
 
   /// Spotify URI
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? uri;
 
   static const _knownKeys = <String>{"uri"};

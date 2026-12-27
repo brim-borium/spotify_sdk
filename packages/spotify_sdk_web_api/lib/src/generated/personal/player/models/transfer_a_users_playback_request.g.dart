@@ -12,7 +12,7 @@ TransferAUsersPlaybackRequest _$TransferAUsersPlaybackRequestFromJson(
   $checkKeys(
     json,
     requiredKeys: const ['device_ids'],
-    disallowNullValues: const ['device_ids', 'play'],
+    disallowNullValues: const ['device_ids'],
   );
   return TransferAUsersPlaybackRequest(
     deviceIds: (json['device_ids'] as List<dynamic>)

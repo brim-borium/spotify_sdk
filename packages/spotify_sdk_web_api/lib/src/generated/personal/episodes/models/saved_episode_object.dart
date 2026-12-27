@@ -31,7 +31,6 @@ class SavedEpisodeObject {
   /// Timestamps are returned in ISO 8601 format as Coordinated Universal Time (UTC) with a zero offset: YYYY-MM-DDTHH:MM:SSZ.
   @JsonKey(
     name: "added_at",
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: SavedEpisodeObject._read_addedAt,
     toJson: SavedEpisodeObject._write_addedAt,
@@ -39,7 +38,7 @@ class SavedEpisodeObject {
   final DateTime? addedAt;
 
   /// Information about the episode.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final EpisodeObject? episode;
 
   static const _knownKeys = <String>{"added_at", "episode"};

@@ -93,11 +93,7 @@ class AudiobookObject {
 
   /// A list of the countries in which the audiobook can be played, identified by their [ISO 3166-1 alpha-2](http://en.wikipedia.org/wiki/ISO_3166-1_alpha-2) code.
   /// This field may be omitted when the request includes a `market` filter.
-  @JsonKey(
-    name: "available_markets",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "available_markets", includeIfNull: false)
   final List<String>? availableMarkets;
 
   /// The copyright statements of the audiobook.
@@ -113,7 +109,7 @@ class AudiobookObject {
   final String htmlDescription;
 
   /// The edition of the audiobook.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? edition;
 
   /// Whether or not the audiobook has explicit content (true = yes it does; false = no it does not OR unknown).

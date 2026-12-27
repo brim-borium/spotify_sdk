@@ -22,7 +22,7 @@ class ExternalUrlObject {
       _$ExternalUrlObjectFromJson(json);
 
   /// The [Spotify URL](/documentation/web-api/concepts/spotify-uris-ids) for the object.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? spotify;
 
   static const _knownKeys = <String>{"spotify"};

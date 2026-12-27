@@ -30,7 +30,6 @@ SimplifiedChapterObject _$SimplifiedChapterObjectFromJson(
       'uri',
     ],
     disallowNullValues: const [
-      'available_markets',
       'chapter_number',
       'description',
       'html_description',
@@ -45,10 +44,8 @@ SimplifiedChapterObject _$SimplifiedChapterObjectFromJson(
       'name',
       'release_date',
       'release_date_precision',
-      'resume_point',
       'type',
       'uri',
-      'restrictions',
     ],
   );
   return SimplifiedChapterObject(

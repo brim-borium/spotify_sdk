@@ -33,19 +33,19 @@ class ContextObject {
       _$ContextObjectFromJson(json);
 
   /// The object type, e.g. "artist", "playlist", "album", "show".
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? type;
 
   /// A link to the Web API endpoint providing full details of the track.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? href;
 
   /// External URLs for this context.
-  @JsonKey(name: "external_urls", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "external_urls", includeIfNull: false)
   final ExternalUrlObject? externalUrls;
 
   /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the context.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? uri;
 
   static const _knownKeys = <String>{"type", "href", "external_urls", "uri"};

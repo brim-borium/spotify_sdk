@@ -30,7 +30,6 @@ class FollowersObject {
 
   /// The total number of followers.
   @JsonKey(
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: FollowersObject._read_total,
     toJson: FollowersObject._write_total,

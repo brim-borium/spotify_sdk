@@ -8,37 +8,24 @@ part of 'simplified_artist_object.dart';
 
 SimplifiedArtistObject _$SimplifiedArtistObjectFromJson(
   Map<String, dynamic> json,
-) {
-  $checkKeys(
-    json,
-    disallowNullValues: const [
-      'external_urls',
-      'href',
-      'id',
-      'name',
-      'type',
-      'uri',
-    ],
-  );
-  return SimplifiedArtistObject(
-    externalUrls: json['external_urls'] == null
-        ? null
-        : ExternalUrlObject.fromJson(
-            json['external_urls'] as Map<String, dynamic>,
-          ),
-    href: json['href'] as String?,
-    id: json['id'] as String?,
-    name: json['name'] as String?,
-    type: SimplifiedArtistObject._read_type(json['type']),
-    uri: json['uri'] as String?,
-    additionalProperties:
-        SimplifiedArtistObject._extras(json, 'additionalProperties') == null
-        ? const {}
-        : SimplifiedArtistObject._readExtras(
-            SimplifiedArtistObject._extras(json, 'additionalProperties'),
-          ),
-  );
-}
+) => SimplifiedArtistObject(
+  externalUrls: json['external_urls'] == null
+      ? null
+      : ExternalUrlObject.fromJson(
+          json['external_urls'] as Map<String, dynamic>,
+        ),
+  href: json['href'] as String?,
+  id: json['id'] as String?,
+  name: json['name'] as String?,
+  type: SimplifiedArtistObject._read_type(json['type']),
+  uri: json['uri'] as String?,
+  additionalProperties:
+      SimplifiedArtistObject._extras(json, 'additionalProperties') == null
+      ? const {}
+      : SimplifiedArtistObject._readExtras(
+          SimplifiedArtistObject._extras(json, 'additionalProperties'),
+        ),
+);
 
 Map<String, dynamic> _$SimplifiedArtistObjectToJson(
   SimplifiedArtistObject instance,

@@ -47,27 +47,23 @@ class DeviceObject {
   final String? id;
 
   /// If this device is the currently active device.
-  @JsonKey(name: "is_active", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "is_active", includeIfNull: false)
   final bool? isActive;
 
   /// If this device is currently in a private session.
-  @JsonKey(
-    name: "is_private_session",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "is_private_session", includeIfNull: false)
   final bool? isPrivateSession;
 
   /// Whether controlling this device is restricted. At present if this is "true" then no Web API commands will be accepted by this device.
-  @JsonKey(name: "is_restricted", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "is_restricted", includeIfNull: false)
   final bool? isRestricted;
 
   /// A human-readable name for the device. Some devices have a name that the user can configure (e.g. \"Loudest speaker\") and some devices have a generic name associated with the manufacturer or device model.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? name;
 
   /// Device type, such as "computer", "smartphone" or "speaker".
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? type;
 
   /// The current volume in percent.
@@ -80,11 +76,7 @@ class DeviceObject {
   final int? volumePercent;
 
   /// If this device can be used to set the volume.
-  @JsonKey(
-    name: "supports_volume",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "supports_volume", includeIfNull: false)
   final bool? supportsVolume;
 
   static const _knownKeys = <String>{

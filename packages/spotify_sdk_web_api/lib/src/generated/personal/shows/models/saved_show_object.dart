@@ -33,7 +33,6 @@ class SavedShowObject {
   /// If the time is imprecise (for example, the date/time of an album release), an additional field indicates the precision; see for example, release_date in an album object.
   @JsonKey(
     name: "added_at",
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: SavedShowObject._read_addedAt,
     toJson: SavedShowObject._write_addedAt,
@@ -41,7 +40,7 @@ class SavedShowObject {
   final DateTime? addedAt;
 
   /// Information about the show.
-  @JsonKey(name: "show", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "show", includeIfNull: false)
   final SimplifiedShowObject? show2;
 
   static const _knownKeys = <String>{"added_at", "show"};

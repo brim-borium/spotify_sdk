@@ -29,7 +29,6 @@ ArtistDiscographyAlbumObject _$ArtistDiscographyAlbumObjectFromJson(
     disallowNullValues: const [
       'album_type',
       'total_tracks',
-      'available_markets',
       'external_urls',
       'href',
       'id',
@@ -37,7 +36,6 @@ ArtistDiscographyAlbumObject _$ArtistDiscographyAlbumObjectFromJson(
       'name',
       'release_date',
       'release_date_precision',
-      'restrictions',
       'type',
       'uri',
       'artists',

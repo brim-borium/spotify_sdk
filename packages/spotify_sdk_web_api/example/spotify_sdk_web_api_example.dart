@@ -18,7 +18,9 @@ class _StaticTokenProvider implements SpotifyAccessTokenProvider {
 void main() {
   final api = SpotifyPersonalWebApi(
     tokenProvider: const _StaticTokenProvider('example_access_token'),
-    maxRetryWait: const Duration(seconds: 15),
+    options: const SpotifyWebApiClientOptions(
+      maxRetryWait: Duration(seconds: 15),
+    ),
   );
 
   try {

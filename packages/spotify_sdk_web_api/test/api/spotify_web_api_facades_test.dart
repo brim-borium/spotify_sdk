@@ -33,30 +33,14 @@ class _TrackingHttpClient extends SpotifyWebApiHttpClient {
 
 void main() {
   group('SpotifyPersonalWebApi', () {
-    test('requires exactly one of tokenProvider or httpClient', () {
-      final provider = _FakeTokenProvider(({required forceRefresh}) async {
-        return 'tok';
-      });
-      final httpClient = SpotifyWebApiHttpClient(tokenProvider: provider);
-
-      expect(SpotifyPersonalWebApi.new, throwsArgumentError);
-      expect(
-        () => SpotifyPersonalWebApi(
-          tokenProvider: provider,
-          httpClient: httpClient,
-        ),
-        throwsArgumentError,
-      );
-
-      httpClient.close();
-    });
-
     test('exposes all 12 Personal modular domain clients and metadata', () {
       final api = SpotifyPersonalWebApi(
         tokenProvider: _FakeTokenProvider(({required forceRefresh}) async {
           return 'tok';
         }),
-        inner: MockClient((_) async => http.Response('{}', 200)),
+        options: SpotifyWebApiClientOptions(
+          inner: MockClient((_) async => http.Response('{}', 200)),
+        ),
       );
 
       expect(SpotifyPersonalWebApi.apiVersion, isNotEmpty);
@@ -89,49 +73,52 @@ void main() {
 
         final api = SpotifyPersonalWebApi(
           tokenProvider: provider,
-          delay: (duration) async {
-            delays.add(duration);
-          },
-          inner: MockClient((request) async {
-            attempts++;
-            expect(request.url.path, '/v1/me/player/devices');
-            if (attempts == 1) {
-              expect(request.headers['Authorization'], 'Bearer stale_tok');
+          options: SpotifyWebApiClientOptions(
+            delay: (duration) async {
+              delays.add(duration);
+            },
+            inner: MockClient((request) async {
+              attempts++;
+              expect(request.url.path, '/v1/me/player/devices');
+              if (attempts == 1) {
+                expect(request.headers['Authorization'], 'Bearer stale_tok');
+                return http.Response(
+                  '{"error":{"status":401,"message":"Token expired"}}',
+                  401,
+                );
+              }
+              if (attempts == 2) {
+                expect(request.headers['Authorization'], 'Bearer fresh_tok');
+                return http.Response(
+                  '{"error":{"status":429,"message":"Rate limit"}}',
+                  429,
+                  headers: const <String, String>{'Retry-After': '1'},
+                );
+              }
               return http.Response(
-                '{"error":{"status":401,"message":"Token expired"}}',
-                401,
+                jsonEncode(const <String, dynamic>{
+                  'devices': <Map<String, dynamic>>[
+                    <String, dynamic>{
+                      'id': 'dev_1',
+                      'is_active': true,
+                      'is_private_session': false,
+                      'is_restricted': false,
+                      'name': 'Living Room Speaker',
+                      'type': 'Speaker',
+                      'volume_percent': 65,
+                      'supports_volume': true,
+                    },
+                  ],
+                }),
+                200,
               );
-            }
-            if (attempts == 2) {
-              expect(request.headers['Authorization'], 'Bearer fresh_tok');
-              return http.Response(
-                '{"error":{"status":429,"message":"Rate limit"}}',
-                429,
-                headers: const <String, String>{'Retry-After': '1'},
-              );
-            }
-            return http.Response(
-              jsonEncode(const <String, dynamic>{
-                'devices': <Map<String, dynamic>>[
-                  <String, dynamic>{
-                    'id': 'dev_1',
-                    'is_active': true,
-                    'is_private_session': false,
-                    'is_restricted': false,
-                    'name': 'Living Room Speaker',
-                    'type': 'Speaker',
-                    'volume_percent': 65,
-                    'supports_volume': true,
-                  },
-                ],
-              }),
-              200,
-            );
-          }),
+            }),
+          ),
         );
 
         final response = await api.player.getAUsersAvailableDevices();
-        expect(response.devices, hasLength(1));
+        expect(response, isNotNull);
+        expect(response!.devices, hasLength(1));
         expect(response.devices.first.id, 'dev_1');
         expect(response.devices.first.name, 'Living Room Speaker');
         expect(response.devices.first.volumePercent, 65);
@@ -144,6 +131,27 @@ void main() {
       },
     );
 
+    test('returns null on 204 and empty 200 bodies for nullable player GET '
+        'endpoints', () async {
+      final api = SpotifyPersonalWebApi(
+        tokenProvider: _FakeTokenProvider(({required forceRefresh}) async {
+          return 'tok';
+        }),
+        options: SpotifyWebApiClientOptions(
+          inner: MockClient((request) async {
+            if (request.url.path == '/v1/me/player/devices') {
+              return http.Response('   ', 200);
+            }
+            return http.Response('', 204);
+          }),
+        ),
+      );
+
+      expect(await api.player.getAUsersAvailableDevices(), isNull);
+      expect(await api.player.getQueue(), isNull);
+      api.close();
+    });
+
     test(
       'executes generated unified library endpoints and domain error mapping',
       () async {
@@ -151,24 +159,26 @@ void main() {
           tokenProvider: _FakeTokenProvider(({required forceRefresh}) async {
             return 'tok';
           }),
-          inner: MockClient((request) async {
-            if (request.url.path == '/v1/me/library/contains') {
-              expect(request.method, 'GET');
-              expect(
-                request.url.queryParameters['uris'],
-                'spotify:track:1,spotify:album:2',
+          options: SpotifyWebApiClientOptions(
+            inner: MockClient((request) async {
+              if (request.url.path == '/v1/me/library/contains') {
+                expect(request.method, 'GET');
+                expect(
+                  request.url.queryParameters['uris'],
+                  'spotify:track:1,spotify:album:2',
+                );
+                return http.Response('[true,false]', 200);
+              }
+              if (request.url.path == '/v1/me/library' &&
+                  request.method == 'PUT') {
+                return http.Response('', 200);
+              }
+              return http.Response(
+                '{"error":{"status":400,"message":"Too many URIs"}}',
+                400,
               );
-              return http.Response('[true,false]', 200);
-            }
-            if (request.url.path == '/v1/me/library' &&
-                request.method == 'PUT') {
-              return http.Response('', 200);
-            }
-            return http.Response(
-              '{"error":{"status":400,"message":"Too many URIs"}}',
-              400,
-            );
-          }),
+            }),
+          ),
         );
 
         final contains = await api.library.checkLibraryContains(
@@ -195,20 +205,22 @@ void main() {
           tokenProvider: _FakeTokenProvider(({required forceRefresh}) async {
             return 'tok';
           }),
-          delay: (duration) async {
-            delays.add(duration);
-          },
-          inner: MockClient(
-            (_) async => http.Response(
-              jsonEncode(const <String, dynamic>{
-                'error': <String, dynamic>{
-                  'status': 429,
-                  'message': 'Quota exceeded',
-                  'reason': 'QUOTA_EXCEEDED',
-                },
-              }),
-              429,
-              headers: const <String, String>{'Retry-After': '1'},
+          options: SpotifyWebApiClientOptions(
+            delay: (duration) async {
+              delays.add(duration);
+            },
+            inner: MockClient(
+              (_) async => http.Response(
+                jsonEncode(const <String, dynamic>{
+                  'error': <String, dynamic>{
+                    'status': 429,
+                    'message': 'Quota exceeded',
+                    'reason': 'QUOTA_EXCEEDED',
+                  },
+                }),
+                429,
+                headers: const <String, String>{'Retry-After': '1'},
+              ),
             ),
           ),
         );
@@ -223,30 +235,36 @@ void main() {
       },
     );
 
-    test('does not close caller-provided SpotifyWebApiHttpClient', () {
-      final sharedClient = _TrackingHttpClient(
-        tokenProvider: _FakeTokenProvider(({required forceRefresh}) async {
-          return 'tok';
-        }),
-        inner: MockClient((_) async => http.Response('{}', 200)),
-      );
+    test(
+      'withClient does not close caller-provided SpotifyWebApiHttpClient',
+      () {
+        final sharedClient = _TrackingHttpClient(
+          tokenProvider: _FakeTokenProvider(({required forceRefresh}) async {
+            return 'tok';
+          }),
+          inner: MockClient((_) async => http.Response('{}', 200)),
+        );
 
-      SpotifyPersonalWebApi(httpClient: sharedClient).close();
-      expect(sharedClient.wasClosed, isFalse);
+        SpotifyPersonalWebApi.withClient(sharedClient).close();
+        expect(sharedClient.wasClosed, isFalse);
 
-      sharedClient.close();
-      expect(sharedClient.wasClosed, isTrue);
-    });
+        business.SpotifyBusinessWebApi.withClient(sharedClient).close();
+        expect(sharedClient.wasClosed, isFalse);
+
+        sharedClient.close();
+        expect(sharedClient.wasClosed, isTrue);
+      },
+    );
   });
 
   group('SpotifyBusinessWebApi', () {
-    test(
-      'exposes all 15 Business modular domain clients and Business routes',
-      () async {
-        final api = business.SpotifyBusinessWebApi(
-          tokenProvider: _FakeTokenProvider(({required forceRefresh}) async {
-            return 'biz_tok';
-          }),
+    test('exposes all 15 Business modular domain clients and Business '
+        'routes', () async {
+      final api = business.SpotifyBusinessWebApi(
+        tokenProvider: _FakeTokenProvider(({required forceRefresh}) async {
+          return 'biz_tok';
+        }),
+        options: SpotifyWebApiClientOptions(
           inner: MockClient((request) async {
             expect(request.headers['Authorization'], 'Bearer biz_tok');
             if (request.url.path == '/v1/markets') {
@@ -295,40 +313,40 @@ void main() {
             }
             return http.Response('{}', 200);
           }),
-        );
+        ),
+      );
 
-        expect(business.SpotifyBusinessWebApi.apiVersion, isNotEmpty);
-        expect(business.SpotifyBusinessWebApi.specVersion, '3.0.3');
-        expect(api.albums, isA<business.BusinessAlbumsApi>());
-        expect(api.artists, isA<business.BusinessArtistsApi>());
-        expect(api.audiobooks, isA<business.BusinessAudiobooksApi>());
-        expect(api.categories, isA<business.BusinessCategoriesApi>());
-        expect(api.chapters, isA<business.BusinessChaptersApi>());
-        expect(api.episodes, isA<business.BusinessEpisodesApi>());
-        expect(api.genres, isA<business.BusinessGenresApi>());
-        expect(api.library, isA<business.BusinessLibraryApi>());
-        expect(api.markets, isA<business.BusinessMarketsApi>());
-        expect(api.player, isA<business.BusinessPlayerApi>());
-        expect(api.playlists, isA<business.BusinessPlaylistsApi>());
-        expect(api.search, isA<business.BusinessSearchApi>());
-        expect(api.shows, isA<business.BusinessShowsApi>());
-        expect(api.tracks, isA<business.BusinessTracksApi>());
-        expect(api.users, isA<business.BusinessUsersApi>());
+      expect(business.SpotifyBusinessWebApi.apiVersion, isNotEmpty);
+      expect(business.SpotifyBusinessWebApi.specVersion, '3.0.3');
+      expect(api.albums, isA<business.BusinessAlbumsApi>());
+      expect(api.artists, isA<business.BusinessArtistsApi>());
+      expect(api.audiobooks, isA<business.BusinessAudiobooksApi>());
+      expect(api.categories, isA<business.BusinessCategoriesApi>());
+      expect(api.chapters, isA<business.BusinessChaptersApi>());
+      expect(api.episodes, isA<business.BusinessEpisodesApi>());
+      expect(api.genres, isA<business.BusinessGenresApi>());
+      expect(api.library, isA<business.BusinessLibraryApi>());
+      expect(api.markets, isA<business.BusinessMarketsApi>());
+      expect(api.player, isA<business.BusinessPlayerApi>());
+      expect(api.playlists, isA<business.BusinessPlaylistsApi>());
+      expect(api.search, isA<business.BusinessSearchApi>());
+      expect(api.shows, isA<business.BusinessShowsApi>());
+      expect(api.tracks, isA<business.BusinessTracksApi>());
+      expect(api.users, isA<business.BusinessUsersApi>());
 
-        final markets = await api.markets.getAvailableMarkets();
-        expect(markets.markets, const <String>['US', 'DE', 'JP']);
+      final markets = await api.markets.getAvailableMarkets();
+      expect(markets.markets, const <String>['US', 'DE', 'JP']);
 
-        final categories = await api.categories.getCategories();
-        expect(categories.categories.items.single.id, 'pop');
+      final categories = await api.categories.getCategories();
+      expect(categories.categories.items.single.id, 'pop');
 
-        // Verify Business-tier response fields (email/country/product) exist.
-        final me = await api.users.getCurrentUsersProfile();
-        expect(me.email, 'biz@example.com');
-        expect(me.country, 'DE');
-        expect(me.product, 'premium');
+      // Verify Business-tier response fields (email/country/product) exist.
+      final me = await api.users.getCurrentUsersProfile();
+      expect(me.email, 'biz@example.com');
+      expect(me.country, 'DE');
+      expect(me.product, 'premium');
 
-        api.close();
-      },
-    );
+      api.close();
+    });
   });
 }

@@ -40,29 +40,20 @@ class AudioAnalysisObjectMeta {
       _$AudioAnalysisObjectMetaFromJson(json);
 
   /// The version of the Analyzer used to analyze this track.
-  @JsonKey(
-    name: "analyzer_version",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "analyzer_version", includeIfNull: false)
   final String? analyzerVersion;
 
   /// The platform used to read the track's audio data.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? platform;
 
   /// A detailed status code for this track. If analysis data is missing, this code may explain why.
-  @JsonKey(
-    name: "detailed_status",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "detailed_status", includeIfNull: false)
   final String? detailedStatus;
 
   /// The return code of the analyzer process. 0 if successful, 1 if any errors occurred.
   @JsonKey(
     name: "status_code",
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: AudioAnalysisObjectMeta._read_statusCode,
     toJson: AudioAnalysisObjectMeta._write_statusCode,
@@ -71,7 +62,6 @@ class AudioAnalysisObjectMeta {
 
   /// The Unix timestamp (in seconds) at which this track was analyzed.
   @JsonKey(
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: AudioAnalysisObjectMeta._read_timestamp,
     toJson: AudioAnalysisObjectMeta._write_timestamp,
@@ -79,11 +69,11 @@ class AudioAnalysisObjectMeta {
   final int? timestamp;
 
   /// The amount of time taken to analyze this track.
-  @JsonKey(name: "analysis_time", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "analysis_time", includeIfNull: false)
   final num? analysisTime;
 
   /// The method used to read the track's audio data.
-  @JsonKey(name: "input_process", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "input_process", includeIfNull: false)
   final String? inputProcess;
 
   static const _knownKeys = <String>{

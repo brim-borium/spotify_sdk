@@ -29,7 +29,7 @@ class TransferAUsersPlaybackRequest {
   final List<String> deviceIds;
 
   /// **true**: ensure playback happens on new device.<br/>**false** or not provided: keep the current playback state.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final bool? play;
 
   static const _knownKeys = <String>{"device_ids", "play"};

@@ -49,63 +49,43 @@ class DisallowsObject {
       _$DisallowsObjectFromJson(json);
 
   /// Interrupting playback. Optional field.
-  @JsonKey(
-    name: "interrupting_playback",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "interrupting_playback", includeIfNull: false)
   final bool? interruptingPlayback;
 
   /// Pausing. Optional field.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final bool? pausing;
 
   /// Resuming. Optional field.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final bool? resuming;
 
   /// Seeking playback location. Optional field.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final bool? seeking;
 
   /// Skipping to the next context. Optional field.
-  @JsonKey(name: "skipping_next", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "skipping_next", includeIfNull: false)
   final bool? skippingNext;
 
   /// Skipping to the previous context. Optional field.
-  @JsonKey(name: "skipping_prev", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "skipping_prev", includeIfNull: false)
   final bool? skippingPrev;
 
   /// Toggling repeat context flag. Optional field.
-  @JsonKey(
-    name: "toggling_repeat_context",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "toggling_repeat_context", includeIfNull: false)
   final bool? togglingRepeatContext;
 
   /// Toggling shuffle flag. Optional field.
-  @JsonKey(
-    name: "toggling_shuffle",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "toggling_shuffle", includeIfNull: false)
   final bool? togglingShuffle;
 
   /// Toggling repeat track flag. Optional field.
-  @JsonKey(
-    name: "toggling_repeat_track",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "toggling_repeat_track", includeIfNull: false)
   final bool? togglingRepeatTrack;
 
   /// Transfering playback between devices. Optional field.
-  @JsonKey(
-    name: "transferring_playback",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "transferring_playback", includeIfNull: false)
   final bool? transferringPlayback;
 
   static const _knownKeys = <String>{

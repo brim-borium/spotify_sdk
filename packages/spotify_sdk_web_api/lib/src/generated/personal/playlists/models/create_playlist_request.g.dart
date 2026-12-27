@@ -12,12 +12,7 @@ CreatePlaylistRequest _$CreatePlaylistRequestFromJson(
   $checkKeys(
     json,
     requiredKeys: const ['name'],
-    disallowNullValues: const [
-      'name',
-      'public',
-      'collaborative',
-      'description',
-    ],
+    disallowNullValues: const ['name'],
   );
   return CreatePlaylistRequest(
     name: json['name'] as String,

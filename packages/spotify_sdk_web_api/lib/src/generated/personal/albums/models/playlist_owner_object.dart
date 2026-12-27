@@ -40,20 +40,19 @@ class PlaylistOwnerObject {
       _$PlaylistOwnerObjectFromJson(json);
 
   /// Known public external URLs for this user.
-  @JsonKey(name: "external_urls", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "external_urls", includeIfNull: false)
   final ExternalUrlObject? externalUrls;
 
   /// A link to the Web API endpoint for this user.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? href;
 
   /// The [Spotify user ID](/documentation/web-api/concepts/spotify-uris-ids) for this user.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? id;
 
   /// The object type.
   @JsonKey(
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: PlaylistOwnerObject._read_type,
     toJson: PlaylistOwnerObject._write_type,
@@ -61,7 +60,7 @@ class PlaylistOwnerObject {
   final PlaylistUserObjectType? type;
 
   /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for this user.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? uri;
 
   /// The name displayed on the user's profile. `null` if not available.

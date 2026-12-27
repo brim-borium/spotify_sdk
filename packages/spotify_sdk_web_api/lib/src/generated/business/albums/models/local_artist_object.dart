@@ -28,7 +28,7 @@ class LocalArtistObject {
   factory LocalArtistObject.fromJson(Map<String, Object?> json) =>
       _$LocalArtistObjectFromJson(json);
 
-  @JsonKey(name: "external_urls", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "external_urls", includeIfNull: false)
   final ExternalUrlObject? externalUrls;
 
   @JsonKey(includeIfNull: false)
@@ -41,7 +41,6 @@ class LocalArtistObject {
   final String? name;
 
   @JsonKey(
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: LocalArtistObject._read_type,
     toJson: LocalArtistObject._write_type,

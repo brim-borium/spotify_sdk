@@ -27,7 +27,6 @@ class AlbumRestrictionObject {
   /// Albums may be restricted by market, subscription type, or explicit-content settings. `age_verification_required` means age verification is needed; `payment_required` means payment is needed to play the album.
   /// Additional reasons may be added in the future.
   @JsonKey(
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: AlbumRestrictionObject._read_reason,
     toJson: AlbumRestrictionObject._write_reason,

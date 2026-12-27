@@ -25,11 +25,11 @@ class CursorObject {
       _$CursorObjectFromJson(json);
 
   /// The cursor to use as key to find the next page of items.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? after;
 
   /// The cursor to use as key to find the previous page of items.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? before;
 
   static const _knownKeys = <String>{"after", "before"};

@@ -28,15 +28,15 @@ class ExternalIdObject {
       _$ExternalIdObjectFromJson(json);
 
   /// [International Standard Recording Code](http://en.wikipedia.org/wiki/International_Standard_Recording_Code)
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? isrc;
 
   /// [International Article Number](http://en.wikipedia.org/wiki/International_Article_Number_%28EAN%29)
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? ean;
 
   /// [Universal Product Code](http://en.wikipedia.org/wiki/Universal_Product_Code)
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? upc;
 
   static const _knownKeys = <String>{"isrc", "ean", "upc"};

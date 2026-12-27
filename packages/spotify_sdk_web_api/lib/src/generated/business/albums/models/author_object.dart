@@ -22,7 +22,7 @@ class AuthorObject {
       _$AuthorObjectFromJson(json);
 
   /// The name of the author.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? name;
 
   static const _knownKeys = <String>{"name"};

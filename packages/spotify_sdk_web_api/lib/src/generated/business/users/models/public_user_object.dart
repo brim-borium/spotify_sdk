@@ -52,29 +52,28 @@ class PublicUserObject {
   final String? displayName;
 
   /// Known public external URLs for this user.
-  @JsonKey(name: "external_urls", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "external_urls", includeIfNull: false)
   final ExternalUrlObject? externalUrls;
 
   /// Information about the followers of this user.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   @Deprecated('Deprecated in the API specification.')
   final FollowersObject? followers;
 
   /// A link to the Web API endpoint for this user.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? href;
 
   /// The [Spotify user ID](/documentation/web-api/concepts/spotify-uris-ids) for this user.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? id;
 
   /// The user's profile image.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final List<ImageObject>? images;
 
   /// The object type.
   @JsonKey(
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: PublicUserObject._read_type,
     toJson: PublicUserObject._write_type,
@@ -82,7 +81,7 @@ class PublicUserObject {
   final PublicUserObjectType? type;
 
   /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for this user.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final String? uri;
 
   static const _knownKeys = <String>{

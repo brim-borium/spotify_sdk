@@ -41,15 +41,19 @@ class CurrentlyPlayingItemObject {
   });
 
   factory CurrentlyPlayingItemObject.fromJson(Map<String, Object?> json) =>
-      _$CurrentlyPlayingItemObjectFromJson(json);
+      _$CurrentlyPlayingItemObjectFromJson({
+        for (final entry in json.entries)
+          if ((entry.value != null ||
+              !const <String>{"item"}.contains(entry.key)))
+            entry.key: entry.value,
+      });
 
   /// A Context Object. Can be `null`.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final ContextObject? context;
 
   /// Unix Millisecond Timestamp when playback state was last changed (play, pause, skip, scrub, new song, etc.).
   @JsonKey(
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: CurrentlyPlayingItemObject._read_timestamp,
     toJson: CurrentlyPlayingItemObject._write_timestamp,
@@ -66,7 +70,7 @@ class CurrentlyPlayingItemObject {
   final int? progressMs;
 
   /// If something is currently playing, return `true`.
-  @JsonKey(name: "is_playing", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "is_playing", includeIfNull: false)
   final bool? isPlaying;
 
   /// The currently playing track or episode. Can be `null`.
@@ -78,15 +82,11 @@ class CurrentlyPlayingItemObject {
   final CurrentlyPlayingContextObjectItem? item;
 
   /// The object type of the currently playing item. Can be one of `track`, `episode`, `ad` or `unknown`.
-  @JsonKey(
-    name: "currently_playing_type",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "currently_playing_type", includeIfNull: false)
   final String? currentlyPlayingType;
 
   /// Allows to update the user interface based on which playback actions are available within the current context.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final CurrentlyPlayingContextObjectActions? actions;
 
   static const _knownKeys = <String>{

@@ -39,17 +39,13 @@ class LocalAlbumObject {
   @JsonKey(name: "album_type", includeIfNull: false)
   final String? albumType;
 
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final List<LocalArtistObject>? artists;
 
-  @JsonKey(
-    name: "available_markets",
-    disallowNullValue: true,
-    includeIfNull: false,
-  )
+  @JsonKey(name: "available_markets", includeIfNull: false)
   final List<String>? availableMarkets;
 
-  @JsonKey(name: "external_urls", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "external_urls", includeIfNull: false)
   final ExternalUrlObject? externalUrls;
 
   @JsonKey(includeIfNull: false)
@@ -61,7 +57,7 @@ class LocalAlbumObject {
   @JsonKey(includeIfNull: false)
   final String? name;
 
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final List<ImageObject>? images;
 
   @JsonKey(name: "release_date", includeIfNull: false)
@@ -71,7 +67,6 @@ class LocalAlbumObject {
   final String? releaseDatePrecision;
 
   @JsonKey(
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: LocalAlbumObject._read_type,
     toJson: LocalAlbumObject._write_type,

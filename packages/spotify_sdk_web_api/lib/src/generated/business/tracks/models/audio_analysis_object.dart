@@ -42,30 +42,30 @@ class AudioAnalysisObject {
   factory AudioAnalysisObject.fromJson(Map<String, Object?> json) =>
       _$AudioAnalysisObjectFromJson(json);
 
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final AudioAnalysisObjectMeta? meta;
 
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final AudioAnalysisObjectTrack? track;
 
   /// The time intervals of the bars throughout the track. A bar (or measure) is a segment of time defined as a given number of beats.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final List<TimeIntervalObject>? bars;
 
   /// The time intervals of beats throughout the track. A beat is the basic time unit of a piece of music; for example, each tick of a metronome. Beats are typically multiples of tatums.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final List<TimeIntervalObject>? beats;
 
   /// Sections are defined by large variations in rhythm or timbre, e.g. chorus, verse, bridge, guitar solo, etc. Each section contains its own descriptions of tempo, key, mode, time_signature, and loudness.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final List<SectionObject>? sections;
 
   /// Each segment contains a roughly conisistent sound throughout its duration.
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final List<SegmentObject>? segments;
 
   /// A tatum represents the lowest regular pulse train that a listener intuitively infers from the timing of perceived musical events (segments).
-  @JsonKey(disallowNullValue: true, includeIfNull: false)
+  @JsonKey(includeIfNull: false)
   final List<TimeIntervalObject>? tatums;
 
   static const _knownKeys = <String>{

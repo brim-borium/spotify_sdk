@@ -25,13 +25,12 @@ class ResumePointObject {
       _$ResumePointObjectFromJson(json);
 
   /// Whether or not the episode has been fully played by the user.
-  @JsonKey(name: "fully_played", disallowNullValue: true, includeIfNull: false)
+  @JsonKey(name: "fully_played", includeIfNull: false)
   final bool? fullyPlayed;
 
   /// The user's most recent position in the episode in milliseconds.
   @JsonKey(
     name: "resume_position_ms",
-    disallowNullValue: true,
     includeIfNull: false,
     fromJson: ResumePointObject._read_resumePositionMs,
     toJson: ResumePointObject._write_resumePositionMs,
