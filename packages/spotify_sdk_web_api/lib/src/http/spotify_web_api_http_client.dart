@@ -120,6 +120,10 @@ class SpotifyWebApiHttpClient extends http.BaseClient {
   final http.Client _inner;
   final bool _ownsInner;
   final Future<void> Function(Duration duration) _delay;
+  Future<String>? _inFlightRefresh;
+  String? _inFlightRefreshFailedToken;
+  String? _lastRefreshedFromToken;
+  String? _lastRefreshedToken;
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
@@ -151,11 +155,21 @@ class SpotifyWebApiHttpClient extends http.BaseClient {
       }
 
       if (response.statusCode == 401 && !hasRetriedAuth) {
-        // Drain the 401 response body to release the underlying connection
-        // before refreshing the token and retrying once.
-        await response.stream.drain<void>();
+        final body = await response.stream.bytesToString();
         hasRetriedAuth = true;
-        accessToken = await _fetchAccessToken(forceRefresh: true);
+        final failedToken = accessToken;
+        final refreshedToken = await _refreshAccessToken(
+          failedToken: failedToken,
+        );
+        if (refreshedToken == failedToken) {
+          throw SpotifyException.fromHttpResponse(
+            statusCode: response.statusCode,
+            body: body,
+            headers: response.headers,
+            domain: errorDomain,
+          );
+        }
+        accessToken = refreshedToken;
         continue;
       }
 
@@ -205,6 +219,46 @@ class SpotifyWebApiHttpClient extends http.BaseClient {
         headers: response.headers,
         domain: errorDomain,
       );
+    }
+  }
+
+  /// Performs a client-side single-flight token refresh for [failedToken].
+  ///
+  /// - If another request already refreshed [failedToken] to a newer token,
+  ///   reuses that token immediately without triggering a redundant refresh.
+  /// - If a refresh for [failedToken] is already in flight, awaits the shared
+  ///   future so concurrent `401` responses coalesce onto a single refresh.
+  Future<String> _refreshAccessToken({required String failedToken}) async {
+    if (_lastRefreshedFromToken == failedToken &&
+        _lastRefreshedToken != null &&
+        _lastRefreshedToken != failedToken) {
+      return _lastRefreshedToken!;
+    }
+
+    final existing = _inFlightRefresh;
+    if (existing != null) {
+      final refreshed = await existing;
+      if (_inFlightRefreshFailedToken == failedToken ||
+          refreshed != failedToken) {
+        return refreshed;
+      }
+    }
+
+    final refreshFuture = _fetchAccessToken(forceRefresh: true);
+    _inFlightRefresh = refreshFuture;
+    _inFlightRefreshFailedToken = failedToken;
+    try {
+      final refreshed = await refreshFuture;
+      if (refreshed != failedToken) {
+        _lastRefreshedFromToken = failedToken;
+        _lastRefreshedToken = refreshed;
+      }
+      return refreshed;
+    } finally {
+      if (identical(_inFlightRefresh, refreshFuture)) {
+        _inFlightRefresh = null;
+        _inFlightRefreshFailedToken = null;
+      }
     }
   }
 

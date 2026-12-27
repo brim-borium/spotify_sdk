@@ -9,15 +9,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 PACKAGES=()
-for pkg_dir in "$REPO_ROOT"/packages/*; do
-  [ -d "$pkg_dir" ] || continue
-  pubspec="$pkg_dir/pubspec.yaml"
-  [ -f "$pubspec" ] || continue
-  if grep -Eq '^[[:space:]]*publish_to:[[:space:]]*["'\'']?none["'\'']?[[:space:]]*$' "$pubspec"; then
-    continue
-  fi
-  PACKAGES+=("packages/$(basename "$pkg_dir")")
-done
+while IFS= read -r pkg; do
+  [ -n "$pkg" ] && PACKAGES+=("$pkg")
+done < <("$SCRIPT_DIR/list_publishable_packages.sh")
 
 if [ "${#PACKAGES[@]}" -eq 0 ]; then
   echo "Error: No publishable packages discovered under packages/." >&2

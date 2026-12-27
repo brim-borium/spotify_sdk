@@ -80,11 +80,8 @@ jobs:
           echo "| Package | Coverage % | Hit / Total Lines | Status |" >> coverage_report.md
           echo "| :--- | :---: | :---: | :---: |" >> coverage_report.md
 
-          for pkg in packages/*; do
-            [ -f "$pkg/pubspec.yaml" ] || continue
-            if grep -Eq '^[[:space:]]*publish_to:[[:space:]]*["'\'']?none["'\'']?[[:space:]]*$' "$pkg/pubspec.yaml"; then
-              continue
-            fi
+          while IFS= read -r pkg; do
+            [ -n "$pkg" ] || continue
             lcov_file="$pkg/coverage/lcov.info"
             pkg_name=$(basename "$pkg")
             if [ -f "$lcov_file" ]; then
@@ -100,7 +97,7 @@ jobs:
             elif [ -d "$pkg/test" ]; then
               echo "| \`$pkg_name\` | *N/A* | - | ⚪ Skipped |" >> coverage_report.md
             fi
-          done
+          done < <(.github/scripts/list_publishable_packages.sh)
 
           # Output summary directly into GitHub Actions Run Summary tab
           cat coverage_report.md >> $GITHUB_STEP_SUMMARY

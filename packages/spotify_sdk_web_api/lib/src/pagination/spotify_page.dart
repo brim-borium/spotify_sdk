@@ -2,8 +2,8 @@ import 'package:http/http.dart' as http;
 import 'package:spotify_sdk_auth/exceptions.dart';
 import 'package:spotify_sdk_web_api/src/pagination/pagination_helpers.dart';
 
-/// Callback that fetches a subsequent or previous page from [uri].
-typedef SpotifyPageFetcher<P> = Future<P> Function(Uri uri);
+export 'package:spotify_sdk_web_api/src/pagination/pagination_helpers.dart'
+    show SpotifyPageFetcher;
 
 /// Generic offset-based paging container matching Spotify Web API paging
 /// objects (`href`, `limit`, `next`, `offset`, `previous`, `total`, `items`).
@@ -48,18 +48,18 @@ class SpotifyPage<T> {
       skipNullItems: skipNullItems,
     );
 
-    final effectiveFetcher =
-        fetchPage ??
-        (client == null
-            ? null
-            : (uri) => SpotifyPage.fetch<T>(
-                client: client,
-                uri: uri,
-                itemFromJson: itemFromJson,
-                envelopeKey: envelopeKey,
-                skipNullItems: skipNullItems,
-                errorDomain: errorDomain,
-              ));
+    final effectiveFetcher = resolvePageFetcher<SpotifyPage<T>>(
+      client: client,
+      fetchPage: fetchPage,
+      fetchWithClient: (httpClient, uri) => SpotifyPage.fetch<T>(
+        client: httpClient,
+        uri: uri,
+        itemFromJson: itemFromJson,
+        envelopeKey: envelopeKey,
+        skipNullItems: skipNullItems,
+        errorDomain: errorDomain,
+      ),
+    );
 
     return SpotifyPage<T>(
       items: items,
@@ -137,76 +137,42 @@ class SpotifyPage<T> {
   /// Fetches the next page of items, or returns `null` when [hasNext] is
   /// `false`.
   ///
-  /// Throws a [StateError] if neither a bound page fetcher nor an explicit
-  /// [fetchPage] callback was provided.
-  Future<SpotifyPage<T>?> next({
-    SpotifyPageFetcher<SpotifyPage<T>>? fetchPage,
-  }) async {
-    final target = nextUri;
-    if (target == null) {
-      return null;
-    }
-    final fetcher = fetchPage ?? _fetchPage;
-    if (fetcher == null) {
-      throw StateError(
-        'Cannot fetch next SpotifyPage: no fetchPage callback or http.Client '
-        'was provided.',
-      );
-    }
-    return await fetcher(target);
-  }
+  /// Throws a [StateError] if no page fetcher or [http.Client] was bound.
+  Future<SpotifyPage<T>?> next() => fetchRelativePage<SpotifyPage<T>>(
+    target: nextUri,
+    fetcher: _fetchPage,
+    direction: 'next',
+    typeName: 'SpotifyPage',
+  );
 
   /// Fetches the previous page of items, or returns `null` when [hasPrevious]
   /// is `false`.
   ///
-  /// Throws a [StateError] if neither a bound page fetcher nor an explicit
-  /// [fetchPage] callback was provided.
-  Future<SpotifyPage<T>?> previous({
-    SpotifyPageFetcher<SpotifyPage<T>>? fetchPage,
-  }) async {
-    final target = previousUri;
-    if (target == null) {
-      return null;
-    }
-    final fetcher = fetchPage ?? _fetchPage;
-    if (fetcher == null) {
-      throw StateError(
-        'Cannot fetch previous SpotifyPage: no fetchPage callback or '
-        'http.Client was provided.',
-      );
-    }
-    return await fetcher(target);
-  }
+  /// Throws a [StateError] if no page fetcher or [http.Client] was bound.
+  Future<SpotifyPage<T>?> previous() => fetchRelativePage<SpotifyPage<T>>(
+    target: previousUri,
+    fetcher: _fetchPage,
+    direction: 'previous',
+    typeName: 'SpotifyPage',
+  );
 
   /// Lazily yields this page followed by each subsequent page until [hasNext]
   /// is `false`.
   ///
   /// Guards against repeated `next` URIs to prevent infinite pagination loops.
-  Stream<SpotifyPage<T>> pages({
-    SpotifyPageFetcher<SpotifyPage<T>>? fetchPage,
-  }) async* {
-    final visited = <Uri>{?href};
-    SpotifyPage<T>? current = this;
-
-    while (current != null) {
-      yield current;
-      final nextTarget = current.nextUri;
-      if (nextTarget == null || !visited.add(nextTarget)) {
-        break;
-      }
-      current = await current.next(fetchPage: fetchPage);
-    }
-  }
+  Stream<SpotifyPage<T>> pages() => streamPages<SpotifyPage<T>>(
+    initial: this,
+    hrefOf: (page) => page.href,
+    nextUriOf: (page) => page.nextUri,
+    fetchNext: (page) => page.next(),
+  );
 
   /// Lazily yields every item from this page and all subsequent pages.
   ///
   /// Stops fetching additional pages immediately if the consumer cancels the
   /// stream (for example with `.take(n)`).
-  Stream<T> all({SpotifyPageFetcher<SpotifyPage<T>>? fetchPage}) async* {
-    await for (final page in pages(fetchPage: fetchPage)) {
-      for (final item in page.items) {
-        yield item;
-      }
-    }
-  }
+  Stream<T> all() => streamAllPageItems<T, SpotifyPage<T>>(
+    pages: pages(),
+    itemsOf: (page) => page.items,
+  );
 }

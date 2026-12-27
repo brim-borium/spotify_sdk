@@ -373,6 +373,139 @@ void main() {
           expect(tokenRefreshCalls, 1);
         },
       );
+
+      test('coalesces concurrent 401 refreshes client-side even for custom '
+          'providers without internal locks', () async {
+        var currentToken = 'stale_token';
+        var refreshCalls = 0;
+        final provider = _FakeTokenProvider(({required forceRefresh}) async {
+          if (forceRefresh) {
+            refreshCalls++;
+            await Future<void>.delayed(const Duration(milliseconds: 15));
+            currentToken = 'fresh_token';
+          }
+          return currentToken;
+        });
+
+        final client = SpotifyWebApiHttpClient(
+          tokenProvider: provider,
+          inner: MockClient((request) async {
+            if (request.headers['Authorization'] == 'Bearer stale_token') {
+              return http.Response(
+                '{"error":{"status":401,"message":"Token expired"}}',
+                401,
+              );
+            }
+            return http.Response('{"ok":true}', 200);
+          }),
+        );
+
+        final responses = await Future.wait<http.Response>(
+          <Future<http.Response>>[
+            client.get(Uri.https('api.spotify.com', '/v1/me')),
+            client.get(Uri.https('api.spotify.com', '/v1/me/player')),
+            client.get(Uri.https('api.spotify.com', '/v1/me/tracks')),
+          ],
+        );
+
+        expect(responses.every((r) => r.statusCode == 200), isTrue);
+        expect(refreshCalls, 1);
+      });
+
+      test('reuses newly refreshed token for staggered 401s without a second '
+          'refresh', () async {
+        var currentToken = 'stale_token';
+        var refreshCalls = 0;
+        final provider = _FakeTokenProvider(({required forceRefresh}) async {
+          if (forceRefresh) {
+            refreshCalls++;
+            currentToken = 'fresh_token';
+          }
+          return currentToken;
+        });
+
+        final slow401Gate = Completer<void>();
+        final fastRefreshedGate = Completer<void>();
+
+        final client = SpotifyWebApiHttpClient(
+          tokenProvider: provider,
+          inner: MockClient((request) async {
+            final auth = request.headers['Authorization'];
+            if (request.url.path == '/v1/slow' &&
+                auth == 'Bearer stale_token') {
+              // Hold Request B's 401 until Request A has already refreshed
+              // and succeeded with fresh_token.
+              await slow401Gate.future;
+              return http.Response(
+                '{"error":{"status":401,"message":"Token expired"}}',
+                401,
+              );
+            }
+            if (auth == 'Bearer stale_token') {
+              return http.Response(
+                '{"error":{"status":401,"message":"Token expired"}}',
+                401,
+              );
+            }
+            if (request.url.path == '/v1/fast' &&
+                !fastRefreshedGate.isCompleted) {
+              fastRefreshedGate.complete();
+            }
+            return http.Response('{"ok":true}', 200);
+          }),
+        );
+
+        final slowFuture = client.get(Uri.https('api.spotify.com', '/v1/slow'));
+        final fastFuture = client.get(Uri.https('api.spotify.com', '/v1/fast'));
+
+        await fastRefreshedGate.future;
+        slow401Gate.complete();
+
+        final responses = await Future.wait<http.Response>(
+          <Future<http.Response>>[fastFuture, slowFuture],
+        );
+
+        expect(responses[0].statusCode, 200);
+        expect(responses[1].statusCode, 200);
+        expect(refreshCalls, 1);
+      });
+
+      test(
+        'throws SpotifyAuthenticationException immediately without duplicate '
+        'request when forceRefresh returns the same rejected token',
+        () async {
+          final provider = _FakeTokenProvider(({required forceRefresh}) async {
+            return 'static_external_token';
+          });
+
+          var attempts = 0;
+          final client = SpotifyWebApiHttpClient(
+            tokenProvider: provider,
+            throwOnError: false,
+            inner: MockClient((_) async {
+              attempts++;
+              return http.Response(
+                '{"error":{"status":401,"message":"The access token expired"}}',
+                401,
+              );
+            }),
+          );
+
+          await expectLater(
+            client.get(Uri.https('api.spotify.com', '/v1/me')),
+            throwsA(
+              isA<SpotifyAuthenticationException>().having(
+                (e) => e.message,
+                'message',
+                'The access token expired',
+              ),
+            ),
+          );
+
+          expect(attempts, 1);
+          expect(provider.forceRefreshCalls, const <bool>[false, true]);
+        },
+      );
     });
 
     group('HTTP 429 rate limit & quota handling', () {

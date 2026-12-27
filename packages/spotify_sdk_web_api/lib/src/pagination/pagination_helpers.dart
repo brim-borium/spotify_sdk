@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:spotify_sdk_auth/exceptions.dart';
 
+/// Callback that fetches a subsequent or previous page from [uri].
+typedef SpotifyPageFetcher<P> = Future<P> Function(Uri uri);
+
 /// Shared JSON and HTTP helpers for Spotify Web API paging containers.
 Map<String, dynamic> extractPagingObject(
   Map<String, dynamic> json, {
@@ -107,4 +110,66 @@ Future<Map<String, dynamic>> fetchJsonObject({
     );
   }
   return decoded;
+}
+
+/// Resolves an explicit [fetchPage] callback or binds one backed by [client].
+SpotifyPageFetcher<P>? resolvePageFetcher<P>({
+  required http.Client? client,
+  required SpotifyPageFetcher<P>? fetchPage,
+  required Future<P> Function(http.Client client, Uri uri) fetchWithClient,
+}) =>
+    fetchPage ??
+    (client == null ? null : (uri) => fetchWithClient(client, uri));
+
+/// Fetches a relative page at [target] using [fetcher], returning `null` when
+/// [target] is absent and throwing a [StateError] when [fetcher] is missing.
+Future<P?> fetchRelativePage<P>({
+  required Uri? target,
+  required SpotifyPageFetcher<P>? fetcher,
+  required String direction,
+  required String typeName,
+}) async {
+  if (target == null) {
+    return null;
+  }
+  if (fetcher == null) {
+    throw StateError(
+      'Cannot fetch $direction $typeName: no fetchPage callback or http.Client '
+      'was provided.',
+    );
+  }
+  return await fetcher(target);
+}
+
+/// Lazily streams [initial] followed by each subsequent page until `nextUri`
+/// is `null` or repeats a previously visited URI.
+Stream<P> streamPages<P>({
+  required P initial,
+  required Uri? Function(P page) hrefOf,
+  required Uri? Function(P page) nextUriOf,
+  required Future<P?> Function(P page) fetchNext,
+}) async* {
+  final visited = <Uri>{?hrefOf(initial)};
+  P? current = initial;
+
+  while (current != null) {
+    yield current;
+    final nextTarget = nextUriOf(current);
+    if (nextTarget == null || !visited.add(nextTarget)) {
+      break;
+    }
+    current = await fetchNext(current);
+  }
+}
+
+/// Lazily streams every item yielded across [pages].
+Stream<T> streamAllPageItems<T, P>({
+  required Stream<P> pages,
+  required List<T> Function(P page) itemsOf,
+}) async* {
+  await for (final page in pages) {
+    for (final item in itemsOf(page)) {
+      yield item;
+    }
+  }
 }
