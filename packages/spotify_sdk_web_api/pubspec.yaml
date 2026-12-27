@@ -1,0 +1,25 @@
+name: spotify_sdk_web_api
+description: Pure-Dart, WASM-compatible Spotify Web API HTTP transport with automatic OAuth token refresh, 429 Retry-After backoff, and pagination helpers.
+version: 5.0.0-rc.0
+homepage: https://github.com/brim-borium/spotify_sdk
+repository: https://github.com/brim-borium/spotify_sdk/tree/main/packages/spotify_sdk_web_api
+issue_tracker: https://github.com/brim-borium/spotify_sdk/issues
+topics:
+  - spotify
+  - web-api
+  - http
+  - sdk
+  - api-client
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  http: ^1.7.0
+  spotify_sdk_auth: ^5.0.0-rc.0
+
+dev_dependencies:
+  coverage: ^1.15.0
+  test: ^1.29.0
+  very_good_analysis: ^11.1.0

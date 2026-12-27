@@ -115,6 +115,15 @@ class SpotifySdk {
     prefersEphemeralSession: prefersEphemeralSession,
   );
 
+  /// Returns the active [SpotifyAccessTokenProvider] backed by the current
+  /// [SpotifySdkPlatform] instance.
+  ///
+  /// Pass this directly to `SpotifyWebApiHttpClient` (or generated clients in
+  /// `spotify_sdk_web_api`) to share the active PKCE session and single-flight
+  /// `401` token refresh without duplicating OAuth flows.
+  static SpotifyAccessTokenProvider get accessTokenProvider =>
+      SpotifySdkPlatform.instance;
+
   /// Returns a valid Spotify access token from the active PKCE session,
   /// transparently refreshing an expired token when a refresh token is
   /// available.

@@ -376,6 +376,14 @@ void main() {
       expect(mockPlatform.calls, contains('authorize'));
     });
 
+    test('accessTokenProvider exposes current platform instance', () async {
+      final provider = SpotifySdk.accessTokenProvider;
+      expect(provider, same(mockPlatform));
+      final token = await provider.getValidAccessToken(forceRefresh: true);
+      expect(token, 'mock_valid_token');
+      expect(mockPlatform.calls, contains('getValidAccessToken'));
+    });
+
     test('getValidAccessToken delegates to platform', () async {
       final token = await SpotifySdk.getValidAccessToken(forceRefresh: true);
       expect(token, 'mock_valid_token');
