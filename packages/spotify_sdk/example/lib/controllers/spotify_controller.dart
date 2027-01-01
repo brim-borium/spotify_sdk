@@ -5,14 +5,28 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:logger/logger.dart';
 import 'package:spotify_sdk/spotify_sdk.dart';
 import 'package:spotify_sdk_example/models/status_log_entry.dart';
+import 'package:spotify_sdk_web_api/spotify_sdk_web_api.dart';
 
-/// State Controller that wraps [SpotifySdk] calls and stream providers.
+/// State Controller that wraps [SpotifySdk] calls, stream providers, and the
+/// first-party [SpotifyPersonalWebApi] client sharing
+/// [SpotifySdk.accessTokenProvider].
 class SpotifyController extends ChangeNotifier {
   /// Creates a [SpotifyController].
-  new() {
+  ///
+  /// Supply [webApi] to inject a custom [SpotifyPersonalWebApi] (for example in
+  /// unit tests); otherwise creates one backed by
+  /// [SpotifySdk.accessTokenProvider].
+  new({SpotifyPersonalWebApi? webApi})
+    : _webApi =
+          webApi ??
+          SpotifyPersonalWebApi(tokenProvider: SpotifySdk.accessTokenProvider),
+      _ownsWebApi = webApi == null {
     _initConnectionLogging();
     _initPlayerStateListening();
   }
+
+  final SpotifyPersonalWebApi _webApi;
+  final bool _ownsWebApi;
 
   final Logger _logger = Logger(
     printer: PrettyPrinter(methodCount: 0, errorMethodCount: 2),
@@ -44,6 +58,13 @@ class SpotifyController extends ChangeNotifier {
   List<ContentItem> _contentItems = const [];
   final List<({String title, List<ContentItem> items})> _contentHistory = [];
   String? _currentContentTitle;
+  bool _isWebApiLoading = false;
+  PrivateUserObject? _webApiProfile;
+  SpotifyPage<SimplifiedPlaylistObject>? _webApiPlaylistsPage;
+  final List<SimplifiedPlaylistObject> _webApiPlaylists = [];
+  bool _hasLoadedWebApiPlaylists = false;
+  List<TrackObject> _webApiSearchTracks = const [];
+  String? _lastWebApiSearchQuery;
   final List<StatusLogEntry> _logs = [];
 
   StreamSubscription<ConnectionStatus>? _connectionSubscription;
@@ -176,6 +197,31 @@ class SpotifyController extends ChangeNotifier {
 
   /// Breadcrumb title of the current content list, if any.
   String? get currentContentTitle => _currentContentTitle;
+
+  /// Whether a `SpotifyPersonalWebApi` request is currently in flight.
+  bool get isWebApiLoading => _isWebApiLoading;
+
+  /// Current user's profile fetched via `SpotifyPersonalWebApi.users`.
+  PrivateUserObject? get webApiProfile => _webApiProfile;
+
+  /// Playlists loaded via `SpotifyPersonalWebApi.playlists` + `api.paginate`.
+  List<SimplifiedPlaylistObject> get webApiPlaylists =>
+      List.unmodifiable(_webApiPlaylists);
+
+  /// Total playlist count reported by Spotify for the current paging sequence.
+  int? get webApiPlaylistsTotal => _webApiPlaylistsPage?.total;
+
+  /// Whether another page of playlists can be fetched via `SpotifyPage.next()`.
+  bool get hasMoreWebApiPlaylists => _webApiPlaylistsPage?.hasNext ?? false;
+
+  /// Whether [fetchWebApiPlaylists] has completed at least once.
+  bool get hasLoadedWebApiPlaylists => _hasLoadedWebApiPlaylists;
+
+  /// Tracks returned by the latest `SpotifyPersonalWebApi.search` call.
+  List<TrackObject> get webApiSearchTracks => _webApiSearchTracks;
+
+  /// Query string used for the latest track search, if any.
+  String? get lastWebApiSearchQuery => _lastWebApiSearchQuery;
 
   /// Unmodifiable view of active log entries.
   List<StatusLogEntry> get logs => List.unmodifiable(_logs);
@@ -601,6 +647,12 @@ class SpotifyController extends ChangeNotifier {
       _hasFetchedDevices = false;
       _volume = null;
       _playbackQueue = null;
+      _webApiProfile = null;
+      _webApiPlaylistsPage = null;
+      _webApiPlaylists.clear();
+      _hasLoadedWebApiPlaylists = false;
+      _webApiSearchTracks = const [];
+      _lastWebApiSearchQuery = null;
       _lastErrorBanner = null;
       log(
         'Cleared PKCE auth session',
@@ -1191,9 +1243,142 @@ class SpotifyController extends ChangeNotifier {
     );
   }
 
+  Future<T?> _runWebApiCall<T>(
+    String actionName,
+    Future<T?> Function() call, {
+    FutureOr<void> Function(T? result)? onSuccess,
+  }) async {
+    _isWebApiLoading = true;
+    _safeNotify();
+    try {
+      return await _runSdkCall(actionName, call, onSuccess: onSuccess);
+    } finally {
+      _isWebApiLoading = false;
+      _safeNotify();
+    }
+  }
+
+  /// Fetches the current user's profile via `SpotifyPersonalWebApi.users`.
+  Future<PrivateUserObject?> fetchWebApiProfile() async {
+    return await _runWebApiCall(
+      'fetching Web API profile',
+      () => _webApi.users.getCurrentUsersProfile(),
+      onSuccess: (profile) {
+        if (profile != null) {
+          _webApiProfile = profile;
+          final name = profile.displayName ?? profile.id ?? 'unknown';
+          log(
+            'Loaded Web API profile: $name',
+            detail: profile.id != null ? 'id: ${profile.id}' : null,
+            severity: LogSeverity.success,
+          );
+          _safeNotify();
+        }
+      },
+    );
+  }
+
+  /// Fetches the first page of the current user's playlists via
+  /// `SpotifyPersonalWebApi.playlists` and binds it to `api.paginate(...)`.
+  Future<List<SimplifiedPlaylistObject>?> fetchWebApiPlaylists({
+    int limit = 5,
+  }) async {
+    return await _runWebApiCall(
+      'fetching Web API playlists',
+      () async {
+        final firstPage = await _webApi.playlists
+            .getAListOfCurrentUsersPlaylists(limit: limit);
+        final page = _webApi.paginate(firstPage);
+        _webApiPlaylistsPage = page;
+        _webApiPlaylists
+          ..clear()
+          ..addAll(page.items);
+        _hasLoadedWebApiPlaylists = true;
+        return List<SimplifiedPlaylistObject>.unmodifiable(_webApiPlaylists);
+      },
+      onSuccess: (playlists) {
+        if (playlists != null) {
+          log(
+            'Loaded ${playlists.length}/${_webApiPlaylistsPage?.total ?? 0} '
+            'playlist(s) via SpotifyPersonalWebApi',
+            severity: LogSeverity.success,
+          );
+          _safeNotify();
+        }
+      },
+    );
+  }
+
+  /// Loads the next page of playlists via `SpotifyPage.next()`.
+  Future<List<SimplifiedPlaylistObject>?> loadMoreWebApiPlaylists() async {
+    final currentPage = _webApiPlaylistsPage;
+    if (currentPage == null || !currentPage.hasNext) {
+      return null;
+    }
+    return await _runWebApiCall(
+      'loading next playlist page',
+      () async {
+        final nextPage = await currentPage.next();
+        if (nextPage == null) {
+          return List<SimplifiedPlaylistObject>.unmodifiable(_webApiPlaylists);
+        }
+        _webApiPlaylistsPage = nextPage;
+        _webApiPlaylists.addAll(nextPage.items);
+        return List<SimplifiedPlaylistObject>.unmodifiable(_webApiPlaylists);
+      },
+      onSuccess: (playlists) {
+        if (playlists != null) {
+          log(
+            'Loaded ${playlists.length}/${_webApiPlaylistsPage?.total ?? 0} '
+            'playlist(s) via SpotifyPage.next()',
+            severity: LogSeverity.success,
+          );
+          _safeNotify();
+        }
+      },
+    );
+  }
+
+  /// Searches Spotify's catalog for tracks via `SpotifyPersonalWebApi.search`.
+  Future<List<TrackObject>?> searchWebApiTracks(
+    String query, {
+    int limit = 5,
+  }) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      return null;
+    }
+    return await _runWebApiCall(
+      'searching Web API tracks',
+      () async {
+        final response = await _webApi.search.search(
+          q: trimmed,
+          type: const <SearchTypeItem>[SearchTypeItem.track],
+          limit: limit,
+        );
+        final tracks = response.tracks?.items ?? const <TrackObject>[];
+        _lastWebApiSearchQuery = trimmed;
+        _webApiSearchTracks = tracks;
+        return tracks;
+      },
+      onSuccess: (tracks) {
+        if (tracks != null) {
+          log(
+            'Found ${tracks.length} track(s) for "$trimmed"',
+            severity: LogSeverity.success,
+          );
+          _safeNotify();
+        }
+      },
+    );
+  }
+
   @override
   void dispose() {
     _isDisposed = true;
+    if (_ownsWebApi) {
+      _webApi.close();
+    }
     unawaited(_connectionSubscription?.cancel());
     unawaited(_playerStateSubscription?.cancel());
     super.dispose();

@@ -9,6 +9,7 @@ import 'package:spotify_sdk_example/widgets/diagnostics_card.dart';
 import 'package:spotify_sdk_example/widgets/library_card.dart';
 import 'package:spotify_sdk_example/widgets/now_playing_card.dart';
 import 'package:spotify_sdk_example/widgets/player_controls_bar.dart';
+import 'package:spotify_sdk_example/widgets/web_api_explorer_card.dart';
 
 /// Main Player Tab featuring connection status, player controls, and SDK tools.
 class PlayerTab extends StatelessWidget {
@@ -36,6 +37,8 @@ class PlayerTab extends StatelessWidget {
         AdvancedPlaybackCard(controller: controller),
         const SizedBox(height: 16),
         ConnectControlsCard(controller: controller),
+        const SizedBox(height: 16),
+        WebApiExplorerCard(controller: controller),
         const SizedBox(height: 16),
         ContentBrowserCard(controller: controller),
         const SizedBox(height: 16),
