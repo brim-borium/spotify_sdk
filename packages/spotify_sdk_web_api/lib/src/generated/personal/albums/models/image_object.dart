@@ -17,10 +17,10 @@ class ImageObject {
     required this.url,
 
     /// The image height in pixels.
-    required this.height,
+    this.height,
 
     /// The image width in pixels.
-    required this.width,
+    this.width,
     this.additionalProperties = const {},
   });
 
@@ -33,7 +33,7 @@ class ImageObject {
 
   /// The image height in pixels.
   @JsonKey(
-    required: true,
+    includeIfNull: false,
     fromJson: ImageObject._read_height,
     toJson: ImageObject._write_height,
   )
@@ -41,7 +41,7 @@ class ImageObject {
 
   /// The image width in pixels.
   @JsonKey(
-    required: true,
+    includeIfNull: false,
     fromJson: ImageObject._read_width,
     toJson: ImageObject._write_width,
   )

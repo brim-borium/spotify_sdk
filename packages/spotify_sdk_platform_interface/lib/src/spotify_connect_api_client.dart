@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:http/http.dart' as http;
 import 'package:spotify_sdk_platform_interface/models/playback_queue.dart';
 import 'package:spotify_sdk_platform_interface/models/spotify_device.dart';
@@ -26,8 +24,7 @@ class SpotifyConnectApiClient {
     SpotifyWebApiHttpClient? webApiHttpClient,
     PlayerApi? playerApi,
     Future<void> Function(Duration duration)? retryDelay,
-  }) : _ownsWebApiHttpClient = webApiHttpClient == null,
-       _hasCustomPlayerApi = playerApi != null {
+  }) : _ownsWebApiHttpClient = webApiHttpClient == null {
     _webApiHttpClient =
         webApiHttpClient ??
         SpotifyWebApiHttpClient(
@@ -45,7 +42,6 @@ class SpotifyConnectApiClient {
   late final SpotifyWebApiHttpClient _webApiHttpClient;
   late final PlayerApi _playerApi;
   final bool _ownsWebApiHttpClient;
-  final bool _hasCustomPlayerApi;
 
   /// The authenticated [SpotifyWebApiHttpClient] backing Connect requests.
   SpotifyWebApiHttpClient get httpClient => _webApiHttpClient;
@@ -227,50 +223,24 @@ class SpotifyConnectApiClient {
   /// OAuth scope.
   Future<PlaybackQueue> getQueue() async {
     try {
-      if (_hasCustomPlayerApi) {
-        final queueObject = await _playerApi.getQueue();
-        if (queueObject == null) {
-          return const PlaybackQueue();
-        }
-        final currentlyPlaying = queueObject.currentlyPlaying == null
-            ? null
-            : Track.fromJson(
-                Map<String, dynamic>.from(
-                  queueObject.currentlyPlaying!.toJson(),
-                ),
-              );
-        final queueTracks =
-            (queueObject.queue ?? const <QueueObjectQueueItem>[])
-                .map(
-                  (item) =>
-                      Track.fromJson(Map<String, dynamic>.from(item.toJson())),
-                )
-                .toList();
-        return PlaybackQueue(
-          currentlyPlaying: currentlyPlaying,
-          queue: queueTracks,
-        );
-      }
-
-      // Route through SpotifyWebApiHttpClient directly so local tracks and
-      // podcast episodes with sparse/null metadata parse cleanly via
-      // PlaybackQueue.fromJson / parseWebApiTrack while retaining full 401
-      // single-flight refresh and 429 backoff parity.
-      final queueUri = SpotifyWebApiHttpClient.defaultBaseUri.replace(
-        path: '${SpotifyWebApiHttpClient.defaultBaseUri.path}/me/player/queue',
-      );
-      final response = await _webApiHttpClient.get(
-        queueUri,
-        headers: const <String, String>{'Accept': 'application/json'},
-      );
-      if (response.statusCode == 204 || response.body.trim().isEmpty) {
+      final queueObject = await _playerApi.getQueue();
+      if (queueObject == null) {
         return const PlaybackQueue();
       }
-      final dynamic decoded = jsonDecode(response.body);
-      if (decoded is! Map<String, dynamic>) {
-        throw const FormatException('Expected JSON object from queue API.');
-      }
-      return PlaybackQueue.fromJson(decoded);
+      final currentlyPlaying = queueObject.currentlyPlaying == null
+          ? null
+          : Track.fromJson(
+              Map<String, dynamic>.from(queueObject.currentlyPlaying!.toJson()),
+            );
+      final queueTracks = (queueObject.queue ?? const <QueueObjectQueueItem>[])
+          .map(
+            (item) => Track.fromJson(Map<String, dynamic>.from(item.toJson())),
+          )
+          .toList();
+      return PlaybackQueue(
+        currentlyPlaying: currentlyPlaying,
+        queue: queueTracks,
+      );
     } on SpotifyException {
       rethrow;
     } on Exception catch (e) {

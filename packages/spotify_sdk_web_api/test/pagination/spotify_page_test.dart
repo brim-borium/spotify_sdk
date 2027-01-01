@@ -685,8 +685,8 @@ void main() {
         );
         final items = await api.paginate(first).all().toList();
         expect(items, hasLength(2));
-        expect(items[0].isLocal, isFalse);
-        expect(items[1].isLocal, isTrue);
+        expect(items[0]?.isLocal, isFalse);
+        expect(items[1]?.isLocal, isTrue);
 
         api.close();
       },

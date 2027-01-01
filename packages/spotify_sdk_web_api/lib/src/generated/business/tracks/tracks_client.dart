@@ -8,7 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:spotify_sdk_web_api/src/http/spotify_web_api_http_client.dart'
     show SpotifyWebApiHttpClient;
 
-import '../albums/models/currently_playing_context_object_item.dart'
+import '../albums/models/playlist_track_object_track.dart'
     as models
     show TrackObject;
 import '../http_request_options.dart';

@@ -6,7 +6,7 @@ import 'package:json_annotation/json_annotation.dart';
 import 'package:spotify_sdk_web_api/src/pagination/spotify_paging_object.dart'
     show SpotifyOffsetPagingObject;
 
-import '../../albums/models/currently_playing_context_object_item.dart';
+import '../../albums/models/playlist_track_object_track.dart';
 
 part 'get_users_top_artists_and_tracks_response200.g.dart';
 

@@ -21,59 +21,58 @@ part 'show_episode_item.g.dart';
 class ShowEpisodeItem {
   const ShowEpisodeItem({
     /// A URL to a 30 second preview (MP3 format) of the episode. `null` if not available.
-    @Deprecated('Deprecated in the API specification.')
-    required this.audioPreviewUrl,
+    @Deprecated('Deprecated in the API specification.') this.audioPreviewUrl,
 
     /// A description of the episode. HTML tags are stripped away from this field, use `html_description` field in case HTML tags are needed.
-    required this.description,
+    this.description,
 
     /// A description of the episode. This field may contain HTML tags.
-    required this.htmlDescription,
+    this.htmlDescription,
 
     /// The episode length in milliseconds.
-    required this.durationMs,
+    this.durationMs,
 
     /// Whether or not the episode has explicit content (true = yes it does; false = no it does not OR unknown).
-    required this.explicit,
+    this.explicit,
 
     /// External URLs for this episode.
-    required this.externalUrls,
+    this.externalUrls,
 
     /// A link to the Web API endpoint providing full details of the episode.
-    required this.href,
+    this.href,
 
     /// The [Spotify ID](/documentation/web-api/concepts/spotify-uris-ids) for the episode.
-    required this.id,
+    this.id,
 
     /// The cover art for the episode in various sizes, widest first.
-    required this.images,
+    this.images,
 
     /// True if the episode is hosted outside of Spotify's CDN.
-    required this.isExternallyHosted,
+    this.isExternallyHosted,
 
     /// True if the episode is playable in the given market. Otherwise false.
-    required this.isPlayable,
+    this.isPlayable,
 
     /// The language used in the episode, identified by a [ISO 639](https://en.wikipedia.org/wiki/ISO_639) code. This field is deprecated and might be removed in the future. Please use the `languages` field instead.
     @Deprecated('Deprecated in the API specification.') this.language,
 
     /// A list of the languages used in the episode, identified by their [ISO 639-1](https://en.wikipedia.org/wiki/ISO_639) code.
-    required this.languages,
+    this.languages,
 
     /// The name of the episode.
-    required this.name,
+    this.name,
 
     /// The date the episode was first released, for example `"1981-12-15"`. Depending on the precision, it might be shown as `"1981"` or `"1981-12"`.
-    required this.releaseDate,
+    this.releaseDate,
 
     /// The precision with which `release_date` value is known.
-    required this.releaseDatePrecision,
+    this.releaseDatePrecision,
 
     /// The user's most recent position in the episode. Set if the supplied access token is a user token and has the scope 'user-read-playback-position'.
     this.resumePoint,
 
     /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the episode.
-    required this.uri,
+    this.uri,
 
     /// Included in the response when a content restriction is applied.
     this.restrictions,
@@ -87,59 +86,54 @@ class ShowEpisodeItem {
       _$ShowEpisodeItemFromJson(json);
 
   /// A URL to a 30 second preview (MP3 format) of the episode. `null` if not available.
-  @JsonKey(name: "audio_preview_url", required: true)
+  @JsonKey(name: "audio_preview_url", includeIfNull: false)
   @Deprecated('Deprecated in the API specification.')
   final String? audioPreviewUrl;
 
   /// A description of the episode. HTML tags are stripped away from this field, use `html_description` field in case HTML tags are needed.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String description;
+  @JsonKey(includeIfNull: false)
+  final String? description;
 
   /// A description of the episode. This field may contain HTML tags.
-  @JsonKey(name: "html_description", required: true, disallowNullValue: true)
-  final String htmlDescription;
+  @JsonKey(name: "html_description", includeIfNull: false)
+  final String? htmlDescription;
 
   /// The episode length in milliseconds.
   @JsonKey(
     name: "duration_ms",
-    required: true,
-    disallowNullValue: true,
+    includeIfNull: false,
     fromJson: ShowEpisodeItem._read_durationMs,
     toJson: ShowEpisodeItem._write_durationMs,
   )
-  final int durationMs;
+  final int? durationMs;
 
   /// Whether or not the episode has explicit content (true = yes it does; false = no it does not OR unknown).
-  @JsonKey(required: true, disallowNullValue: true)
-  final bool explicit;
+  @JsonKey(includeIfNull: false)
+  final bool? explicit;
 
   /// External URLs for this episode.
-  @JsonKey(name: "external_urls", required: true, disallowNullValue: true)
-  final ExternalUrlObject externalUrls;
+  @JsonKey(name: "external_urls", includeIfNull: false)
+  final ExternalUrlObject? externalUrls;
 
   /// A link to the Web API endpoint providing full details of the episode.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String href;
+  @JsonKey(includeIfNull: false)
+  final String? href;
 
   /// The [Spotify ID](/documentation/web-api/concepts/spotify-uris-ids) for the episode.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String id;
+  @JsonKey(includeIfNull: false)
+  final String? id;
 
   /// The cover art for the episode in various sizes, widest first.
-  @JsonKey(required: true, disallowNullValue: true)
-  final List<ImageObject> images;
+  @JsonKey(includeIfNull: false)
+  final List<ImageObject>? images;
 
   /// True if the episode is hosted outside of Spotify's CDN.
-  @JsonKey(
-    name: "is_externally_hosted",
-    required: true,
-    disallowNullValue: true,
-  )
-  final bool isExternallyHosted;
+  @JsonKey(name: "is_externally_hosted", includeIfNull: false)
+  final bool? isExternallyHosted;
 
   /// True if the episode is playable in the given market. Otherwise false.
-  @JsonKey(name: "is_playable", required: true, disallowNullValue: true)
-  final bool isPlayable;
+  @JsonKey(name: "is_playable", includeIfNull: false)
+  final bool? isPlayable;
 
   /// The language used in the episode, identified by a [ISO 639](https://en.wikipedia.org/wiki/ISO_639) code. This field is deprecated and might be removed in the future. Please use the `languages` field instead.
   @JsonKey(includeIfNull: false)
@@ -147,34 +141,33 @@ class ShowEpisodeItem {
   final String? language;
 
   /// A list of the languages used in the episode, identified by their [ISO 639-1](https://en.wikipedia.org/wiki/ISO_639) code.
-  @JsonKey(required: true, disallowNullValue: true)
-  final List<String> languages;
+  @JsonKey(includeIfNull: false)
+  final List<String>? languages;
 
   /// The name of the episode.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String name;
+  @JsonKey(includeIfNull: false)
+  final String? name;
 
   /// The date the episode was first released, for example `"1981-12-15"`. Depending on the precision, it might be shown as `"1981"` or `"1981-12"`.
-  @JsonKey(name: "release_date", required: true, disallowNullValue: true)
-  final String releaseDate;
+  @JsonKey(name: "release_date", includeIfNull: false)
+  final String? releaseDate;
 
   /// The precision with which `release_date` value is known.
   @JsonKey(
     name: "release_date_precision",
-    required: true,
-    disallowNullValue: true,
+    includeIfNull: false,
     fromJson: ShowEpisodeItem._read_releaseDatePrecision,
     toJson: ShowEpisodeItem._write_releaseDatePrecision,
   )
-  final EpisodeObjectReleaseDatePrecision releaseDatePrecision;
+  final EpisodeObjectReleaseDatePrecision? releaseDatePrecision;
 
   /// The user's most recent position in the episode. Set if the supplied access token is a user token and has the scope 'user-read-playback-position'.
   @JsonKey(name: "resume_point", includeIfNull: false)
   final ResumePointObject? resumePoint;
 
   /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the episode.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String uri;
+  @JsonKey(includeIfNull: false)
+  final String? uri;
 
   /// Included in the response when a content restriction is applied.
   @JsonKey(includeIfNull: false)
@@ -219,17 +212,18 @@ class ShowEpisodeItem {
   )
   final Map<String, Object?> additionalProperties;
 
-  static int _read_durationMs(Object? value) => _readJsonInteger(value);
+  static int? _read_durationMs(Object? value) =>
+      value == null ? null : _readJsonInteger(value);
 
-  static Object? _write_durationMs(int value) => value;
+  static Object? _write_durationMs(int? value) => value;
 
-  static EpisodeObjectReleaseDatePrecision _read_releaseDatePrecision(
+  static EpisodeObjectReleaseDatePrecision? _read_releaseDatePrecision(
     Object? value,
-  ) => EpisodeObjectReleaseDatePrecision.fromJson(value);
+  ) => value == null ? null : EpisodeObjectReleaseDatePrecision.fromJson(value);
 
   static Object? _write_releaseDatePrecision(
-    EpisodeObjectReleaseDatePrecision value,
-  ) => value.toJson();
+    EpisodeObjectReleaseDatePrecision? value,
+  ) => value?.toJson();
 
   static ShowEpisodeItemType _read_type(Object? value) =>
       ShowEpisodeItemType.fromJson(value);

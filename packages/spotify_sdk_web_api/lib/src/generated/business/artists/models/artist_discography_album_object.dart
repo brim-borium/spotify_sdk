@@ -23,47 +23,47 @@ part 'artist_discography_album_object.g.dart';
 class ArtistDiscographyAlbumObject {
   const ArtistDiscographyAlbumObject({
     /// The type of the album.
-    required this.albumType,
+    this.albumType,
 
     /// The number of tracks in the album.
-    required this.totalTracks,
+    this.totalTracks,
 
     /// The markets in which the album is available: [ISO 3166-1 alpha-2 country codes](http://en.wikipedia.org/wiki/ISO_3166-1_alpha-2). _**NOTE**: an album is considered available in a market when at least 1 of its tracks is available in that market._
     /// This field may be omitted when the request includes a `market` filter.
     this.availableMarkets,
 
     /// Known external URLs for this album.
-    required this.externalUrls,
+    this.externalUrls,
 
     /// A link to the Web API endpoint providing full details of the album.
-    required this.href,
+    this.href,
 
     /// The [Spotify ID](/documentation/web-api/concepts/spotify-uris-ids) for the album.
-    required this.id,
+    this.id,
 
     /// The cover art for the album in various sizes, widest first.
-    required this.images,
+    this.images,
 
     /// The name of the album. In case of an album takedown, the value may be an empty string.
-    required this.name,
+    this.name,
 
     /// The date the album was first released.
-    required this.releaseDate,
+    this.releaseDate,
 
     /// The precision with which `release_date` value is known.
-    required this.releaseDatePrecision,
+    this.releaseDatePrecision,
 
     /// Included in the response when a content restriction is applied.
     this.restrictions,
 
     /// The object type.
-    required this.type,
+    this.type,
 
     /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the album.
-    required this.uri,
+    this.uri,
 
     /// The artists of the album. Each artist object includes a link in `href` to more detailed information about the artist.
-    required this.artists,
+    this.artists,
 
     /// This field describes the relationship between the artist and the album.
     required this.albumGroup,
@@ -76,22 +76,20 @@ class ArtistDiscographyAlbumObject {
   /// The type of the album.
   @JsonKey(
     name: "album_type",
-    required: true,
-    disallowNullValue: true,
+    includeIfNull: false,
     fromJson: ArtistDiscographyAlbumObject._read_albumType,
     toJson: ArtistDiscographyAlbumObject._write_albumType,
   )
-  final SimplifiedAlbumObjectAlbumType albumType;
+  final SimplifiedAlbumObjectAlbumType? albumType;
 
   /// The number of tracks in the album.
   @JsonKey(
     name: "total_tracks",
-    required: true,
-    disallowNullValue: true,
+    includeIfNull: false,
     fromJson: ArtistDiscographyAlbumObject._read_totalTracks,
     toJson: ArtistDiscographyAlbumObject._write_totalTracks,
   )
-  final int totalTracks;
+  final int? totalTracks;
 
   /// The markets in which the album is available: [ISO 3166-1 alpha-2 country codes](http://en.wikipedia.org/wiki/ISO_3166-1_alpha-2). _**NOTE**: an album is considered available in a market when at least 1 of its tracks is available in that market._
   /// This field may be omitted when the request includes a `market` filter.
@@ -99,38 +97,37 @@ class ArtistDiscographyAlbumObject {
   final List<String>? availableMarkets;
 
   /// Known external URLs for this album.
-  @JsonKey(name: "external_urls", required: true, disallowNullValue: true)
-  final ExternalUrlObject externalUrls;
+  @JsonKey(name: "external_urls", includeIfNull: false)
+  final ExternalUrlObject? externalUrls;
 
   /// A link to the Web API endpoint providing full details of the album.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String href;
+  @JsonKey(includeIfNull: false)
+  final String? href;
 
   /// The [Spotify ID](/documentation/web-api/concepts/spotify-uris-ids) for the album.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String id;
+  @JsonKey(includeIfNull: false)
+  final String? id;
 
   /// The cover art for the album in various sizes, widest first.
-  @JsonKey(required: true, disallowNullValue: true)
-  final List<ImageObject> images;
+  @JsonKey(includeIfNull: false)
+  final List<ImageObject>? images;
 
   /// The name of the album. In case of an album takedown, the value may be an empty string.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String name;
+  @JsonKey(includeIfNull: false)
+  final String? name;
 
   /// The date the album was first released.
-  @JsonKey(name: "release_date", required: true, disallowNullValue: true)
-  final String releaseDate;
+  @JsonKey(name: "release_date", includeIfNull: false)
+  final String? releaseDate;
 
   /// The precision with which `release_date` value is known.
   @JsonKey(
     name: "release_date_precision",
-    required: true,
-    disallowNullValue: true,
+    includeIfNull: false,
     fromJson: ArtistDiscographyAlbumObject._read_releaseDatePrecision,
     toJson: ArtistDiscographyAlbumObject._write_releaseDatePrecision,
   )
-  final SimplifiedAlbumObjectReleaseDatePrecision releaseDatePrecision;
+  final SimplifiedAlbumObjectReleaseDatePrecision? releaseDatePrecision;
 
   /// Included in the response when a content restriction is applied.
   @JsonKey(includeIfNull: false)
@@ -138,20 +135,19 @@ class ArtistDiscographyAlbumObject {
 
   /// The object type.
   @JsonKey(
-    required: true,
-    disallowNullValue: true,
+    includeIfNull: false,
     fromJson: ArtistDiscographyAlbumObject._read_type,
     toJson: ArtistDiscographyAlbumObject._write_type,
   )
-  final SimplifiedAlbumObjectType type;
+  final SimplifiedAlbumObjectType? type;
 
   /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the album.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String uri;
+  @JsonKey(includeIfNull: false)
+  final String? uri;
 
   /// The artists of the album. Each artist object includes a link in `href` to more detailed information about the artist.
-  @JsonKey(required: true, disallowNullValue: true)
-  final List<SimplifiedArtistObject> artists;
+  @JsonKey(includeIfNull: false)
+  final List<SimplifiedArtistObject>? artists;
 
   /// This field describes the relationship between the artist and the album.
   @JsonKey(
@@ -188,28 +184,32 @@ class ArtistDiscographyAlbumObject {
   )
   final Map<String, Object?> additionalProperties;
 
-  static SimplifiedAlbumObjectAlbumType _read_albumType(Object? value) =>
-      SimplifiedAlbumObjectAlbumType.fromJson(value);
+  static SimplifiedAlbumObjectAlbumType? _read_albumType(Object? value) =>
+      value == null ? null : SimplifiedAlbumObjectAlbumType.fromJson(value);
 
-  static Object? _write_albumType(SimplifiedAlbumObjectAlbumType value) =>
-      value.toJson();
+  static Object? _write_albumType(SimplifiedAlbumObjectAlbumType? value) =>
+      value?.toJson();
 
-  static int _read_totalTracks(Object? value) => _readJsonInteger(value);
+  static int? _read_totalTracks(Object? value) =>
+      value == null ? null : _readJsonInteger(value);
 
-  static Object? _write_totalTracks(int value) => value;
+  static Object? _write_totalTracks(int? value) => value;
 
-  static SimplifiedAlbumObjectReleaseDatePrecision _read_releaseDatePrecision(
+  static SimplifiedAlbumObjectReleaseDatePrecision? _read_releaseDatePrecision(
     Object? value,
-  ) => SimplifiedAlbumObjectReleaseDatePrecision.fromJson(value);
+  ) => value == null
+      ? null
+      : SimplifiedAlbumObjectReleaseDatePrecision.fromJson(value);
 
   static Object? _write_releaseDatePrecision(
-    SimplifiedAlbumObjectReleaseDatePrecision value,
-  ) => value.toJson();
+    SimplifiedAlbumObjectReleaseDatePrecision? value,
+  ) => value?.toJson();
 
-  static SimplifiedAlbumObjectType _read_type(Object? value) =>
-      SimplifiedAlbumObjectType.fromJson(value);
+  static SimplifiedAlbumObjectType? _read_type(Object? value) =>
+      value == null ? null : SimplifiedAlbumObjectType.fromJson(value);
 
-  static Object? _write_type(SimplifiedAlbumObjectType value) => value.toJson();
+  static Object? _write_type(SimplifiedAlbumObjectType? value) =>
+      value?.toJson();
 
   static ArtistDiscographyAlbumObjectAlbumGroup _read_albumGroup(
     Object? value,

@@ -214,6 +214,224 @@ void main() {
         },
       );
     });
+
+    test('absorbs live Spotify schema drift for local tracks, sparse episodes, '
+        'documented-nullable fields, ImageObject, CurrentlyPlayingItemObject, '
+        'and PagingPlaylistTrackObject', () {
+      final normalized = normalizeSpotifyOpenApi(<String, dynamic>{
+        'components': <String, dynamic>{
+          'schemas': <String, dynamic>{
+            'AlbumBase': <String, dynamic>{
+              'type': 'object',
+              'required': <String>['id', 'uri', 'name'],
+              'properties': <String, dynamic>{
+                'id': <String, dynamic>{'type': 'string'},
+                'uri': <String, dynamic>{'type': 'string'},
+                'name': <String, dynamic>{'type': 'string'},
+              },
+            },
+            'SimplifiedAlbumObject': <String, dynamic>{
+              'allOf': <Object?>[
+                <String, dynamic>{r'$ref': '#/components/schemas/AlbumBase'},
+                <String, dynamic>{
+                  'type': 'object',
+                  'required': <String>['artists'],
+                  'properties': <String, dynamic>{
+                    'artists': <String, dynamic>{'type': 'array'},
+                  },
+                },
+              ],
+            },
+            'EpisodeFields': <String, dynamic>{
+              'type': 'object',
+              'required': <String>['id', 'is_externally_hosted'],
+              'properties': <String, dynamic>{
+                'id': <String, dynamic>{'type': 'string'},
+                'is_externally_hosted': <String, dynamic>{'type': 'boolean'},
+              },
+            },
+            'ShowBase': <String, dynamic>{
+              'type': 'object',
+              'required': <String>['id', 'is_externally_hosted'],
+              'properties': <String, dynamic>{
+                'id': <String, dynamic>{'type': 'string'},
+                'is_externally_hosted': <String, dynamic>{'type': 'boolean'},
+              },
+            },
+            'ImageObject': <String, dynamic>{
+              'type': 'object',
+              'required': <String>['url', 'height', 'width'],
+              'properties': <String, dynamic>{
+                'url': <String, dynamic>{'type': 'string'},
+                'height': <String, dynamic>{
+                  'type': 'integer',
+                  'nullable': true,
+                },
+                'width': <String, dynamic>{'type': 'integer', 'nullable': true},
+              },
+            },
+            'QueueObject': <String, dynamic>{
+              'type': 'object',
+              'properties': <String, dynamic>{
+                'currently_playing': <String, dynamic>{
+                  'oneOf': <Object?>[
+                    <String, dynamic>{
+                      r'$ref': '#/components/schemas/TrackObject',
+                    },
+                    <String, dynamic>{
+                      r'$ref': '#/components/schemas/EpisodeObject',
+                    },
+                  ],
+                  'discriminator': <String, dynamic>{'propertyName': 'type'},
+                },
+              },
+            },
+            'CurrentlyPlayingItemObject': <String, dynamic>{
+              'type': 'object',
+              'properties': <String, dynamic>{
+                'item': <String, dynamic>{
+                  'oneOf': <Object?>[
+                    <String, dynamic>{
+                      r'$ref': '#/components/schemas/TrackObject',
+                    },
+                    <String, dynamic>{
+                      r'$ref': '#/components/schemas/EpisodeObject',
+                    },
+                    <String, dynamic>{
+                      'type': 'object',
+                      'nullable': true,
+                      'enum': <Object?>[null],
+                    },
+                  ],
+                },
+              },
+            },
+            'PlaylistTrackObject': <String, dynamic>{
+              'type': 'object',
+              'properties': <String, dynamic>{
+                'added_at': <String, dynamic>{'type': 'string'},
+                'track': <String, dynamic>{
+                  'oneOf': <Object?>[
+                    <String, dynamic>{
+                      r'$ref': '#/components/schemas/TrackObject',
+                    },
+                    <String, dynamic>{
+                      r'$ref': '#/components/schemas/EpisodeObject',
+                    },
+                  ],
+                  'discriminator': <String, dynamic>{'propertyName': 'type'},
+                },
+              },
+            },
+            'PagingPlaylistTrackObject': <String, dynamic>{
+              'allOf': <Object?>[
+                <String, dynamic>{r'$ref': '#/components/schemas/PagingObject'},
+                <String, dynamic>{
+                  'type': 'object',
+                  'properties': <String, dynamic>{
+                    'items': <String, dynamic>{
+                      'type': 'array',
+                      'items': <String, dynamic>{
+                        r'$ref': '#/components/schemas/PlaylistTrackObject',
+                      },
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      });
+
+      final schemas =
+          (normalized['components'] as Map<String, dynamic>)['schemas']
+              as Map<String, dynamic>;
+
+      final albumBase = schemas['AlbumBase'] as Map<String, dynamic>;
+      expect(albumBase.containsKey('required'), isFalse);
+      expect(
+        ((albumBase['properties'] as Map<String, dynamic>)['id']
+            as Map<String, dynamic>)['nullable'],
+        isTrue,
+      );
+
+      final simplifiedAlbum =
+          schemas['SimplifiedAlbumObject'] as Map<String, dynamic>;
+      final albumBranch =
+          (simplifiedAlbum['allOf'] as List<dynamic>)[1]
+              as Map<String, dynamic>;
+      expect(albumBranch.containsKey('required'), isFalse);
+
+      final episodeFields = schemas['EpisodeFields'] as Map<String, dynamic>;
+      expect(episodeFields.containsKey('required'), isFalse);
+      expect(
+        ((episodeFields['properties']
+                as Map<String, dynamic>)['is_externally_hosted']
+            as Map<String, dynamic>)['nullable'],
+        isTrue,
+      );
+
+      final showBase = schemas['ShowBase'] as Map<String, dynamic>;
+      expect(showBase.containsKey('required'), isFalse);
+      expect(
+        ((showBase['properties']
+                as Map<String, dynamic>)['is_externally_hosted']
+            as Map<String, dynamic>)['nullable'],
+        isTrue,
+      );
+
+      final imageObject = schemas['ImageObject'] as Map<String, dynamic>;
+      expect(imageObject['required'], const <String>['url']);
+
+      final queueCurrentlyPlaying =
+          ((schemas['QueueObject'] as Map<String, dynamic>)['properties']
+                  as Map<String, dynamic>)['currently_playing']
+              as Map<String, dynamic>;
+      expect(queueCurrentlyPlaying['nullable'], isTrue);
+
+      final currentlyPlayingItem =
+          ((schemas['CurrentlyPlayingItemObject']
+                      as Map<String, dynamic>)['properties']
+                  as Map<String, dynamic>)['item']
+              as Map<String, dynamic>;
+      expect(currentlyPlayingItem['nullable'], isTrue);
+      expect(
+        (currentlyPlayingItem['discriminator']
+            as Map<String, dynamic>)['mapping'],
+        const <String, String>{
+          'track': '#/components/schemas/TrackObject',
+          'episode': '#/components/schemas/EpisodeObject',
+        },
+      );
+
+      final playlistTrackProps =
+          (schemas['PlaylistTrackObject'] as Map<String, dynamic>)['properties']
+              as Map<String, dynamic>;
+      expect(
+        (playlistTrackProps['added_at'] as Map<String, dynamic>)['nullable'],
+        isTrue,
+      );
+      expect(
+        (playlistTrackProps['track'] as Map<String, dynamic>)['nullable'],
+        isTrue,
+      );
+
+      final pagingPlaylistBranch =
+          ((schemas['PagingPlaylistTrackObject']
+                      as Map<String, dynamic>)['allOf']
+                  as List<dynamic>)[1]
+              as Map<String, dynamic>;
+      final pagingItemsElement =
+          ((pagingPlaylistBranch['properties'] as Map<String, dynamic>)['items']
+                  as Map<String, dynamic>)['items']
+              as Map<String, dynamic>;
+      expect(pagingItemsElement['anyOf'], const <Map<String, dynamic>>[
+        <String, dynamic>{r'$ref': '#/components/schemas/PlaylistTrackObject'},
+        <String, dynamic>{
+          'enum': <Object?>[null],
+        },
+      ]);
+    });
   });
 
   group('postProcessClientCode & injectLintIgnoreHeader', () {
@@ -351,6 +569,37 @@ class TrackObject {
 }
 ''';
       expect(postProcessPagingModelCode(nonPagingModel), nonPagingModel);
+
+      const nullableItemOffsetModel = '''
+import 'package:json_annotation/json_annotation.dart';
+
+class PagingPlaylistTrackObject {
+  final String href;
+  final int limit;
+  final String? next;
+  final int offset;
+  final String? previous;
+  final int total;
+  final List<PlaylistTrackObject?> items;
+}
+''';
+      final processedNullable = postProcessPagingModelCode(
+        nullableItemOffsetModel,
+      );
+      expect(
+        processedNullable,
+        contains(
+          'class PagingPlaylistTrackObject '
+          'implements SpotifyOffsetPagingObject<PlaylistTrackObject?> {',
+        ),
+      );
+      expect(
+        processedNullable,
+        contains(
+          'PlaylistTrackObject? parseItem(Map<String, dynamic> json) =>\n'
+          '      PlaylistTrackObject.fromJson(json);',
+        ),
+      );
     });
   });
 

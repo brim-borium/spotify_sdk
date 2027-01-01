@@ -9,8 +9,8 @@ library;
 
 import 'package:spotify_sdk_web_api/src/generated/personal/player/player_client.dart';
 
-export 'package:spotify_sdk_web_api/src/generated/personal/albums/models/currently_playing_context_object_item.dart';
 export 'package:spotify_sdk_web_api/src/generated/personal/albums/models/external_url_object.dart';
+export 'package:spotify_sdk_web_api/src/generated/personal/albums/models/playlist_track_object_item.dart';
 export 'package:spotify_sdk_web_api/src/generated/personal/http_request_options.dart';
 export 'package:spotify_sdk_web_api/src/generated/personal/player/models/context_object.dart';
 export 'package:spotify_sdk_web_api/src/generated/personal/player/models/currently_playing_context_object.dart';

@@ -36,7 +36,7 @@ import 'simplified_show_object_type.dart';
 import 'track_object_type.dart';
 import 'track_restriction_object.dart';
 
-part 'currently_playing_context_object_item.g.dart';
+part 'playlist_track_object_track.g.dart';
 
 /// The currently playing track or episode. Can be `null`.
 sealed class QueueObjectCurrentlyPlaying {
@@ -77,6 +77,31 @@ sealed class QueueObjectQueueItem {
           throw ArgumentError("Expected a string discriminator: type");
         }
         return QueueObjectQueueItemUnknown(json);
+    }
+  }
+
+  Map<String, Object?> toJson();
+}
+
+/// The currently playing track or episode. Can be `null`.
+sealed class CurrentlyPlayingContextObjectItem {
+  factory CurrentlyPlayingContextObjectItem.fromJson(
+    Map<String, Object?> json,
+  ) {
+    switch (json["type"]) {
+      case "TrackObject":
+        return TrackObject.fromJson(json);
+      case "EpisodeObject":
+        return EpisodeObject.fromJson(json);
+      case "track":
+        return TrackObject.fromJson(json);
+      case "episode":
+        return EpisodeObject.fromJson(json);
+      default:
+        if (json["type"] is! String) {
+          throw ArgumentError("Expected a string discriminator: type");
+        }
+        return CurrentlyPlayingContextObjectItemUnknown(json);
     }
   }
 
@@ -166,6 +191,19 @@ final class QueueObjectCurrentlyPlayingUnknown
 
 final class QueueObjectQueueItemUnknown implements QueueObjectQueueItem {
   QueueObjectQueueItemUnknown(Map<String, Object?> json)
+    : rawJson = _freezeUnknownJson(json) as Map<String, Object?> {
+    if (json["type"] is! String) {
+      throw ArgumentError("Expected a string discriminator: type");
+    }
+  }
+  final Map<String, Object?> rawJson;
+  @override
+  Map<String, Object?> toJson() => _copyJson(rawJson) as Map<String, Object?>;
+}
+
+final class CurrentlyPlayingContextObjectItemUnknown
+    implements CurrentlyPlayingContextObjectItem {
+  CurrentlyPlayingContextObjectItemUnknown(Map<String, Object?> json)
     : rawJson = _freezeUnknownJson(json) as Map<String, Object?> {
     if (json["type"] is! String) {
       throw ArgumentError("Expected a string discriminator: type");
@@ -363,9 +401,9 @@ class TrackObject
     implements
         QueueObjectCurrentlyPlaying,
         QueueObjectQueueItem,
+        CurrentlyPlayingContextObjectItem,
         SearchResponse200BestMatchItemsItem,
-        GetUsersTopArtistsAndTracksResponse200ItemsItem,
-        CurrentlyPlayingContextObjectItem {
+        GetUsersTopArtistsAndTracksResponse200ItemsItem {
   const TrackObject({
     /// The album on which the track appears. The album object includes a link in `href` to full information about the album.
     this.album,
@@ -1073,60 +1111,62 @@ class SimplifiedShowObject implements SearchResponse200BestMatchItemsItem {
     this.availableMarkets,
 
     /// The copyright statements of the show.
-    required this.copyrights,
+    this.copyrights,
 
     /// A description of the show. HTML tags are stripped away from this field, use `html_description` field in case HTML tags are needed.
-    required this.description,
+    this.description,
 
     /// A description of the show. This field may contain HTML tags.
-    required this.htmlDescription,
+    this.htmlDescription,
 
     /// Whether or not the show has explicit content (true = yes it does; false = no it does not OR unknown).
-    required this.explicit,
+    this.explicit,
 
     /// External URLs for this show.
-    required this.externalUrls,
+    this.externalUrls,
 
     /// A link to the Web API endpoint providing full details of the show.
-    required this.href,
+    this.href,
 
     /// The [Spotify ID](/documentation/web-api/concepts/spotify-uris-ids) for the show.
-    required this.id,
+    this.id,
 
     /// The cover art for the show in various sizes, widest first.
-    required this.images,
+    this.images,
 
     /// True if all of the shows episodes are hosted outside of Spotify's CDN. This field might be `null` in some cases.
-    required this.isExternallyHosted,
+    this.isExternallyHosted,
 
     /// A list of the languages used in the show, identified by their [ISO 639](https://en.wikipedia.org/wiki/ISO_639) code.
-    required this.languages,
+    this.languages,
 
     /// The media type of the show.
-    required this.mediaType,
+    this.mediaType,
 
     /// The name of the episode.
-    required this.name,
+    this.name,
 
     /// The publisher of the show.
-    required this.publisher,
+    this.publisher,
+
+    /// The object type.
+    this.type,
 
     /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the show.
-    required this.uri,
+    this.uri,
 
     /// The total number of episodes in the show.
-    required this.totalEpisodes,
+    this.totalEpisodes,
     this.additionalProperties = const {},
   });
 
   factory SimplifiedShowObject.fromJson(Map<String, Object?> json) {
-    if (!json.containsKey("type") || json["type"] != "show") {
+    if (json.containsKey("type") &&
+        json["type"] != null &&
+        !const <Object>{"show"}.contains(json["type"])) {
       throw ArgumentError("Invalid discriminator: type");
     }
-    return _$SimplifiedShowObjectFromJson({
-      for (final entry in json.entries)
-        if (!const <String>{"type"}.contains(entry.key)) entry.key: entry.value,
-    });
+    return _$SimplifiedShowObjectFromJson(json);
   }
 
   /// A list of the countries in which the show can be played, identified by their [ISO 3166-1 alpha-2](http://en.wikipedia.org/wiki/ISO_3166-1_alpha-2) code.
@@ -1135,74 +1175,77 @@ class SimplifiedShowObject implements SearchResponse200BestMatchItemsItem {
   final List<String>? availableMarkets;
 
   /// The copyright statements of the show.
-  @JsonKey(required: true, disallowNullValue: true)
-  final List<CopyrightObject> copyrights;
+  @JsonKey(includeIfNull: false)
+  final List<CopyrightObject>? copyrights;
 
   /// A description of the show. HTML tags are stripped away from this field, use `html_description` field in case HTML tags are needed.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String description;
+  @JsonKey(includeIfNull: false)
+  final String? description;
 
   /// A description of the show. This field may contain HTML tags.
-  @JsonKey(name: "html_description", required: true, disallowNullValue: true)
-  final String htmlDescription;
+  @JsonKey(name: "html_description", includeIfNull: false)
+  final String? htmlDescription;
 
   /// Whether or not the show has explicit content (true = yes it does; false = no it does not OR unknown).
-  @JsonKey(required: true, disallowNullValue: true)
-  final bool explicit;
+  @JsonKey(includeIfNull: false)
+  final bool? explicit;
 
   /// External URLs for this show.
-  @JsonKey(name: "external_urls", required: true, disallowNullValue: true)
-  final ExternalUrlObject externalUrls;
+  @JsonKey(name: "external_urls", includeIfNull: false)
+  final ExternalUrlObject? externalUrls;
 
   /// A link to the Web API endpoint providing full details of the show.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String href;
+  @JsonKey(includeIfNull: false)
+  final String? href;
 
   /// The [Spotify ID](/documentation/web-api/concepts/spotify-uris-ids) for the show.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String id;
+  @JsonKey(includeIfNull: false)
+  final String? id;
 
   /// The cover art for the show in various sizes, widest first.
-  @JsonKey(required: true, disallowNullValue: true)
-  final List<ImageObject> images;
+  @JsonKey(includeIfNull: false)
+  final List<ImageObject>? images;
 
   /// True if all of the shows episodes are hosted outside of Spotify's CDN. This field might be `null` in some cases.
-  @JsonKey(
-    name: "is_externally_hosted",
-    required: true,
-    disallowNullValue: true,
-  )
-  final bool isExternallyHosted;
+  @JsonKey(name: "is_externally_hosted", includeIfNull: false)
+  final bool? isExternallyHosted;
 
   /// A list of the languages used in the show, identified by their [ISO 639](https://en.wikipedia.org/wiki/ISO_639) code.
-  @JsonKey(required: true, disallowNullValue: true)
-  final List<String> languages;
+  @JsonKey(includeIfNull: false)
+  final List<String>? languages;
 
   /// The media type of the show.
-  @JsonKey(name: "media_type", required: true, disallowNullValue: true)
-  final String mediaType;
+  @JsonKey(name: "media_type", includeIfNull: false)
+  final String? mediaType;
 
   /// The name of the episode.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String name;
+  @JsonKey(includeIfNull: false)
+  final String? name;
 
   /// The publisher of the show.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String publisher;
+  @JsonKey(includeIfNull: false)
+  final String? publisher;
+
+  /// The object type.
+  @JsonKey(
+    includeIfNull: false,
+    fromJson: SimplifiedShowObject._read_type,
+    toJson: SimplifiedShowObject._write_type,
+  )
+  final SimplifiedShowObjectType? type;
 
   /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the show.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String uri;
+  @JsonKey(includeIfNull: false)
+  final String? uri;
 
   /// The total number of episodes in the show.
   @JsonKey(
     name: "total_episodes",
-    required: true,
-    disallowNullValue: true,
+    includeIfNull: false,
     fromJson: SimplifiedShowObject._read_totalEpisodes,
     toJson: SimplifiedShowObject._write_totalEpisodes,
   )
-  final int totalEpisodes;
+  final int? totalEpisodes;
 
   static const _knownKeys = <String>{
     "available_markets",
@@ -1231,13 +1274,16 @@ class SimplifiedShowObject implements SearchResponse200BestMatchItemsItem {
   )
   final Map<String, Object?> additionalProperties;
 
-  /// The object type.
-  @JsonKey(includeFromJson: false, includeToJson: false)
-  SimplifiedShowObjectType get type => SimplifiedShowObjectType.show2;
+  static SimplifiedShowObjectType? _read_type(Object? value) =>
+      value == null ? null : SimplifiedShowObjectType.fromJson(value);
 
-  static int _read_totalEpisodes(Object? value) => _readJsonInteger(value);
+  static Object? _write_type(SimplifiedShowObjectType? value) =>
+      value?.toJson();
 
-  static Object? _write_totalEpisodes(int value) => value;
+  static int? _read_totalEpisodes(Object? value) =>
+      value == null ? null : _readJsonInteger(value);
+
+  static Object? _write_totalEpisodes(int? value) => value;
 
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
@@ -1247,14 +1293,17 @@ class SimplifiedShowObject implements SearchResponse200BestMatchItemsItem {
   static Map<String, Object?> _readExtras(Object? value) =>
       (value as Map<String, Object?>).map((key, item) => MapEntry(key, item));
 
-  Map<String, Object?> toJson() => {
-    ...{
+  Map<String, Object?> toJson() {
+    if (this.type != null &&
+        !const <Object>{"show"}.contains(this.type?.toJson())) {
+      throw ArgumentError("Invalid discriminator: type");
+    }
+    return {
       for (final entry in additionalProperties.entries)
         if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
       ..._$SimplifiedShowObjectToJson(this),
-    },
-    "type": "show",
-  };
+    };
+  }
 }
 
 @JsonSerializable(
@@ -1266,70 +1315,69 @@ class EpisodeObject
     implements
         QueueObjectCurrentlyPlaying,
         QueueObjectQueueItem,
+        CurrentlyPlayingContextObjectItem,
         PlaylistTrackObjectItem,
-        PlaylistTrackObjectTrack,
-        CurrentlyPlayingContextObjectItem {
+        PlaylistTrackObjectTrack {
   const EpisodeObject({
     /// A URL to a 30 second preview (MP3 format) of the episode. `null` if not available.
-    @Deprecated('Deprecated in the API specification.')
-    required this.audioPreviewUrl,
+    @Deprecated('Deprecated in the API specification.') this.audioPreviewUrl,
 
     /// A description of the episode. HTML tags are stripped away from this field, use `html_description` field in case HTML tags are needed.
-    required this.description,
+    this.description,
 
     /// A description of the episode. This field may contain HTML tags.
-    required this.htmlDescription,
+    this.htmlDescription,
 
     /// The episode length in milliseconds.
-    required this.durationMs,
+    this.durationMs,
 
     /// Whether or not the episode has explicit content (true = yes it does; false = no it does not OR unknown).
-    required this.explicit,
+    this.explicit,
 
     /// External URLs for this episode.
-    required this.externalUrls,
+    this.externalUrls,
 
     /// A link to the Web API endpoint providing full details of the episode.
-    required this.href,
+    this.href,
 
     /// The [Spotify ID](/documentation/web-api/concepts/spotify-uris-ids) for the episode.
-    required this.id,
+    this.id,
 
     /// The cover art for the episode in various sizes, widest first.
-    required this.images,
+    this.images,
 
     /// True if the episode is hosted outside of Spotify's CDN.
-    required this.isExternallyHosted,
+    this.isExternallyHosted,
 
     /// True if the episode is playable in the given market. Otherwise false.
-    required this.isPlayable,
+    this.isPlayable,
 
     /// The language used in the episode, identified by a [ISO 639](https://en.wikipedia.org/wiki/ISO_639) code. This field is deprecated and might be removed in the future. Please use the `languages` field instead.
     @Deprecated('Deprecated in the API specification.') this.language,
 
     /// A list of the languages used in the episode, identified by their [ISO 639-1](https://en.wikipedia.org/wiki/ISO_639) code.
-    required this.languages,
+    this.languages,
 
     /// The name of the episode.
-    required this.name,
+    this.name,
 
     /// The date the episode was first released, for example `"1981-12-15"`. Depending on the precision, it might be shown as `"1981"` or `"1981-12"`.
-    required this.releaseDate,
+    this.releaseDate,
 
     /// The precision with which `release_date` value is known.
-    required this.releaseDatePrecision,
+    this.releaseDatePrecision,
 
     /// The user's most recent position in the episode. Set if the supplied access token is a user token and has the scope 'user-read-playback-position'.
     this.resumePoint,
 
     /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the episode.
-    required this.uri,
+    this.uri,
 
     /// Included in the response when a content restriction is applied.
     this.restrictions,
 
     /// The show on which the episode belongs.
-    required this.show2,
+    this.show2,
     this.additionalProperties = const {},
   });
 
@@ -1344,59 +1392,54 @@ class EpisodeObject
   }
 
   /// A URL to a 30 second preview (MP3 format) of the episode. `null` if not available.
-  @JsonKey(name: "audio_preview_url", required: true)
+  @JsonKey(name: "audio_preview_url", includeIfNull: false)
   @Deprecated('Deprecated in the API specification.')
   final String? audioPreviewUrl;
 
   /// A description of the episode. HTML tags are stripped away from this field, use `html_description` field in case HTML tags are needed.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String description;
+  @JsonKey(includeIfNull: false)
+  final String? description;
 
   /// A description of the episode. This field may contain HTML tags.
-  @JsonKey(name: "html_description", required: true, disallowNullValue: true)
-  final String htmlDescription;
+  @JsonKey(name: "html_description", includeIfNull: false)
+  final String? htmlDescription;
 
   /// The episode length in milliseconds.
   @JsonKey(
     name: "duration_ms",
-    required: true,
-    disallowNullValue: true,
+    includeIfNull: false,
     fromJson: EpisodeObject._read_durationMs,
     toJson: EpisodeObject._write_durationMs,
   )
-  final int durationMs;
+  final int? durationMs;
 
   /// Whether or not the episode has explicit content (true = yes it does; false = no it does not OR unknown).
-  @JsonKey(required: true, disallowNullValue: true)
-  final bool explicit;
+  @JsonKey(includeIfNull: false)
+  final bool? explicit;
 
   /// External URLs for this episode.
-  @JsonKey(name: "external_urls", required: true, disallowNullValue: true)
-  final ExternalUrlObject externalUrls;
+  @JsonKey(name: "external_urls", includeIfNull: false)
+  final ExternalUrlObject? externalUrls;
 
   /// A link to the Web API endpoint providing full details of the episode.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String href;
+  @JsonKey(includeIfNull: false)
+  final String? href;
 
   /// The [Spotify ID](/documentation/web-api/concepts/spotify-uris-ids) for the episode.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String id;
+  @JsonKey(includeIfNull: false)
+  final String? id;
 
   /// The cover art for the episode in various sizes, widest first.
-  @JsonKey(required: true, disallowNullValue: true)
-  final List<ImageObject> images;
+  @JsonKey(includeIfNull: false)
+  final List<ImageObject>? images;
 
   /// True if the episode is hosted outside of Spotify's CDN.
-  @JsonKey(
-    name: "is_externally_hosted",
-    required: true,
-    disallowNullValue: true,
-  )
-  final bool isExternallyHosted;
+  @JsonKey(name: "is_externally_hosted", includeIfNull: false)
+  final bool? isExternallyHosted;
 
   /// True if the episode is playable in the given market. Otherwise false.
-  @JsonKey(name: "is_playable", required: true, disallowNullValue: true)
-  final bool isPlayable;
+  @JsonKey(name: "is_playable", includeIfNull: false)
+  final bool? isPlayable;
 
   /// The language used in the episode, identified by a [ISO 639](https://en.wikipedia.org/wiki/ISO_639) code. This field is deprecated and might be removed in the future. Please use the `languages` field instead.
   @JsonKey(includeIfNull: false)
@@ -1404,42 +1447,41 @@ class EpisodeObject
   final String? language;
 
   /// A list of the languages used in the episode, identified by their [ISO 639-1](https://en.wikipedia.org/wiki/ISO_639) code.
-  @JsonKey(required: true, disallowNullValue: true)
-  final List<String> languages;
+  @JsonKey(includeIfNull: false)
+  final List<String>? languages;
 
   /// The name of the episode.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String name;
+  @JsonKey(includeIfNull: false)
+  final String? name;
 
   /// The date the episode was first released, for example `"1981-12-15"`. Depending on the precision, it might be shown as `"1981"` or `"1981-12"`.
-  @JsonKey(name: "release_date", required: true, disallowNullValue: true)
-  final String releaseDate;
+  @JsonKey(name: "release_date", includeIfNull: false)
+  final String? releaseDate;
 
   /// The precision with which `release_date` value is known.
   @JsonKey(
     name: "release_date_precision",
-    required: true,
-    disallowNullValue: true,
+    includeIfNull: false,
     fromJson: EpisodeObject._read_releaseDatePrecision,
     toJson: EpisodeObject._write_releaseDatePrecision,
   )
-  final EpisodeObjectReleaseDatePrecision releaseDatePrecision;
+  final EpisodeObjectReleaseDatePrecision? releaseDatePrecision;
 
   /// The user's most recent position in the episode. Set if the supplied access token is a user token and has the scope 'user-read-playback-position'.
   @JsonKey(name: "resume_point", includeIfNull: false)
   final ResumePointObject? resumePoint;
 
   /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the episode.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String uri;
+  @JsonKey(includeIfNull: false)
+  final String? uri;
 
   /// Included in the response when a content restriction is applied.
   @JsonKey(includeIfNull: false)
   final EpisodeRestrictionObject? restrictions;
 
   /// The show on which the episode belongs.
-  @JsonKey(name: "show", required: true, disallowNullValue: true)
-  final SimplifiedShowObject show2;
+  @JsonKey(name: "show", includeIfNull: false)
+  final SimplifiedShowObject? show2;
 
   static const _knownKeys = <String>{
     "audio_preview_url",
@@ -1472,17 +1514,18 @@ class EpisodeObject
   )
   final Map<String, Object?> additionalProperties;
 
-  static int _read_durationMs(Object? value) => _readJsonInteger(value);
+  static int? _read_durationMs(Object? value) =>
+      value == null ? null : _readJsonInteger(value);
 
-  static Object? _write_durationMs(int value) => value;
+  static Object? _write_durationMs(int? value) => value;
 
-  static EpisodeObjectReleaseDatePrecision _read_releaseDatePrecision(
+  static EpisodeObjectReleaseDatePrecision? _read_releaseDatePrecision(
     Object? value,
-  ) => EpisodeObjectReleaseDatePrecision.fromJson(value);
+  ) => value == null ? null : EpisodeObjectReleaseDatePrecision.fromJson(value);
 
   static Object? _write_releaseDatePrecision(
-    EpisodeObjectReleaseDatePrecision value,
-  ) => value.toJson();
+    EpisodeObjectReleaseDatePrecision? value,
+  ) => value?.toJson();
 
   /// The object type.
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1672,41 +1715,44 @@ class SimplifiedPlaylistObject implements SearchResponse200BestMatchItemsItem {
 class AlbumObject implements SearchResponse200BestMatchItemsItem {
   const AlbumObject({
     /// The type of the album.
-    required this.albumType,
+    this.albumType,
 
     /// The number of tracks in the album.
-    required this.totalTracks,
+    this.totalTracks,
 
     /// The markets in which the album is available: [ISO 3166-1 alpha-2 country codes](http://en.wikipedia.org/wiki/ISO_3166-1_alpha-2). _**NOTE**: an album is considered available in a market when at least 1 of its tracks is available in that market._
     /// This field may be omitted when the request includes a `market` filter.
     this.availableMarkets,
 
     /// Known external URLs for this album.
-    required this.externalUrls,
+    this.externalUrls,
 
     /// A link to the Web API endpoint providing full details of the album.
-    required this.href,
+    this.href,
 
     /// The [Spotify ID](/documentation/web-api/concepts/spotify-uris-ids) for the album.
-    required this.id,
+    this.id,
 
     /// The cover art for the album in various sizes, widest first.
-    required this.images,
+    this.images,
 
     /// The name of the album. In case of an album takedown, the value may be an empty string.
-    required this.name,
+    this.name,
 
     /// The date the album was first released.
-    required this.releaseDate,
+    this.releaseDate,
 
     /// The precision with which `release_date` value is known.
-    required this.releaseDatePrecision,
+    this.releaseDatePrecision,
 
     /// Included in the response when a content restriction is applied.
     this.restrictions,
 
+    /// The object type.
+    this.type,
+
     /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the album.
-    required this.uri,
+    this.uri,
 
     /// The artists of the album. Each artist object includes a link in `href` to more detailed information about the artist.
     required this.artists,
@@ -1733,34 +1779,31 @@ class AlbumObject implements SearchResponse200BestMatchItemsItem {
   });
 
   factory AlbumObject.fromJson(Map<String, Object?> json) {
-    if (!json.containsKey("type") || json["type"] != "album") {
+    if (json.containsKey("type") &&
+        json["type"] != null &&
+        !const <Object>{"album"}.contains(json["type"])) {
       throw ArgumentError("Invalid discriminator: type");
     }
-    return _$AlbumObjectFromJson({
-      for (final entry in json.entries)
-        if (!const <String>{"type"}.contains(entry.key)) entry.key: entry.value,
-    });
+    return _$AlbumObjectFromJson(json);
   }
 
   /// The type of the album.
   @JsonKey(
     name: "album_type",
-    required: true,
-    disallowNullValue: true,
+    includeIfNull: false,
     fromJson: AlbumObject._read_albumType,
     toJson: AlbumObject._write_albumType,
   )
-  final SimplifiedAlbumObjectAlbumType albumType;
+  final SimplifiedAlbumObjectAlbumType? albumType;
 
   /// The number of tracks in the album.
   @JsonKey(
     name: "total_tracks",
-    required: true,
-    disallowNullValue: true,
+    includeIfNull: false,
     fromJson: AlbumObject._read_totalTracks,
     toJson: AlbumObject._write_totalTracks,
   )
-  final int totalTracks;
+  final int? totalTracks;
 
   /// The markets in which the album is available: [ISO 3166-1 alpha-2 country codes](http://en.wikipedia.org/wiki/ISO_3166-1_alpha-2). _**NOTE**: an album is considered available in a market when at least 1 of its tracks is available in that market._
   /// This field may be omitted when the request includes a `market` filter.
@@ -1768,46 +1811,53 @@ class AlbumObject implements SearchResponse200BestMatchItemsItem {
   final List<String>? availableMarkets;
 
   /// Known external URLs for this album.
-  @JsonKey(name: "external_urls", required: true, disallowNullValue: true)
-  final ExternalUrlObject externalUrls;
+  @JsonKey(name: "external_urls", includeIfNull: false)
+  final ExternalUrlObject? externalUrls;
 
   /// A link to the Web API endpoint providing full details of the album.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String href;
+  @JsonKey(includeIfNull: false)
+  final String? href;
 
   /// The [Spotify ID](/documentation/web-api/concepts/spotify-uris-ids) for the album.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String id;
+  @JsonKey(includeIfNull: false)
+  final String? id;
 
   /// The cover art for the album in various sizes, widest first.
-  @JsonKey(required: true, disallowNullValue: true)
-  final List<ImageObject> images;
+  @JsonKey(includeIfNull: false)
+  final List<ImageObject>? images;
 
   /// The name of the album. In case of an album takedown, the value may be an empty string.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String name;
+  @JsonKey(includeIfNull: false)
+  final String? name;
 
   /// The date the album was first released.
-  @JsonKey(name: "release_date", required: true, disallowNullValue: true)
-  final String releaseDate;
+  @JsonKey(name: "release_date", includeIfNull: false)
+  final String? releaseDate;
 
   /// The precision with which `release_date` value is known.
   @JsonKey(
     name: "release_date_precision",
-    required: true,
-    disallowNullValue: true,
+    includeIfNull: false,
     fromJson: AlbumObject._read_releaseDatePrecision,
     toJson: AlbumObject._write_releaseDatePrecision,
   )
-  final SimplifiedAlbumObjectReleaseDatePrecision releaseDatePrecision;
+  final SimplifiedAlbumObjectReleaseDatePrecision? releaseDatePrecision;
 
   /// Included in the response when a content restriction is applied.
   @JsonKey(includeIfNull: false)
   final AlbumRestrictionObject? restrictions;
 
+  /// The object type.
+  @JsonKey(
+    includeIfNull: false,
+    fromJson: AlbumObject._read_type,
+    toJson: AlbumObject._write_type,
+  )
+  final SimplifiedAlbumObjectType? type;
+
   /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the album.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String uri;
+  @JsonKey(includeIfNull: false)
+  final String? uri;
 
   /// The artists of the album. Each artist object includes a link in `href` to more detailed information about the artist.
   @JsonKey(required: true, disallowNullValue: true)
@@ -1874,27 +1924,32 @@ class AlbumObject implements SearchResponse200BestMatchItemsItem {
   )
   final Map<String, Object?> additionalProperties;
 
-  static SimplifiedAlbumObjectAlbumType _read_albumType(Object? value) =>
-      SimplifiedAlbumObjectAlbumType.fromJson(value);
+  static SimplifiedAlbumObjectAlbumType? _read_albumType(Object? value) =>
+      value == null ? null : SimplifiedAlbumObjectAlbumType.fromJson(value);
 
-  static Object? _write_albumType(SimplifiedAlbumObjectAlbumType value) =>
-      value.toJson();
+  static Object? _write_albumType(SimplifiedAlbumObjectAlbumType? value) =>
+      value?.toJson();
 
-  static int _read_totalTracks(Object? value) => _readJsonInteger(value);
+  static int? _read_totalTracks(Object? value) =>
+      value == null ? null : _readJsonInteger(value);
 
-  static Object? _write_totalTracks(int value) => value;
+  static Object? _write_totalTracks(int? value) => value;
 
-  static SimplifiedAlbumObjectReleaseDatePrecision _read_releaseDatePrecision(
+  static SimplifiedAlbumObjectReleaseDatePrecision? _read_releaseDatePrecision(
     Object? value,
-  ) => SimplifiedAlbumObjectReleaseDatePrecision.fromJson(value);
+  ) => value == null
+      ? null
+      : SimplifiedAlbumObjectReleaseDatePrecision.fromJson(value);
 
   static Object? _write_releaseDatePrecision(
-    SimplifiedAlbumObjectReleaseDatePrecision value,
-  ) => value.toJson();
+    SimplifiedAlbumObjectReleaseDatePrecision? value,
+  ) => value?.toJson();
 
-  /// The object type.
-  @JsonKey(includeFromJson: false, includeToJson: false)
-  SimplifiedAlbumObjectType get type => SimplifiedAlbumObjectType.album;
+  static SimplifiedAlbumObjectType? _read_type(Object? value) =>
+      value == null ? null : SimplifiedAlbumObjectType.fromJson(value);
+
+  static Object? _write_type(SimplifiedAlbumObjectType? value) =>
+      value?.toJson();
 
   static int _read_popularity(Object? value) => _readJsonInteger(value);
 
@@ -1908,14 +1963,17 @@ class AlbumObject implements SearchResponse200BestMatchItemsItem {
   static Map<String, Object?> _readExtras(Object? value) =>
       (value as Map<String, Object?>).map((key, item) => MapEntry(key, item));
 
-  Map<String, Object?> toJson() => {
-    ...{
+  Map<String, Object?> toJson() {
+    if (this.type != null &&
+        !const <Object>{"album"}.contains(this.type?.toJson())) {
+      throw ArgumentError("Invalid discriminator: type");
+    }
+    return {
       for (final entry in additionalProperties.entries)
         if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
       ..._$AlbumObjectToJson(this),
-    },
-    "type": "album",
-  };
+    };
+  }
 }
 
 @JsonSerializable(
@@ -1926,59 +1984,58 @@ class AlbumObject implements SearchResponse200BestMatchItemsItem {
 class SimplifiedEpisodeObject implements SearchResponse200BestMatchItemsItem {
   const SimplifiedEpisodeObject({
     /// A URL to a 30 second preview (MP3 format) of the episode. `null` if not available.
-    @Deprecated('Deprecated in the API specification.')
-    required this.audioPreviewUrl,
+    @Deprecated('Deprecated in the API specification.') this.audioPreviewUrl,
 
     /// A description of the episode. HTML tags are stripped away from this field, use `html_description` field in case HTML tags are needed.
-    required this.description,
+    this.description,
 
     /// A description of the episode. This field may contain HTML tags.
-    required this.htmlDescription,
+    this.htmlDescription,
 
     /// The episode length in milliseconds.
-    required this.durationMs,
+    this.durationMs,
 
     /// Whether or not the episode has explicit content (true = yes it does; false = no it does not OR unknown).
-    required this.explicit,
+    this.explicit,
 
     /// External URLs for this episode.
-    required this.externalUrls,
+    this.externalUrls,
 
     /// A link to the Web API endpoint providing full details of the episode.
-    required this.href,
+    this.href,
 
     /// The [Spotify ID](/documentation/web-api/concepts/spotify-uris-ids) for the episode.
-    required this.id,
+    this.id,
 
     /// The cover art for the episode in various sizes, widest first.
-    required this.images,
+    this.images,
 
     /// True if the episode is hosted outside of Spotify's CDN.
-    required this.isExternallyHosted,
+    this.isExternallyHosted,
 
     /// True if the episode is playable in the given market. Otherwise false.
-    required this.isPlayable,
+    this.isPlayable,
 
     /// The language used in the episode, identified by a [ISO 639](https://en.wikipedia.org/wiki/ISO_639) code. This field is deprecated and might be removed in the future. Please use the `languages` field instead.
     @Deprecated('Deprecated in the API specification.') this.language,
 
     /// A list of the languages used in the episode, identified by their [ISO 639-1](https://en.wikipedia.org/wiki/ISO_639) code.
-    required this.languages,
+    this.languages,
 
     /// The name of the episode.
-    required this.name,
+    this.name,
 
     /// The date the episode was first released, for example `"1981-12-15"`. Depending on the precision, it might be shown as `"1981"` or `"1981-12"`.
-    required this.releaseDate,
+    this.releaseDate,
 
     /// The precision with which `release_date` value is known.
-    required this.releaseDatePrecision,
+    this.releaseDatePrecision,
 
     /// The user's most recent position in the episode. Set if the supplied access token is a user token and has the scope 'user-read-playback-position'.
     this.resumePoint,
 
     /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the episode.
-    required this.uri,
+    this.uri,
 
     /// Included in the response when a content restriction is applied.
     this.restrictions,
@@ -1996,59 +2053,54 @@ class SimplifiedEpisodeObject implements SearchResponse200BestMatchItemsItem {
   }
 
   /// A URL to a 30 second preview (MP3 format) of the episode. `null` if not available.
-  @JsonKey(name: "audio_preview_url", required: true)
+  @JsonKey(name: "audio_preview_url", includeIfNull: false)
   @Deprecated('Deprecated in the API specification.')
   final String? audioPreviewUrl;
 
   /// A description of the episode. HTML tags are stripped away from this field, use `html_description` field in case HTML tags are needed.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String description;
+  @JsonKey(includeIfNull: false)
+  final String? description;
 
   /// A description of the episode. This field may contain HTML tags.
-  @JsonKey(name: "html_description", required: true, disallowNullValue: true)
-  final String htmlDescription;
+  @JsonKey(name: "html_description", includeIfNull: false)
+  final String? htmlDescription;
 
   /// The episode length in milliseconds.
   @JsonKey(
     name: "duration_ms",
-    required: true,
-    disallowNullValue: true,
+    includeIfNull: false,
     fromJson: SimplifiedEpisodeObject._read_durationMs,
     toJson: SimplifiedEpisodeObject._write_durationMs,
   )
-  final int durationMs;
+  final int? durationMs;
 
   /// Whether or not the episode has explicit content (true = yes it does; false = no it does not OR unknown).
-  @JsonKey(required: true, disallowNullValue: true)
-  final bool explicit;
+  @JsonKey(includeIfNull: false)
+  final bool? explicit;
 
   /// External URLs for this episode.
-  @JsonKey(name: "external_urls", required: true, disallowNullValue: true)
-  final ExternalUrlObject externalUrls;
+  @JsonKey(name: "external_urls", includeIfNull: false)
+  final ExternalUrlObject? externalUrls;
 
   /// A link to the Web API endpoint providing full details of the episode.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String href;
+  @JsonKey(includeIfNull: false)
+  final String? href;
 
   /// The [Spotify ID](/documentation/web-api/concepts/spotify-uris-ids) for the episode.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String id;
+  @JsonKey(includeIfNull: false)
+  final String? id;
 
   /// The cover art for the episode in various sizes, widest first.
-  @JsonKey(required: true, disallowNullValue: true)
-  final List<ImageObject> images;
+  @JsonKey(includeIfNull: false)
+  final List<ImageObject>? images;
 
   /// True if the episode is hosted outside of Spotify's CDN.
-  @JsonKey(
-    name: "is_externally_hosted",
-    required: true,
-    disallowNullValue: true,
-  )
-  final bool isExternallyHosted;
+  @JsonKey(name: "is_externally_hosted", includeIfNull: false)
+  final bool? isExternallyHosted;
 
   /// True if the episode is playable in the given market. Otherwise false.
-  @JsonKey(name: "is_playable", required: true, disallowNullValue: true)
-  final bool isPlayable;
+  @JsonKey(name: "is_playable", includeIfNull: false)
+  final bool? isPlayable;
 
   /// The language used in the episode, identified by a [ISO 639](https://en.wikipedia.org/wiki/ISO_639) code. This field is deprecated and might be removed in the future. Please use the `languages` field instead.
   @JsonKey(includeIfNull: false)
@@ -2056,34 +2108,33 @@ class SimplifiedEpisodeObject implements SearchResponse200BestMatchItemsItem {
   final String? language;
 
   /// A list of the languages used in the episode, identified by their [ISO 639-1](https://en.wikipedia.org/wiki/ISO_639) code.
-  @JsonKey(required: true, disallowNullValue: true)
-  final List<String> languages;
+  @JsonKey(includeIfNull: false)
+  final List<String>? languages;
 
   /// The name of the episode.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String name;
+  @JsonKey(includeIfNull: false)
+  final String? name;
 
   /// The date the episode was first released, for example `"1981-12-15"`. Depending on the precision, it might be shown as `"1981"` or `"1981-12"`.
-  @JsonKey(name: "release_date", required: true, disallowNullValue: true)
-  final String releaseDate;
+  @JsonKey(name: "release_date", includeIfNull: false)
+  final String? releaseDate;
 
   /// The precision with which `release_date` value is known.
   @JsonKey(
     name: "release_date_precision",
-    required: true,
-    disallowNullValue: true,
+    includeIfNull: false,
     fromJson: SimplifiedEpisodeObject._read_releaseDatePrecision,
     toJson: SimplifiedEpisodeObject._write_releaseDatePrecision,
   )
-  final EpisodeObjectReleaseDatePrecision releaseDatePrecision;
+  final EpisodeObjectReleaseDatePrecision? releaseDatePrecision;
 
   /// The user's most recent position in the episode. Set if the supplied access token is a user token and has the scope 'user-read-playback-position'.
   @JsonKey(name: "resume_point", includeIfNull: false)
   final ResumePointObject? resumePoint;
 
   /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the episode.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String uri;
+  @JsonKey(includeIfNull: false)
+  final String? uri;
 
   /// Included in the response when a content restriction is applied.
   @JsonKey(includeIfNull: false)
@@ -2119,17 +2170,18 @@ class SimplifiedEpisodeObject implements SearchResponse200BestMatchItemsItem {
   )
   final Map<String, Object?> additionalProperties;
 
-  static int _read_durationMs(Object? value) => _readJsonInteger(value);
+  static int? _read_durationMs(Object? value) =>
+      value == null ? null : _readJsonInteger(value);
 
-  static Object? _write_durationMs(int value) => value;
+  static Object? _write_durationMs(int? value) => value;
 
-  static EpisodeObjectReleaseDatePrecision _read_releaseDatePrecision(
+  static EpisodeObjectReleaseDatePrecision? _read_releaseDatePrecision(
     Object? value,
-  ) => EpisodeObjectReleaseDatePrecision.fromJson(value);
+  ) => value == null ? null : EpisodeObjectReleaseDatePrecision.fromJson(value);
 
   static Object? _write_releaseDatePrecision(
-    EpisodeObjectReleaseDatePrecision value,
-  ) => value.toJson();
+    EpisodeObjectReleaseDatePrecision? value,
+  ) => value?.toJson();
 
   /// The object type.
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -2440,41 +2492,6 @@ final class PlaylistTrackObjectTrackUnknown
   Object? toJson() => _copyJson(rawJson);
 }
 
-/// The currently playing track or episode. Can be `null`.
-sealed class CurrentlyPlayingContextObjectItem {
-  factory CurrentlyPlayingContextObjectItem.fromJson(Object? json) {
-    final matches = <String>[
-      if (_matches205(json)) "TrackObject",
-      if (_matches206(json)) "EpisodeObject",
-    ];
-    if (matches.isEmpty) {
-      return CurrentlyPlayingContextObjectItemUnknown(json);
-    }
-    if (matches.length != 1) {
-      throw FormatException(
-        "Expected exactly one CurrentlyPlayingContextObjectItem variant. Matches: " +
-            matches.toString(),
-      );
-    }
-    if (matches.single == "TrackObject") {
-      return TrackObject.fromJson(json as Map<String, Object?>);
-    }
-    return EpisodeObject.fromJson(json as Map<String, Object?>);
-  }
-
-  Object? toJson();
-}
-
-final class CurrentlyPlayingContextObjectItemUnknown
-    implements CurrentlyPlayingContextObjectItem {
-  CurrentlyPlayingContextObjectItemUnknown(Object? json)
-    : rawJson = _freezeUnknownJson(json);
-
-  final Object? rawJson;
-
-  Object? toJson() => _copyJson(rawJson);
-}
-
 bool _matches1(Object? value) => (_matches2(value));
 bool _matches2(Object? value) =>
     (_matches3(value)) &&
@@ -2492,18 +2509,6 @@ bool _matches11(Object? value) => (_matches31(value));
 bool _matches31(Object? value) => (_matches38(value)) && (_matches39(value));
 bool _matches38(Object? value) => (_matches45(value));
 bool _matches45(Object? value) =>
-    (value is! Map<String, Object?> || value.containsKey("album_type")) &&
-    (value is! Map<String, Object?> || value.containsKey("total_tracks")) &&
-    (value is! Map<String, Object?> || value.containsKey("external_urls")) &&
-    (value is! Map<String, Object?> || value.containsKey("href")) &&
-    (value is! Map<String, Object?> || value.containsKey("id")) &&
-    (value is! Map<String, Object?> || value.containsKey("images")) &&
-    (value is! Map<String, Object?> || value.containsKey("name")) &&
-    (value is! Map<String, Object?> || value.containsKey("release_date")) &&
-    (value is! Map<String, Object?> ||
-        value.containsKey("release_date_precision")) &&
-    (value is! Map<String, Object?> || value.containsKey("type")) &&
-    (value is! Map<String, Object?> || value.containsKey("uri")) &&
     (value is! Map<String, Object?> ||
         !value.containsKey("album_type") ||
         _matches63(value["album_type"])) &&
@@ -2546,13 +2551,15 @@ bool _matches45(Object? value) =>
     ((value is Map<String, Object?>));
 bool _matches63(Object? value) =>
     (const <Object?>["album", "single", "compilation"].contains(value)) &&
-    ((value is String));
+    ((value is String) || (value == null));
 bool _matches64(Object? value) =>
     ((value is num &&
-    (value is int || (value.isFinite && value == value.truncateToDouble()))));
+        (value is int ||
+            (value.isFinite && value == value.truncateToDouble()))) ||
+    (value == null));
 bool _matches65(Object? value) =>
     (value is! List<Object?> || value.skip(0).every(_matches79)) &&
-    ((value is List<Object?>));
+    ((value is List<Object?>) || (value == null));
 bool _matches79(Object? value) => ((value is String));
 bool _matches66(Object? value) => (_matches80(value));
 bool _matches80(Object? value) => (_matches42(value));
@@ -2562,16 +2569,14 @@ bool _matches42(Object? value) =>
         _matches56(value["spotify"])) &&
     ((value is Map<String, Object?>));
 bool _matches56(Object? value) => ((value is String));
-bool _matches67(Object? value) => ((value is String));
-bool _matches68(Object? value) => ((value is String));
+bool _matches67(Object? value) => ((value is String) || (value == null));
+bool _matches68(Object? value) => ((value is String) || (value == null));
 bool _matches69(Object? value) =>
     (value is! List<Object?> || value.skip(0).every(_matches81)) &&
-    ((value is List<Object?>));
+    ((value is List<Object?>) || (value == null));
 bool _matches81(Object? value) => (_matches83(value));
 bool _matches83(Object? value) =>
     (value is! Map<String, Object?> || value.containsKey("url")) &&
-    (value is! Map<String, Object?> || value.containsKey("height")) &&
-    (value is! Map<String, Object?> || value.containsKey("width")) &&
     (value is! Map<String, Object?> ||
         !value.containsKey("url") ||
         _matches85(value["url"])) &&
@@ -2593,11 +2598,11 @@ bool _matches87(Object? value) =>
         (value is int ||
             (value.isFinite && value == value.truncateToDouble()))) ||
     (value == null));
-bool _matches70(Object? value) => ((value is String));
-bool _matches71(Object? value) => ((value is String));
+bool _matches70(Object? value) => ((value is String) || (value == null));
+bool _matches71(Object? value) => ((value is String) || (value == null));
 bool _matches72(Object? value) =>
     (const <Object?>["year", "month", "day"].contains(value)) &&
-    ((value is String));
+    ((value is String) || (value == null));
 bool _matches73(Object? value) => (_matches82(value));
 bool _matches82(Object? value) => (_matches84(value));
 bool _matches84(Object? value) =>
@@ -2615,17 +2620,17 @@ bool _matches88(Object? value) =>
     ].contains(value)) &&
     ((value is String));
 bool _matches74(Object? value) =>
-    (const <Object?>["album"].contains(value)) && ((value is String));
-bool _matches75(Object? value) => ((value is String));
+    (const <Object?>["album"].contains(value)) &&
+    ((value is String) || (value == null));
+bool _matches75(Object? value) => ((value is String) || (value == null));
 bool _matches39(Object? value) =>
-    (value is! Map<String, Object?> || value.containsKey("artists")) &&
     (value is! Map<String, Object?> ||
         !value.containsKey("artists") ||
         _matches46(value["artists"])) &&
     ((value is Map<String, Object?>));
 bool _matches46(Object? value) =>
     (value is! List<Object?> || value.skip(0).every(_matches76)) &&
-    ((value is List<Object?>));
+    ((value is List<Object?>) || (value == null));
 bool _matches76(Object? value) => (_matches40(value));
 bool _matches40(Object? value) =>
     (value is! Map<String, Object?> ||
@@ -2649,12 +2654,13 @@ bool _matches40(Object? value) =>
     ((value is Map<String, Object?>));
 bool _matches47(Object? value) => (_matches77(value));
 bool _matches77(Object? value) => (_matches42(value));
-bool _matches48(Object? value) => ((value is String));
-bool _matches49(Object? value) => ((value is String));
-bool _matches50(Object? value) => ((value is String));
+bool _matches48(Object? value) => ((value is String) || (value == null));
+bool _matches49(Object? value) => ((value is String) || (value == null));
+bool _matches50(Object? value) => ((value is String) || (value == null));
 bool _matches51(Object? value) =>
-    (const <Object?>["artist"].contains(value)) && ((value is String));
-bool _matches52(Object? value) => ((value is String));
+    (const <Object?>["artist"].contains(value)) &&
+    ((value is String) || (value == null));
+bool _matches52(Object? value) => ((value is String) || (value == null));
 bool _matches8(Object? value) => (_matches10(value));
 bool _matches10(Object? value) =>
     (value is! Map<String, Object?> ||
@@ -2717,19 +2723,23 @@ bool _matches10(Object? value) =>
     ((value is Map<String, Object?>));
 bool _matches12(Object? value) =>
     (value is! List<Object?> || value.skip(0).every(_matches32)) &&
-    ((value is List<Object?>));
+    ((value is List<Object?>) || (value == null));
 bool _matches32(Object? value) => (_matches40(value));
 bool _matches13(Object? value) =>
     (value is! List<Object?> || value.skip(0).every(_matches33)) &&
-    ((value is List<Object?>));
+    ((value is List<Object?>) || (value == null));
 bool _matches33(Object? value) => ((value is String));
 bool _matches14(Object? value) =>
     ((value is num &&
-    (value is int || (value.isFinite && value == value.truncateToDouble()))));
+        (value is int ||
+            (value.isFinite && value == value.truncateToDouble()))) ||
+    (value == null));
 bool _matches15(Object? value) =>
     ((value is num &&
-    (value is int || (value.isFinite && value == value.truncateToDouble()))));
-bool _matches16(Object? value) => ((value is bool));
+        (value is int ||
+            (value.isFinite && value == value.truncateToDouble()))) ||
+    (value == null));
+bool _matches16(Object? value) => ((value is bool) || (value == null));
 bool _matches17(Object? value) => (_matches34(value));
 bool _matches34(Object? value) => (_matches41(value));
 bool _matches41(Object? value) =>
@@ -2748,9 +2758,9 @@ bool _matches54(Object? value) => ((value is String));
 bool _matches55(Object? value) => ((value is String));
 bool _matches18(Object? value) => (_matches35(value));
 bool _matches35(Object? value) => (_matches42(value));
-bool _matches19(Object? value) => ((value is String));
-bool _matches20(Object? value) => ((value is String));
-bool _matches21(Object? value) => ((value is bool));
+bool _matches19(Object? value) => ((value is String) || (value == null));
+bool _matches20(Object? value) => ((value is String) || (value == null));
+bool _matches21(Object? value) => ((value is bool) || (value == null));
 bool _matches22(Object? value) => (_matches36(value));
 bool _matches36(Object? value) => (_matches43(value));
 bool _matches43(Object? value) =>
@@ -2784,18 +2794,23 @@ bool _matches44(Object? value) =>
         _matches62(value["reason"])) &&
     ((value is Map<String, Object?>));
 bool _matches62(Object? value) => ((value is String));
-bool _matches24(Object? value) => ((value is String));
+bool _matches24(Object? value) => ((value is String) || (value == null));
 bool _matches25(Object? value) =>
     ((value is num &&
-    (value is int || (value.isFinite && value == value.truncateToDouble()))));
+        (value is int ||
+            (value.isFinite && value == value.truncateToDouble()))) ||
+    (value == null));
 bool _matches26(Object? value) => ((value is String) || (value == null));
 bool _matches27(Object? value) =>
     ((value is num &&
-    (value is int || (value.isFinite && value == value.truncateToDouble()))));
+        (value is int ||
+            (value.isFinite && value == value.truncateToDouble()))) ||
+    (value == null));
 bool _matches28(Object? value) =>
-    (const <Object?>["track"].contains(value)) && ((value is String));
-bool _matches29(Object? value) => ((value is String));
-bool _matches30(Object? value) => ((value is bool));
+    (const <Object?>["track"].contains(value)) &&
+    ((value is String) || (value == null));
+bool _matches29(Object? value) => ((value is String) || (value == null));
+bool _matches30(Object? value) => ((value is bool) || (value == null));
 bool _matches4(Object? value) =>
     (value is! Map<String, Object?> ||
         !value.containsKey("is_local") ||
@@ -2994,25 +3009,6 @@ bool _matches137(Object? value) =>
 bool _matches139(Object? value) => (_matches142(value));
 bool _matches142(Object? value) =>
     (value is! Map<String, Object?> ||
-        value.containsKey("audio_preview_url")) &&
-    (value is! Map<String, Object?> || value.containsKey("description")) &&
-    (value is! Map<String, Object?> || value.containsKey("html_description")) &&
-    (value is! Map<String, Object?> || value.containsKey("duration_ms")) &&
-    (value is! Map<String, Object?> || value.containsKey("explicit")) &&
-    (value is! Map<String, Object?> || value.containsKey("external_urls")) &&
-    (value is! Map<String, Object?> || value.containsKey("href")) &&
-    (value is! Map<String, Object?> || value.containsKey("id")) &&
-    (value is! Map<String, Object?> || value.containsKey("images")) &&
-    (value is! Map<String, Object?> ||
-        value.containsKey("is_externally_hosted")) &&
-    (value is! Map<String, Object?> || value.containsKey("is_playable")) &&
-    (value is! Map<String, Object?> || value.containsKey("languages")) &&
-    (value is! Map<String, Object?> || value.containsKey("name")) &&
-    (value is! Map<String, Object?> || value.containsKey("release_date")) &&
-    (value is! Map<String, Object?> ||
-        value.containsKey("release_date_precision")) &&
-    (value is! Map<String, Object?> || value.containsKey("uri")) &&
-    (value is! Map<String, Object?> ||
         !value.containsKey("audio_preview_url") ||
         _matches145(value["audio_preview_url"])) &&
     (value is! Map<String, Object?> ||
@@ -3071,32 +3067,34 @@ bool _matches142(Object? value) =>
         _matches163(value["restrictions"])) &&
     ((value is Map<String, Object?>));
 bool _matches145(Object? value) => ((value is String) || (value == null));
-bool _matches146(Object? value) => ((value is String));
-bool _matches147(Object? value) => ((value is String));
+bool _matches146(Object? value) => ((value is String) || (value == null));
+bool _matches147(Object? value) => ((value is String) || (value == null));
 bool _matches148(Object? value) =>
     ((value is num &&
-    (value is int || (value.isFinite && value == value.truncateToDouble()))));
-bool _matches149(Object? value) => ((value is bool));
+        (value is int ||
+            (value.isFinite && value == value.truncateToDouble()))) ||
+    (value == null));
+bool _matches149(Object? value) => ((value is bool) || (value == null));
 bool _matches150(Object? value) => (_matches166(value));
 bool _matches166(Object? value) => (_matches42(value));
-bool _matches151(Object? value) => ((value is String));
-bool _matches152(Object? value) => ((value is String));
+bool _matches151(Object? value) => ((value is String) || (value == null));
+bool _matches152(Object? value) => ((value is String) || (value == null));
 bool _matches153(Object? value) =>
     (value is! List<Object?> || value.skip(0).every(_matches167)) &&
-    ((value is List<Object?>));
+    ((value is List<Object?>) || (value == null));
 bool _matches167(Object? value) => (_matches83(value));
-bool _matches154(Object? value) => ((value is bool));
-bool _matches155(Object? value) => ((value is bool));
-bool _matches156(Object? value) => ((value is String));
+bool _matches154(Object? value) => ((value is bool) || (value == null));
+bool _matches155(Object? value) => ((value is bool) || (value == null));
+bool _matches156(Object? value) => ((value is String) || (value == null));
 bool _matches157(Object? value) =>
     (value is! List<Object?> || value.skip(0).every(_matches168)) &&
-    ((value is List<Object?>));
+    ((value is List<Object?>) || (value == null));
 bool _matches168(Object? value) => ((value is String));
-bool _matches158(Object? value) => ((value is String));
-bool _matches159(Object? value) => ((value is String));
+bool _matches158(Object? value) => ((value is String) || (value == null));
+bool _matches159(Object? value) => ((value is String) || (value == null));
 bool _matches160(Object? value) =>
     (const <Object?>["year", "month", "day"].contains(value)) &&
-    ((value is String));
+    ((value is String) || (value == null));
 bool _matches161(Object? value) => (_matches169(value));
 bool _matches169(Object? value) => (_matches172(value));
 bool _matches172(Object? value) =>
@@ -3111,7 +3109,7 @@ bool _matches191(Object? value) => ((value is bool));
 bool _matches192(Object? value) =>
     ((value is num &&
     (value is int || (value.isFinite && value == value.truncateToDouble()))));
-bool _matches162(Object? value) => ((value is String));
+bool _matches162(Object? value) => ((value is String) || (value == null));
 bool _matches163(Object? value) => (_matches170(value));
 bool _matches170(Object? value) => (_matches173(value));
 bool _matches173(Object? value) =>
@@ -3129,7 +3127,6 @@ bool _matches140(Object? value) =>
 bool _matches143(Object? value) =>
     (const <Object?>["episode"].contains(value)) && ((value is String));
 bool _matches136(Object? value) =>
-    (value is! Map<String, Object?> || value.containsKey("show")) &&
     (value is! Map<String, Object?> ||
         !value.containsKey("show") ||
         _matches138(value["show"])) &&
@@ -3139,23 +3136,6 @@ bool _matches141(Object? value) => (_matches144(value));
 bool _matches144(Object? value) => (_matches164(value)) && (_matches165(value));
 bool _matches164(Object? value) => (_matches171(value));
 bool _matches171(Object? value) =>
-    (value is! Map<String, Object?> || value.containsKey("copyrights")) &&
-    (value is! Map<String, Object?> || value.containsKey("description")) &&
-    (value is! Map<String, Object?> || value.containsKey("explicit")) &&
-    (value is! Map<String, Object?> || value.containsKey("external_urls")) &&
-    (value is! Map<String, Object?> || value.containsKey("href")) &&
-    (value is! Map<String, Object?> || value.containsKey("html_description")) &&
-    (value is! Map<String, Object?> || value.containsKey("id")) &&
-    (value is! Map<String, Object?> || value.containsKey("images")) &&
-    (value is! Map<String, Object?> ||
-        value.containsKey("is_externally_hosted")) &&
-    (value is! Map<String, Object?> || value.containsKey("languages")) &&
-    (value is! Map<String, Object?> || value.containsKey("media_type")) &&
-    (value is! Map<String, Object?> || value.containsKey("name")) &&
-    (value is! Map<String, Object?> || value.containsKey("publisher")) &&
-    (value is! Map<String, Object?> || value.containsKey("total_episodes")) &&
-    (value is! Map<String, Object?> || value.containsKey("type")) &&
-    (value is! Map<String, Object?> || value.containsKey("uri")) &&
     (value is! Map<String, Object?> ||
         !value.containsKey("available_markets") ||
         _matches174(value["available_markets"])) &&
@@ -3210,11 +3190,11 @@ bool _matches171(Object? value) =>
     ((value is Map<String, Object?>));
 bool _matches174(Object? value) =>
     (value is! List<Object?> || value.skip(0).every(_matches194)) &&
-    ((value is List<Object?>));
+    ((value is List<Object?>) || (value == null));
 bool _matches194(Object? value) => ((value is String));
 bool _matches175(Object? value) =>
     (value is! List<Object?> || value.skip(0).every(_matches195)) &&
-    ((value is List<Object?>));
+    ((value is List<Object?>) || (value == null));
 bool _matches195(Object? value) => (_matches199(value));
 bool _matches199(Object? value) =>
     (value is! Map<String, Object?> ||
@@ -3226,37 +3206,38 @@ bool _matches199(Object? value) =>
     ((value is Map<String, Object?>));
 bool _matches200(Object? value) => ((value is String));
 bool _matches201(Object? value) => ((value is String));
-bool _matches176(Object? value) => ((value is String));
-bool _matches177(Object? value) => ((value is String));
-bool _matches178(Object? value) => ((value is bool));
+bool _matches176(Object? value) => ((value is String) || (value == null));
+bool _matches177(Object? value) => ((value is String) || (value == null));
+bool _matches178(Object? value) => ((value is bool) || (value == null));
 bool _matches179(Object? value) => (_matches196(value));
 bool _matches196(Object? value) => (_matches42(value));
-bool _matches180(Object? value) => ((value is String));
-bool _matches181(Object? value) => ((value is String));
+bool _matches180(Object? value) => ((value is String) || (value == null));
+bool _matches181(Object? value) => ((value is String) || (value == null));
 bool _matches182(Object? value) =>
     (value is! List<Object?> || value.skip(0).every(_matches197)) &&
-    ((value is List<Object?>));
+    ((value is List<Object?>) || (value == null));
 bool _matches197(Object? value) => (_matches83(value));
-bool _matches183(Object? value) => ((value is bool));
+bool _matches183(Object? value) => ((value is bool) || (value == null));
 bool _matches184(Object? value) =>
     (value is! List<Object?> || value.skip(0).every(_matches198)) &&
-    ((value is List<Object?>));
+    ((value is List<Object?>) || (value == null));
 bool _matches198(Object? value) => ((value is String));
-bool _matches185(Object? value) => ((value is String));
-bool _matches186(Object? value) => ((value is String));
-bool _matches187(Object? value) => ((value is String));
+bool _matches185(Object? value) => ((value is String) || (value == null));
+bool _matches186(Object? value) => ((value is String) || (value == null));
+bool _matches187(Object? value) => ((value is String) || (value == null));
 bool _matches188(Object? value) =>
-    (const <Object?>["show"].contains(value)) && ((value is String));
-bool _matches189(Object? value) => ((value is String));
+    (const <Object?>["show"].contains(value)) &&
+    ((value is String) || (value == null));
+bool _matches189(Object? value) => ((value is String) || (value == null));
 bool _matches190(Object? value) =>
     ((value is num &&
-    (value is int || (value.isFinite && value == value.truncateToDouble()))));
+        (value is int ||
+            (value.isFinite && value == value.truncateToDouble()))) ||
+    (value == null));
 bool _matches165(Object? value) => ((value is Map<String, Object?>));
 bool _matches202(Object? value) => (_matches2(value));
 bool _matches203(Object? value) => (_matches90(value));
 bool _matches204(Object? value) => (_matches134(value));
-bool _matches205(Object? value) => (_matches5(value));
-bool _matches206(Object? value) => (_matches134(value));
 Object? _freezeUnknownJson(Object? value) => switch (value) {
   Map<String, Object?>() => Map<String, Object?>.unmodifiable(
     value.map((key, item) => MapEntry(key, _freezeUnknownJson(item))),

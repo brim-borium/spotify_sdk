@@ -4,9 +4,9 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
-import '../../albums/models/currently_playing_context_object_item.dart';
 import '../../albums/models/external_url_object.dart';
 import '../../albums/models/image_object.dart';
+import '../../albums/models/playlist_track_object_track.dart';
 import '../../albums/models/resume_point_object.dart';
 import '../../audiobooks/models/chapter_restriction_object.dart';
 import '../../audiobooks/models/simplified_chapter_object_release_date_precision.dart';

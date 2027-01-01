@@ -434,4 +434,303 @@ void main() {
       api.close();
     });
   });
+
+  group('Live Spotify schema drift fixtures', () {
+    test('PlayerApi.getQueue deserializes catalog tracks, local tracks, sparse '
+        'podcast episodes (is_externally_hosted: null), and currently_playing: '
+        'null', () async {
+      var callCount = 0;
+      final api = SpotifyPersonalWebApi(
+        tokenProvider: _FakeTokenProvider(
+          ({required forceRefresh}) async => 'tok',
+        ),
+        options: SpotifyWebApiClientOptions(
+          inner: MockClient((request) async {
+            expect(request.url.path, '/v1/me/player/queue');
+            callCount++;
+            if (callCount == 1) {
+              return http.Response(
+                jsonEncode(<String, dynamic>{
+                  'currently_playing': <String, dynamic>{
+                    'type': 'track',
+                    'is_local': true,
+                    'id': null,
+                    'href': null,
+                    'external_urls': null,
+                    'name': 'Local Demo',
+                    'uri': 'spotify:local:Indie:Demo:Local+Demo:180',
+                    'duration_ms': 180000,
+                    'album': <String, dynamic>{
+                      'album_type': null,
+                      'artists': <dynamic>[],
+                      'external_urls': <String, dynamic>{},
+                      'href': null,
+                      'id': null,
+                      'images': <dynamic>[],
+                      'name': 'Local Album',
+                      'release_date': null,
+                      'release_date_precision': null,
+                      'total_tracks': 0,
+                      'type': 'album',
+                      'uri': null,
+                    },
+                    'artists': <Map<String, dynamic>>[
+                      <String, dynamic>{
+                        'external_urls': <String, dynamic>{},
+                        'href': null,
+                        'id': null,
+                        'name': 'Local Artist',
+                        'type': 'artist',
+                        'uri': null,
+                      },
+                    ],
+                  },
+                  'queue': <Map<String, dynamic>>[
+                    <String, dynamic>{
+                      'type': 'track',
+                      'id': 'cat_1',
+                      'name': 'Catalog Song',
+                      'uri': 'spotify:track:cat_1',
+                      'duration_ms': 210000,
+                      'album': <String, dynamic>{
+                        'name': 'Catalog Album',
+                        'uri': 'spotify:album:alb_1',
+                        'images': <Map<String, dynamic>>[
+                          <String, dynamic>{
+                            'url': 'https://i.scdn.co/image/cat_1',
+                          },
+                        ],
+                      },
+                      'artists': <Map<String, dynamic>>[
+                        <String, dynamic>{
+                          'name': 'Catalog Artist',
+                          'uri': 'spotify:artist:art_1',
+                        },
+                      ],
+                    },
+                    <String, dynamic>{
+                      'type': 'episode',
+                      'id': 'ep_1',
+                      'name': 'Sparse Podcast Episode',
+                      'uri': 'spotify:episode:ep_1',
+                      'duration_ms': 900000,
+                      'is_externally_hosted': null,
+                      'show': <String, dynamic>{
+                        'name': 'Sparse Show',
+                        'uri': 'spotify:show:show_1',
+                        'publisher': 'Indie Network',
+                        'is_externally_hosted': null,
+                      },
+                    },
+                  ],
+                }),
+                200,
+              );
+            }
+            return http.Response(
+              jsonEncode(const <String, dynamic>{
+                'currently_playing': null,
+                'queue': <dynamic>[],
+              }),
+              200,
+            );
+          }),
+        ),
+      );
+
+      final first = await api.player.getQueue();
+      expect(first, isNotNull);
+      expect(first!.currentlyPlaying, isA<TrackObject>());
+      final localTrack = first.currentlyPlaying! as TrackObject;
+      expect(localTrack.isLocal, isTrue);
+      expect(localTrack.name, 'Local Demo');
+      expect(localTrack.album?.name, 'Local Album');
+      expect(localTrack.album?.id, isNull);
+      expect(localTrack.album?.uri, isNull);
+      expect(localTrack.artists?.single.name, 'Local Artist');
+      expect(localTrack.artists?.single.id, isNull);
+
+      expect(first.queue, hasLength(2));
+      final catalogTrack = first.queue![0] as TrackObject;
+      expect(catalogTrack.name, 'Catalog Song');
+      expect(
+        catalogTrack.album?.images?.single.url,
+        'https://i.scdn.co/image/cat_1',
+      );
+      expect(catalogTrack.album?.images?.single.height, isNull);
+
+      final episode = first.queue![1] as EpisodeObject;
+      expect(episode.name, 'Sparse Podcast Episode');
+      expect(episode.isExternallyHosted, isNull);
+      expect(episode.show2?.name, 'Sparse Show');
+      // Deprecated in Spotify's OpenAPI spec but still returned on live shows.
+      // ignore: deprecated_member_use_from_same_package
+      expect(episode.show2?.publisher, 'Indie Network');
+      expect(episode.show2?.isExternallyHosted, isNull);
+
+      final idle = await api.player.getQueue();
+      expect(idle, isNotNull);
+      expect(idle!.currentlyPlaying, isNull);
+      expect(idle.queue, isEmpty);
+
+      api.close();
+    });
+
+    test('PlayerApi playback state and currently playing deserialize local '
+        'tracks, sparse episodes, and null items cleanly', () async {
+      final api = SpotifyPersonalWebApi(
+        tokenProvider: _FakeTokenProvider(
+          ({required forceRefresh}) async => 'tok',
+        ),
+        options: SpotifyWebApiClientOptions(
+          inner: MockClient((request) async {
+            if (request.url.path == '/v1/me/player') {
+              return http.Response(
+                jsonEncode(<String, dynamic>{
+                  'is_playing': true,
+                  'currently_playing_type': 'track',
+                  'context': null,
+                  'progress_ms': null,
+                  'item': <String, dynamic>{
+                    'type': 'track',
+                    'is_local': true,
+                    'name': 'Local State Track',
+                    'uri': 'spotify:local:A:B:Local+State+Track:120',
+                    'album': <String, dynamic>{'name': 'Local State Album'},
+                    'artists': <Map<String, dynamic>>[
+                      <String, dynamic>{'name': 'Local State Artist'},
+                    ],
+                  },
+                }),
+                200,
+              );
+            }
+            if (request.url.path == '/v1/me/player/currently-playing' &&
+                request.url.queryParameters['additional_types'] == 'episode') {
+              return http.Response(
+                jsonEncode(<String, dynamic>{
+                  'is_playing': true,
+                  'currently_playing_type': 'episode',
+                  'item': <String, dynamic>{
+                    'type': 'episode',
+                    'name': 'Live Episode',
+                    'uri': 'spotify:episode:live_1',
+                    'is_externally_hosted': null,
+                    'show': <String, dynamic>{
+                      'name': 'Live Show',
+                      'is_externally_hosted': null,
+                    },
+                  },
+                }),
+                200,
+              );
+            }
+            return http.Response(
+              jsonEncode(const <String, dynamic>{
+                'is_playing': false,
+                'currently_playing_type': 'unknown',
+                'context': null,
+                'item': null,
+              }),
+              200,
+            );
+          }),
+        ),
+      );
+
+      final state = await api.player
+          .getInformationAboutTheUsersCurrentPlayback();
+      expect(state?.context, isNull);
+      expect(state?.progressMs, isNull);
+      expect(state?.item, isA<TrackObject>());
+      final stateTrack = state!.item! as TrackObject;
+      expect(stateTrack.isLocal, isTrue);
+      expect(stateTrack.album?.name, 'Local State Album');
+
+      final currentEpisode = await api.player.getTheUsersCurrentlyPlayingTrack(
+        additionalTypes: 'episode',
+      );
+      expect(currentEpisode?.item, isA<EpisodeObject>());
+      final ep = currentEpisode!.item! as EpisodeObject;
+      expect(ep.name, 'Live Episode');
+      expect(ep.isExternallyHosted, isNull);
+      expect(ep.show2?.name, 'Live Show');
+
+      final emptyCurrent = await api.player.getTheUsersCurrentlyPlayingTrack();
+      expect(emptyCurrent?.item, isNull);
+      expect(emptyCurrent?.context, isNull);
+
+      api.close();
+    });
+
+    test(
+      'PlaylistsApi.getPlaylistsItems handles null items, null track/added_at, '
+      'and local track items',
+      () async {
+        final api = SpotifyPersonalWebApi(
+          tokenProvider: _FakeTokenProvider(
+            ({required forceRefresh}) async => 'tok',
+          ),
+          options: SpotifyWebApiClientOptions(
+            inner: MockClient((request) async {
+              expect(request.url.path, '/v1/playlists/pl_drift/items');
+              return http.Response(
+                jsonEncode(<String, dynamic>{
+                  'href': 'https://api.spotify.com/v1/playlists/pl_drift/items',
+                  'limit': 20,
+                  'offset': 0,
+                  'total': 3,
+                  'next': null,
+                  'previous': null,
+                  'items': <dynamic>[
+                    null,
+                    <String, dynamic>{
+                      'added_at': null,
+                      'added_by': null,
+                      'is_local': false,
+                      'item': null,
+                      'track': null,
+                    },
+                    <String, dynamic>{
+                      'added_at': '2026-01-01T00:00:00Z',
+                      'is_local': true,
+                      'item': <String, dynamic>{
+                        'type': 'track',
+                        'is_local': true,
+                        'name': 'Local Playlist File',
+                        'uri': 'spotify:local:X:Y:Local+Playlist+File:200',
+                        'album': <String, dynamic>{'name': 'Local Folder'},
+                        'artists': <Map<String, dynamic>>[
+                          <String, dynamic>{'name': 'Local Author'},
+                        ],
+                      },
+                    },
+                  ],
+                }),
+                200,
+              );
+            }),
+          ),
+        );
+
+        final page = await api.playlists.getPlaylistsItems(
+          playlistId: 'pl_drift',
+        );
+        expect(page.items, hasLength(3));
+        expect(page.items[0], isNull);
+        expect(page.items[1]?.addedAt, isNull);
+        expect(page.items[1]?.addedBy, isNull);
+        expect(page.items[1]?.item, isNull);
+        // Deprecated legacy field tested intentionally for null tolerance.
+        // ignore: deprecated_member_use_from_same_package
+        expect(page.items[1]?.track, isNull);
+        expect(page.items[2]?.isLocal, isTrue);
+        expect(page.items[2]?.item, isA<LocalTrackObject>());
+        final localPlaylistItem = page.items[2]!.item! as LocalTrackObject;
+        expect(localPlaylistItem.name, 'Local Playlist File');
+
+        api.close();
+      },
+    );
+  });
 }

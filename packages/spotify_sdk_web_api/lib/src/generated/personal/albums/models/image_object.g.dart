@@ -9,7 +9,7 @@ part of 'image_object.dart';
 ImageObject _$ImageObjectFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
-    requiredKeys: const ['url', 'height', 'width'],
+    requiredKeys: const ['url'],
     disallowNullValues: const ['url'],
   );
   return ImageObject(
@@ -28,6 +28,6 @@ ImageObject _$ImageObjectFromJson(Map<String, dynamic> json) {
 Map<String, dynamic> _$ImageObjectToJson(ImageObject instance) =>
     <String, dynamic>{
       'url': instance.url,
-      'height': ImageObject._write_height(instance.height),
-      'width': ImageObject._write_width(instance.width),
+      'height': ?ImageObject._write_height(instance.height),
+      'width': ?ImageObject._write_width(instance.width),
     };

@@ -30,7 +30,11 @@ PagingPlaylistTrackObject _$PagingPlaylistTrackObjectFromJson(
     previous: json['previous'] as String?,
     total: PagingPlaylistTrackObject._read_total(json['total']),
     items: (json['items'] as List<dynamic>)
-        .map((e) => PlaylistTrackObject.fromJson(e as Map<String, dynamic>))
+        .map(
+          (e) => e == null
+              ? null
+              : PlaylistTrackObject.fromJson(e as Map<String, dynamic>),
+        )
         .toList(),
     additionalProperties:
         PagingPlaylistTrackObject._extras(json, 'additionalProperties') == null
@@ -50,5 +54,5 @@ Map<String, dynamic> _$PagingPlaylistTrackObjectToJson(
   'offset': ?PagingPlaylistTrackObject._write_offset(instance.offset),
   'previous': instance.previous,
   'total': ?PagingPlaylistTrackObject._write_total(instance.total),
-  'items': instance.items.map((e) => e.toJson()).toList(),
+  'items': instance.items.map((e) => e?.toJson()).toList(),
 };

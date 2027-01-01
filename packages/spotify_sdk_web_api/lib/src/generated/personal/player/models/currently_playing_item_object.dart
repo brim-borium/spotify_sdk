@@ -4,7 +4,7 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
-import '../../albums/models/currently_playing_context_object_item.dart';
+import '../../albums/models/playlist_track_object_item.dart';
 import 'context_object.dart';
 import 'currently_playing_context_object_actions.dart';
 
@@ -41,12 +41,7 @@ class CurrentlyPlayingItemObject {
   });
 
   factory CurrentlyPlayingItemObject.fromJson(Map<String, Object?> json) =>
-      _$CurrentlyPlayingItemObjectFromJson({
-        for (final entry in json.entries)
-          if ((entry.value != null ||
-              !const <String>{"item"}.contains(entry.key)))
-            entry.key: entry.value,
-      });
+      _$CurrentlyPlayingItemObjectFromJson(json);
 
   /// A Context Object. Can be `null`.
   @JsonKey(includeIfNull: false)
@@ -74,11 +69,7 @@ class CurrentlyPlayingItemObject {
   final bool? isPlaying;
 
   /// The currently playing track or episode. Can be `null`.
-  @JsonKey(
-    explicitJsonNullWhenNonNullField: true,
-    fromJson: CurrentlyPlayingItemObject._read_item,
-    toJson: CurrentlyPlayingItemObject._write_item,
-  )
+  @JsonKey(includeIfNull: false)
   final CurrentlyPlayingContextObjectItem? item;
 
   /// The object type of the currently playing item. Can be one of `track`, `episode`, `ad` or `unknown`.
@@ -115,12 +106,6 @@ class CurrentlyPlayingItemObject {
       value == null ? null : _readJsonInteger(value);
 
   static Object? _write_progressMs(int? value) => value;
-
-  static CurrentlyPlayingContextObjectItem? _read_item(Object? value) =>
-      CurrentlyPlayingContextObjectItem.fromJson(value);
-
-  static Object? _write_item(CurrentlyPlayingContextObjectItem? value) =>
-      value?.toJson();
 
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)
