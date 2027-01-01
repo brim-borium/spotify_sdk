@@ -1,0 +1,42 @@
+name: spotify_sdk_desktop
+description: The macOS, Windows, and Linux desktop implementation of the spotify_sdk plugin via Spotify Connect Web API and loopback PKCE.
+version: 5.0.0-rc.0
+homepage: https://github.com/brim-borium/spotify_sdk
+repository: https://github.com/brim-borium/spotify_sdk/tree/main/packages/spotify_sdk_desktop
+issue_tracker: https://github.com/brim-borium/spotify_sdk/issues
+topics:
+  - spotify
+  - desktop
+  - audio
+  - music
+  - sdk
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+  flutter: '>=3.50.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.7.0
+  meta: ^1.19.0
+  spotify_sdk_auth: ^5.0.0-rc.0
+  spotify_sdk_platform_interface: ^5.0.0-rc.0
+  spotify_sdk_web_api: ^5.0.0-rc.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  very_good_analysis: ^11.1.0
+
+flutter:
+  plugin:
+    implements: spotify_sdk
+    platforms:
+      macos:
+        dartPluginClass: SpotifySdkDesktop
+      windows:
+        dartPluginClass: SpotifySdkDesktop
+      linux:
+        dartPluginClass: SpotifySdkDesktop
