@@ -309,7 +309,7 @@ import 'package:spotify_sdk_web_api/transport.dart';
 
 final transport = SpotifyWebApiHttpClient(
   tokenProvider: SpotifySdk.accessTokenProvider,
-  throwOnError: false,
+  options: const SpotifyWebApiClientOptions(throwOnError: false),
 );
 final spotify = community_spotify.SpotifyApi.fromClient(
   oauth2.Client(

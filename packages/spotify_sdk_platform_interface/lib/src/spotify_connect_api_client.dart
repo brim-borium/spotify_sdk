@@ -32,16 +32,12 @@ class SpotifyConnectApiClient {
         webApiHttpClient ??
         SpotifyWebApiHttpClient(
           tokenProvider: tokenProvider,
-          inner: httpClient,
-          errorDomainResolver: SpotifyWebApiBase.inferErrorDomain,
-          delay: retryDelay,
+          options: SpotifyWebApiClientOptions(
+            inner: httpClient,
+            delay: retryDelay,
+          ),
         );
-    _playerApi =
-        playerApi ??
-        PlayerApi(
-          _webApiHttpClient,
-          baseUrl: SpotifyWebApiHttpClient.defaultBaseUri,
-        );
+    _playerApi = playerApi ?? PlayerApi(_webApiHttpClient);
   }
 
   /// Token provider supplying valid Spotify OAuth bearer tokens.

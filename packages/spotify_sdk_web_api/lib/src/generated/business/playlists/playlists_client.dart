@@ -5,6 +5,8 @@
 import 'dart:convert' as convert;
 
 import 'package:http/http.dart' as http;
+import 'package:spotify_sdk_web_api/src/http/spotify_web_api_http_client.dart'
+    show SpotifyWebApiHttpClient;
 
 import '../albums/models/image_object.dart' as models show ImageObject;
 import '../http_request_options.dart';
@@ -50,11 +52,8 @@ import 'models/reorder_or_replace_playlists_tracks_response200.dart'
     show ReorderOrReplacePlaylistsTracksResponse200;
 
 class PlaylistsClient {
-  PlaylistsClient(
-    this._transport, {
-    required this.baseUrl,
-    this.prepareRequest,
-  });
+  PlaylistsClient(this._transport, {Uri? baseUrl, this.prepareRequest})
+    : baseUrl = baseUrl ?? SpotifyWebApiHttpClient.defaultBaseUri;
 
   final http.Client _transport;
 

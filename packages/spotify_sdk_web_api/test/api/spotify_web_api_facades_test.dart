@@ -20,7 +20,7 @@ class _FakeTokenProvider implements SpotifyAccessTokenProvider {
 }
 
 class _TrackingHttpClient extends SpotifyWebApiHttpClient {
-  new({required super.tokenProvider, super.inner});
+  new({required super.tokenProvider, super.options});
 
   bool wasClosed = false;
 
@@ -242,7 +242,9 @@ void main() {
           tokenProvider: _FakeTokenProvider(({required forceRefresh}) async {
             return 'tok';
           }),
-          inner: MockClient((_) async => http.Response('{}', 200)),
+          options: SpotifyWebApiClientOptions(
+            inner: MockClient((_) async => http.Response('{}', 200)),
+          ),
         );
 
         SpotifyPersonalWebApi.withClient(sharedClient).close();
@@ -256,34 +258,83 @@ void main() {
       },
     );
 
+    test('withClient resolves domain-typed SpotifyExceptions by default for '
+        'Personal and Business facades', () async {
+      final sharedClient = SpotifyWebApiHttpClient(
+        tokenProvider: _FakeTokenProvider(({required forceRefresh}) async {
+          return 'tok';
+        }),
+        options: SpotifyWebApiClientOptions(
+          inner: MockClient(
+            (_) async => http.Response(
+              '{"error":{"status":404,"message":"Not found"}}',
+              404,
+            ),
+          ),
+        ),
+      );
+
+      final personal = SpotifyPersonalWebApi.withClient(sharedClient);
+      final biz = business.SpotifyBusinessWebApi.withClient(sharedClient);
+
+      await expectLater(
+        personal.player.getAUsersAvailableDevices(),
+        throwsA(isA<SpotifyConnectionException>()),
+      );
+      await expectLater(
+        personal.player.setVolumeForUsersPlayback(volumePercent: 40),
+        throwsA(isA<SpotifyPlaybackException>()),
+      );
+      await expectLater(
+        personal.library.checkLibraryContains(uris: 'spotify:track:1'),
+        throwsA(isA<SpotifyLibraryException>()),
+      );
+      await expectLater(
+        biz.player.getAUsersAvailableDevices(),
+        throwsA(isA<SpotifyConnectionException>()),
+      );
+      await expectLater(
+        biz.player.pauseAUsersPlayback(),
+        throwsA(isA<SpotifyPlaybackException>()),
+      );
+      await expectLater(
+        biz.library.checkLibraryContains(uris: 'spotify:track:1'),
+        throwsA(isA<SpotifyLibraryException>()),
+      );
+
+      personal.close();
+      biz.close();
+      sharedClient.close();
+    });
+
     test('inferErrorDomain maps connection, playback, library, and general '
         'paths consistently', () {
       expect(
-        SpotifyWebApiBase.inferErrorDomain(
+        SpotifyWebApiHttpClient.inferErrorDomain(
           Uri.https('api.spotify.com', '/v1/me/player'),
         ),
         SpotifyErrorDomain.connection,
       );
       expect(
-        SpotifyWebApiBase.inferErrorDomain(
+        SpotifyWebApiHttpClient.inferErrorDomain(
           Uri.https('api.spotify.com', '/v1/me/player/devices'),
         ),
         SpotifyErrorDomain.connection,
       );
       expect(
-        SpotifyWebApiBase.inferErrorDomain(
+        SpotifyWebApiHttpClient.inferErrorDomain(
           Uri.https('api.spotify.com', '/v1/me/player/volume'),
         ),
         SpotifyErrorDomain.playback,
       );
       expect(
-        SpotifyWebApiBase.inferErrorDomain(
+        SpotifyWebApiHttpClient.inferErrorDomain(
           Uri.https('api.spotify.com', '/v1/me/library/contains'),
         ),
         SpotifyErrorDomain.library,
       );
       expect(
-        SpotifyWebApiBase.inferErrorDomain(
+        SpotifyWebApiHttpClient.inferErrorDomain(
           Uri.https('api.spotify.com', '/v1/me'),
         ),
         SpotifyErrorDomain.general,

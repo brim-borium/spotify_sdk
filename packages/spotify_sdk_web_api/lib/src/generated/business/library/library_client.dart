@@ -5,11 +5,14 @@
 import 'dart:convert' as convert;
 
 import 'package:http/http.dart' as http;
+import 'package:spotify_sdk_web_api/src/http/spotify_web_api_http_client.dart'
+    show SpotifyWebApiHttpClient;
 
 import '../http_request_options.dart';
 
 class LibraryClient {
-  LibraryClient(this._transport, {required this.baseUrl, this.prepareRequest});
+  LibraryClient(this._transport, {Uri? baseUrl, this.prepareRequest})
+    : baseUrl = baseUrl ?? SpotifyWebApiHttpClient.defaultBaseUri;
 
   final http.Client _transport;
 

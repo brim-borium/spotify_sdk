@@ -5,6 +5,8 @@
 import 'dart:convert' as convert;
 
 import 'package:http/http.dart' as http;
+import 'package:spotify_sdk_web_api/src/http/spotify_web_api_http_client.dart'
+    show SpotifyWebApiHttpClient;
 
 import '../http_request_options.dart';
 import 'models/currently_playing_context_object_item.dart'
@@ -30,7 +32,8 @@ import 'models/save_albums_user_request.dart'
     show SaveAlbumsUserRequest;
 
 class AlbumsClient {
-  AlbumsClient(this._transport, {required this.baseUrl, this.prepareRequest});
+  AlbumsClient(this._transport, {Uri? baseUrl, this.prepareRequest})
+    : baseUrl = baseUrl ?? SpotifyWebApiHttpClient.defaultBaseUri;
 
   final http.Client _transport;
 

@@ -57,23 +57,16 @@ class SpotifyWebApiClient {
         connectApiClient?.httpClient ??
         SpotifyWebApiHttpClient(
           tokenProvider: _tokenProvider,
-          inner: _httpClient,
-          errorDomainResolver: resolveErrorDomain,
-          delay: retryDelay,
+          options: SpotifyWebApiClientOptions(
+            inner: _httpClient,
+            delay: retryDelay,
+          ),
         );
     _playerApi =
         playerApi ??
         connectApiClient?.playerApi ??
-        PlayerApi(
-          _webApiHttpClient,
-          baseUrl: SpotifyWebApiHttpClient.defaultBaseUri,
-        );
-    _libraryApi =
-        libraryApi ??
-        LibraryApi(
-          _webApiHttpClient,
-          baseUrl: SpotifyWebApiHttpClient.defaultBaseUri,
-        );
+        PlayerApi(_webApiHttpClient);
+    _libraryApi = libraryApi ?? LibraryApi(_webApiHttpClient);
   }
 
   final bool _ownsTokenProvider;
@@ -88,7 +81,7 @@ class SpotifyWebApiClient {
 
   /// Resolves the [SpotifyErrorDomain] for Web player and library REST paths.
   static SpotifyErrorDomain resolveErrorDomain(Uri uri) =>
-      SpotifyWebApiBase.inferErrorDomain(uri);
+      SpotifyWebApiHttpClient.inferErrorDomain(uri);
 
   /// Closes any [http.Client], [SpotifyWebApiHttpClient], or
   /// [SpotifyAuthClient] allocated internally by this client.

@@ -102,62 +102,68 @@ void main() {
       final requestedUris = <Uri>[];
       final webClient = SpotifyWebApiHttpClient(
         tokenProvider: _FakeTokenProvider(),
-        inner: MockClient((request) async {
-          requestedUris.add(request.url);
-          final offset = int.parse(
-            request.url.queryParameters['offset'] ?? '0',
-          );
-          if (offset == 0) {
-            return http.Response(
-              jsonEncode(const <String, dynamic>{
-                'href': 'https://api.spotify.com/v1/me/tracks?offset=0&limit=2',
-                'limit': 2,
-                'offset': 0,
-                'total': 5,
-                'next': 'https://api.spotify.com/v1/me/tracks?offset=2&limit=2',
-                'previous': null,
-                'items': <Map<String, dynamic>>[
-                  <String, dynamic>{'id': '1'},
-                  <String, dynamic>{'id': '2'},
-                ],
-              }),
-              200,
+        options: SpotifyWebApiClientOptions(
+          inner: MockClient((request) async {
+            requestedUris.add(request.url);
+            final offset = int.parse(
+              request.url.queryParameters['offset'] ?? '0',
             );
-          }
-          if (offset == 2) {
+            if (offset == 0) {
+              return http.Response(
+                jsonEncode(const <String, dynamic>{
+                  'href':
+                      'https://api.spotify.com/v1/me/tracks?offset=0&limit=2',
+                  'limit': 2,
+                  'offset': 0,
+                  'total': 5,
+                  'next':
+                      'https://api.spotify.com/v1/me/tracks?offset=2&limit=2',
+                  'previous': null,
+                  'items': <Map<String, dynamic>>[
+                    <String, dynamic>{'id': '1'},
+                    <String, dynamic>{'id': '2'},
+                  ],
+                }),
+                200,
+              );
+            }
+            if (offset == 2) {
+              return http.Response(
+                jsonEncode(const <String, dynamic>{
+                  'href':
+                      'https://api.spotify.com/v1/me/tracks?offset=2&limit=2',
+                  'limit': 2,
+                  'offset': 2,
+                  'total': 5,
+                  'next':
+                      'https://api.spotify.com/v1/me/tracks?offset=4&limit=2',
+                  'previous':
+                      'https://api.spotify.com/v1/me/tracks?offset=0&limit=2',
+                  'items': <Map<String, dynamic>>[
+                    <String, dynamic>{'id': '3'},
+                    <String, dynamic>{'id': '4'},
+                  ],
+                }),
+                200,
+              );
+            }
             return http.Response(
               jsonEncode(const <String, dynamic>{
-                'href': 'https://api.spotify.com/v1/me/tracks?offset=2&limit=2',
+                'href': 'https://api.spotify.com/v1/me/tracks?offset=4&limit=2',
                 'limit': 2,
-                'offset': 2,
+                'offset': 4,
                 'total': 5,
-                'next': 'https://api.spotify.com/v1/me/tracks?offset=4&limit=2',
+                'next': null,
                 'previous':
-                    'https://api.spotify.com/v1/me/tracks?offset=0&limit=2',
+                    'https://api.spotify.com/v1/me/tracks?offset=2&limit=2',
                 'items': <Map<String, dynamic>>[
-                  <String, dynamic>{'id': '3'},
-                  <String, dynamic>{'id': '4'},
+                  <String, dynamic>{'id': '5'},
                 ],
               }),
               200,
             );
-          }
-          return http.Response(
-            jsonEncode(const <String, dynamic>{
-              'href': 'https://api.spotify.com/v1/me/tracks?offset=4&limit=2',
-              'limit': 2,
-              'offset': 4,
-              'total': 5,
-              'next': null,
-              'previous':
-                  'https://api.spotify.com/v1/me/tracks?offset=2&limit=2',
-              'items': <Map<String, dynamic>>[
-                <String, dynamic>{'id': '5'},
-              ],
-            }),
-            200,
-          );
-        }),
+          }),
+        ),
       );
 
       final first = await SpotifyPage.fetch<String>(
@@ -305,42 +311,44 @@ void main() {
     test('fetches enveloped cursor pages with next() and all()', () async {
       final client = SpotifyWebApiHttpClient(
         tokenProvider: _FakeTokenProvider(),
-        inner: MockClient((request) async {
-          final after = request.url.queryParameters['after'];
-          if (after == null) {
+        options: SpotifyWebApiClientOptions(
+          inner: MockClient((request) async {
+            final after = request.url.queryParameters['after'];
+            if (after == null) {
+              return http.Response(
+                jsonEncode(const <String, dynamic>{
+                  'artists': <String, dynamic>{
+                    'href': 'https://api.spotify.com/v1/me/following?type=artist&limit=2',
+                    'limit': 2,
+                    'total': 3,
+                    'next': 'https://api.spotify.com/v1/me/following?type=artist&after=art_2&limit=2',
+                    'cursors': <String, dynamic>{'after': 'art_2'},
+                    'items': <Map<String, dynamic>>[
+                      <String, dynamic>{'id': 'art_1'},
+                      <String, dynamic>{'id': 'art_2'},
+                    ],
+                  },
+                }),
+                200,
+              );
+            }
             return http.Response(
               jsonEncode(const <String, dynamic>{
                 'artists': <String, dynamic>{
-                  'href': 'https://api.spotify.com/v1/me/following?type=artist&limit=2',
+                  'href': 'https://api.spotify.com/v1/me/following?type=artist&after=art_2&limit=2',
                   'limit': 2,
                   'total': 3,
-                  'next': 'https://api.spotify.com/v1/me/following?type=artist&after=art_2&limit=2',
-                  'cursors': <String, dynamic>{'after': 'art_2'},
+                  'next': null,
+                  'cursors': <String, dynamic>{'after': null},
                   'items': <Map<String, dynamic>>[
-                    <String, dynamic>{'id': 'art_1'},
-                    <String, dynamic>{'id': 'art_2'},
+                    <String, dynamic>{'id': 'art_3'},
                   ],
                 },
               }),
               200,
             );
-          }
-          return http.Response(
-            jsonEncode(const <String, dynamic>{
-              'artists': <String, dynamic>{
-                'href': 'https://api.spotify.com/v1/me/following?type=artist&after=art_2&limit=2',
-                'limit': 2,
-                'total': 3,
-                'next': null,
-                'cursors': <String, dynamic>{'after': null},
-                'items': <Map<String, dynamic>>[
-                  <String, dynamic>{'id': 'art_3'},
-                ],
-              },
-            }),
-            200,
-          );
-        }),
+          }),
+        ),
       );
 
       final first = await SpotifyCursorPage.fetch<String>(

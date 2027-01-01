@@ -5,6 +5,8 @@
 import 'dart:convert' as convert;
 
 import 'package:http/http.dart' as http;
+import 'package:spotify_sdk_web_api/src/http/spotify_web_api_http_client.dart'
+    show SpotifyWebApiHttpClient;
 
 import '../albums/models/currently_playing_context_object_item.dart'
     as models
@@ -18,7 +20,8 @@ import 'models/paging_saved_track_object.dart'
     show PagingSavedTrackObject;
 
 class TracksClient {
-  TracksClient(this._transport, {required this.baseUrl, this.prepareRequest});
+  TracksClient(this._transport, {Uri? baseUrl, this.prepareRequest})
+    : baseUrl = baseUrl ?? SpotifyWebApiHttpClient.defaultBaseUri;
 
   final http.Client _transport;
 

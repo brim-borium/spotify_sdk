@@ -86,22 +86,13 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
         webApiHttpClient ??
         SpotifyWebApiHttpClient(
           tokenProvider: _tokenProvider,
-          inner: _httpClient,
-          errorDomainResolver: SpotifyWebApiBase.inferErrorDomain,
-          delay: retryDelay,
+          options: SpotifyWebApiClientOptions(
+            inner: _httpClient,
+            delay: retryDelay,
+          ),
         );
-    _playerApi =
-        playerApi ??
-        PlayerApi(
-          _webApiHttpClient,
-          baseUrl: SpotifyWebApiHttpClient.defaultBaseUri,
-        );
-    _libraryApi =
-        libraryApi ??
-        LibraryApi(
-          _webApiHttpClient,
-          baseUrl: SpotifyWebApiHttpClient.defaultBaseUri,
-        );
+    _playerApi = playerApi ?? PlayerApi(_webApiHttpClient);
+    _libraryApi = libraryApi ?? LibraryApi(_webApiHttpClient);
     _connectApiClient =
         connectApiClient ??
         SpotifyConnectApiClient(
