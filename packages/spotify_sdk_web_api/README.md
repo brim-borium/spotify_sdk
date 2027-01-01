@@ -235,19 +235,23 @@ final spotify = community_spotify.SpotifyApi.fromClient(
 
 ### Pagination (`SpotifyPage<T>` & `SpotifyCursorPage<T>`)
 
-Use `SpotifyPage.fetch` (offset-based) or `SpotifyCursorPage.fetch` (cursor-based) with `.next()`, `.pages()`, or lazy `.all()` streams that stop fetching as soon as you cancel (for example `.take(50)`):
+Every generated offset-based and cursor-based paging DTO returned by `SpotifyPersonalWebApi`, `SpotifyBusinessWebApi`, or modular clients (`PlayerApi`) connects directly to `api.paginate(...)`, `api.paginateCursor(...)`, or `.paginate(httpClient)` with `.next()`, `.previous()`, `.pages()`, and lazy `.all()` streams that stop fetching as soon as you cancel (for example `.take(50)`):
 
 ```dart
-final firstPage = await SpotifyPage.fetch<Map<String, dynamic>>(
-  client: httpClient,
-  uri: Uri.https('api.spotify.com', '/v1/me/tracks', {'limit': '20'}),
-  itemFromJson: (json) => json,
-);
+// Typed offset pagination (no manual URLs or Map<String, dynamic> parsers):
+final firstTracks = await api.tracks.getUsersSavedTracks(limit: 20);
+await for (final saved in api.paginate(firstTracks).all().take(50)) {
+  print(saved.track?.name);
+}
 
-await for (final savedTrack in firstPage.all().take(50)) {
-  print(savedTrack['track']);
+// Typed cursor pagination (enveloped responses like followed artists unwrap automatically):
+final recent = await api.player.getRecentlyPlayed(limit: 20);
+await for (final entry in api.paginateCursor(recent).all().take(40)) {
+  print(entry.track?.name);
 }
 ```
+
+For standalone `package:spotify_sdk_web_api/transport.dart` callers working with custom endpoints or raw JSON without generated DTOs, `SpotifyPage.fetch` and `SpotifyCursorPage.fetch` remain available.
 
 ### Typed error handling & rate limits
 

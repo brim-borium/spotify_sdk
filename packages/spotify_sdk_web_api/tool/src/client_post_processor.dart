@@ -6,6 +6,12 @@ const String _generatedBanner =
 const String _httpClientImportUri =
     'package:spotify_sdk_web_api/src/http/spotify_web_api_http_client.dart';
 
+const String _pagingObjectImportUri =
+    'package:spotify_sdk_web_api/src/pagination/spotify_paging_object.dart';
+
+const String _cursorPageImportUri =
+    'package:spotify_sdk_web_api/src/pagination/spotify_cursor_page.dart';
+
 /// Prepends the standard generated-file banner and `ignore_for_file: type=lint`
 /// header if not already present.
 String injectLintIgnoreHeader(String content) {
@@ -32,6 +38,146 @@ String postProcessClientCode(String content) =>
     _acceptEmpty200BodyForNullableEndpoints(
       _accept200Or204ForVoidEndpoints(_defaultBaseUrlToSpotifyApi(content)),
     );
+
+/// Post-processes generated Spotify paging model DTOs so every offset-based
+/// paging DTO implements `SpotifyOffsetPagingObject<T>` and every cursor-based
+/// paging DTO implements `SpotifyCursorPagingObject<T>`.
+///
+/// Non-paging model files are returned unchanged. Idempotent when run multiple
+/// times.
+String postProcessPagingModelCode(String content) {
+  if (content.contains('implements SpotifyOffsetPagingObject<') ||
+      content.contains('implements SpotifyCursorPagingObject<')) {
+    return content;
+  }
+
+  final classMatch = RegExp(r'class\s+([A-Za-z_]\w*)\s*\{').firstMatch(content);
+  if (classMatch == null) {
+    return content;
+  }
+  final className = classMatch.group(1)!;
+
+  final offsetItemsMatch = RegExp(r'final\s+List<([A-Za-z_]\w*)>\s+items;')
+      .firstMatch(content);
+  final isOffsetPaging =
+      offsetItemsMatch != null &&
+      content.contains('final String href;') &&
+      content.contains('final int limit;') &&
+      content.contains('final String? next;') &&
+      content.contains('final int offset;') &&
+      content.contains('final String? previous;') &&
+      content.contains('final int total;');
+
+  if (isOffsetPaging) {
+    final itemType = offsetItemsMatch.group(1)!;
+    var updated = _injectImports(content, const <String>[
+      "import '$_pagingObjectImportUri' show SpotifyOffsetPagingObject;",
+    ]);
+    updated = updated.replaceFirst(
+      'class $className {',
+      'class $className implements SpotifyOffsetPagingObject<$itemType> {',
+    );
+    return _insertBeforeClassClosingBrace(
+      updated,
+      className: className,
+      members:
+          '  @override\n'
+          '  $itemType parseItem(Map<String, dynamic> json) =>\n'
+          '      $itemType.fromJson(json);',
+    );
+  }
+
+  final cursorItemsMatch = RegExp(r'final\s+List<([A-Za-z_]\w*)>\?\s+items;')
+      .firstMatch(content);
+  final isCursorPaging =
+      cursorItemsMatch != null &&
+      content.contains('final String? href;') &&
+      content.contains('final int? limit;') &&
+      content.contains('final String? next;') &&
+      content.contains('final CursorObject? cursors;') &&
+      content.contains('final int? total;');
+
+  if (isCursorPaging) {
+    final itemType = cursorItemsMatch.group(1)!;
+    var updated = _injectImports(content, const <String>[
+      "import '$_cursorPageImportUri' show SpotifyCursors;",
+      "import '$_pagingObjectImportUri' show SpotifyCursorPagingObject;",
+    ]);
+    updated = updated.replaceFirst(
+      'class $className {',
+      'class $className implements SpotifyCursorPagingObject<$itemType> {',
+    );
+    return _insertBeforeClassClosingBrace(
+      updated,
+      className: className,
+      members:
+          '  @override\n'
+          '  @JsonKey(includeFromJson: false, includeToJson: false)\n'
+          '  SpotifyCursors? get pagingCursors {\n'
+          '    final current = cursors;\n'
+          '    return current == null\n'
+          '        ? null\n'
+          '        : SpotifyCursors(\n'
+          '            after: current.after,\n'
+          '            before: current.before,\n'
+          '          );\n'
+          '  }\n\n'
+          '  @override\n'
+          '  $itemType parseItem(Map<String, dynamic> json) =>\n'
+          '      $itemType.fromJson(json);',
+    );
+  }
+
+  return content;
+}
+
+String _injectImports(String content, List<String> imports) {
+  final missing = imports.where((line) => !content.contains(line)).toList();
+  if (missing.isEmpty) {
+    return content;
+  }
+  const anchor = "import 'package:json_annotation/json_annotation.dart';";
+  if (content.contains(anchor)) {
+    return content.replaceFirst(anchor, '$anchor\n${missing.join('\n')}');
+  }
+  return '${missing.join('\n')}\n\n$content';
+}
+
+String _insertBeforeClassClosingBrace(
+  String content, {
+  required String className,
+  required String members,
+}) {
+  final classStart = content.indexOf('class $className ');
+  if (classStart == -1) {
+    return content;
+  }
+  final openBrace = content.indexOf('{', classStart);
+  if (openBrace == -1) {
+    return content;
+  }
+
+  var depth = 0;
+  var closeBrace = -1;
+  for (var i = openBrace; i < content.length; i++) {
+    final codeUnit = content.codeUnitAt(i);
+    if (codeUnit == 0x7B) {
+      depth++;
+    } else if (codeUnit == 0x7D) {
+      depth--;
+      if (depth == 0) {
+        closeBrace = i;
+        break;
+      }
+    }
+  }
+  if (closeBrace == -1) {
+    return content;
+  }
+
+  return '${content.substring(0, closeBrace)}\n$members\n'
+      '${content.substring(closeBrace)}';
+}
 
 String _defaultBaseUrlToSpotifyApi(String content) {
   final constructorPattern = RegExp(

@@ -3,6 +3,8 @@
 // ignore_for_file: type=lint
 
 import 'package:json_annotation/json_annotation.dart';
+import 'package:spotify_sdk_web_api/src/pagination/spotify_paging_object.dart'
+    show SpotifyOffsetPagingObject;
 
 import 'show_episode_item.dart';
 
@@ -13,7 +15,7 @@ part 'paging_show_episodes.g.dart';
   includeIfNull: true,
   disallowUnrecognizedKeys: false,
 )
-class PagingShowEpisodes {
+class PagingShowEpisodes implements SpotifyOffsetPagingObject<ShowEpisodeItem> {
   const PagingShowEpisodes({
     /// A link to the Web API endpoint returning the full result of the request
     required this.href,
@@ -123,6 +125,10 @@ class PagingShowEpisodes {
       if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
     ..._$PagingShowEpisodesToJson(this),
   };
+
+  @override
+  ShowEpisodeItem parseItem(Map<String, dynamic> json) =>
+      ShowEpisodeItem.fromJson(json);
 }
 
 int _readJsonInteger(Object? value) {

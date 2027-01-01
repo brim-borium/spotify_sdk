@@ -9,3 +9,4 @@ export 'package:spotify_sdk_web_api/src/api/spotify_web_api_base.dart';
 export 'package:spotify_sdk_web_api/src/http/spotify_web_api_http_client.dart';
 export 'package:spotify_sdk_web_api/src/pagination/spotify_cursor_page.dart';
 export 'package:spotify_sdk_web_api/src/pagination/spotify_page.dart';
+export 'package:spotify_sdk_web_api/src/pagination/spotify_paging_object.dart';

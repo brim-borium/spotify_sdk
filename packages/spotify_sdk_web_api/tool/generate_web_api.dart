@@ -100,6 +100,9 @@ Future<Map<String, String>?> _generateTier({
     var content = injectLintIgnoreHeader(file.content);
     if (file.relativePath.endsWith('_client.dart')) {
       content = postProcessClientCode(content);
+    } else if (file.relativePath.contains('/models/') &&
+        file.relativePath.endsWith('.dart')) {
+      content = postProcessPagingModelCode(content);
     }
     generatedFiles[file.relativePath] = content;
     await target.writeAsString(content);

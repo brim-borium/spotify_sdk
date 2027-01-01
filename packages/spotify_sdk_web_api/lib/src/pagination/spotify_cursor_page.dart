@@ -1,6 +1,7 @@
 import 'package:http/http.dart' as http;
 import 'package:spotify_sdk_auth/exceptions.dart';
 import 'package:spotify_sdk_web_api/src/pagination/pagination_helpers.dart';
+import 'package:spotify_sdk_web_api/src/pagination/spotify_paging_object.dart';
 
 /// Cursor tokens returned by Spotify cursor-based paging endpoints
 /// (such as `GET /v1/me/player/recently-played` and `GET /v1/me/following`).
@@ -63,9 +64,126 @@ class SpotifyCursorPage<T> {
     SpotifyPageFetcher<SpotifyCursorPage<T>>? fetchPage,
     String? envelopeKey,
     bool skipNullItems = true,
-    SpotifyErrorDomain errorDomain = SpotifyErrorDomain.general,
+    SpotifyErrorDomain? errorDomain,
+  }) => _fromJsonInternal<T>(
+    json,
+    itemFromJson: itemFromJson,
+    client: client,
+    fetchPage: fetchPage,
+    envelopeKey: envelopeKey,
+    autoUnwrapEnvelope: false,
+    skipNullItems: skipNullItems,
+    errorDomain: errorDomain,
+  );
+
+  /// Wraps a generated Spotify cursor-based paging DTO (such as
+  /// `CursorPagingPlayHistoryObject` or `CursorPagingSimplifiedArtistObject`)
+  /// into a traversable [SpotifyCursorPage] without hand-crafting URLs or JSON
+  /// parsers.
+  ///
+  /// Supply either [client] (typically `api.httpClient` or a
+  /// `SpotifyWebApiHttpClient`) or [fetchPage] to enable [next], [pages], and
+  /// lazy [all] traversal.
+  ///
+  /// When [envelopeKey] is omitted, direct paging payloads are decoded from
+  /// the response root and single-key enveloped responses (such as
+  /// `'artists'` from `GET /v1/me/following`) are unwrapped automatically.
+  factory fromPagingObject(
+    SpotifyCursorPagingObject<T> pagingObject, {
+    http.Client? client,
+    SpotifyPageFetcher<SpotifyCursorPage<T>>? fetchPage,
+    String? envelopeKey,
+    bool skipNullItems = true,
+    SpotifyErrorDomain? errorDomain,
   }) {
-    final pageJson = extractPagingObject(json, envelopeKey: envelopeKey);
+    final autoUnwrap = envelopeKey == null;
+    final items = pagingObject.items ?? const [];
+    final effectiveFetcher = resolvePageFetcher<SpotifyCursorPage<T>>(
+      client: client,
+      fetchPage: fetchPage,
+      fetchWithClient: (httpClient, uri) => _fetchInternal<T>(
+        client: httpClient,
+        uri: uri,
+        itemFromJson: pagingObject.parseItem,
+        envelopeKey: envelopeKey,
+        autoUnwrapEnvelope: autoUnwrap,
+        skipNullItems: skipNullItems,
+        errorDomain: errorDomain,
+      ),
+    );
+
+    return SpotifyCursorPage<T>(
+      items: items,
+      limit: pagingObject.limit ?? items.length,
+      cursors: pagingObject.pagingCursors,
+      total: pagingObject.total,
+      href: parseOptionalUri(pagingObject.href),
+      nextUri: parseOptionalUri(pagingObject.next),
+      fetchPage: effectiveFetcher,
+    );
+  }
+
+  /// Fetches and parses a [SpotifyCursorPage] from [uri] using [client],
+  /// binding the returned page so [next], [pages], and [all] fetch subsequent
+  /// pages through the same [client].
+  static Future<SpotifyCursorPage<T>> fetch<T>({
+    required http.Client client,
+    required Uri uri,
+    required T Function(Map<String, dynamic> json) itemFromJson,
+    String? envelopeKey,
+    bool skipNullItems = true,
+    SpotifyErrorDomain? errorDomain,
+  }) => _fetchInternal<T>(
+    client: client,
+    uri: uri,
+    itemFromJson: itemFromJson,
+    envelopeKey: envelopeKey,
+    autoUnwrapEnvelope: false,
+    skipNullItems: skipNullItems,
+    errorDomain: errorDomain,
+  );
+
+  static Future<SpotifyCursorPage<T>> _fetchInternal<T>({
+    required http.Client client,
+    required Uri uri,
+    required T Function(Map<String, dynamic> json) itemFromJson,
+    required String? envelopeKey,
+    required bool autoUnwrapEnvelope,
+    required bool skipNullItems,
+    required SpotifyErrorDomain? errorDomain,
+  }) async {
+    final json = await fetchJsonObject(
+      client: client,
+      uri: uri,
+      domain: errorDomain,
+    );
+    return _fromJsonInternal<T>(
+      json,
+      itemFromJson: itemFromJson,
+      client: client,
+      fetchPage: null,
+      envelopeKey: envelopeKey,
+      autoUnwrapEnvelope: autoUnwrapEnvelope,
+      skipNullItems: skipNullItems,
+      errorDomain: errorDomain,
+    );
+  }
+
+  static SpotifyCursorPage<T> _fromJsonInternal<T>(
+    Map<String, dynamic> json, {
+    required T Function(Map<String, dynamic> json) itemFromJson,
+    required http.Client? client,
+    required SpotifyPageFetcher<SpotifyCursorPage<T>>? fetchPage,
+    required String? envelopeKey,
+    required bool autoUnwrapEnvelope,
+    required bool skipNullItems,
+    required SpotifyErrorDomain? errorDomain,
+  }) {
+    final pageJson = extractPagingObject(
+      json,
+      envelopeKey: envelopeKey,
+      autoUnwrapEnvelope: autoUnwrapEnvelope,
+    );
     final items = parsePagingItems<T>(
       pageJson['items'],
       itemFromJson: itemFromJson,
@@ -80,11 +198,12 @@ class SpotifyCursorPage<T> {
     final effectiveFetcher = resolvePageFetcher<SpotifyCursorPage<T>>(
       client: client,
       fetchPage: fetchPage,
-      fetchWithClient: (httpClient, uri) => SpotifyCursorPage.fetch<T>(
+      fetchWithClient: (httpClient, uri) => _fetchInternal<T>(
         client: httpClient,
         uri: uri,
         itemFromJson: itemFromJson,
         envelopeKey: envelopeKey,
+        autoUnwrapEnvelope: autoUnwrapEnvelope,
         skipNullItems: skipNullItems,
         errorDomain: errorDomain,
       ),
@@ -98,32 +217,6 @@ class SpotifyCursorPage<T> {
       href: parseOptionalUri(pageJson['href']),
       nextUri: parseOptionalUri(pageJson['next']),
       fetchPage: effectiveFetcher,
-    );
-  }
-
-  /// Fetches and parses a [SpotifyCursorPage] from [uri] using [client],
-  /// binding the returned page so [next], [pages], and [all] fetch subsequent
-  /// pages through the same [client].
-  static Future<SpotifyCursorPage<T>> fetch<T>({
-    required http.Client client,
-    required Uri uri,
-    required T Function(Map<String, dynamic> json) itemFromJson,
-    String? envelopeKey,
-    bool skipNullItems = true,
-    SpotifyErrorDomain errorDomain = SpotifyErrorDomain.general,
-  }) async {
-    final json = await fetchJsonObject(
-      client: client,
-      uri: uri,
-      domain: errorDomain,
-    );
-    return SpotifyCursorPage<T>.fromJson(
-      json,
-      itemFromJson: itemFromJson,
-      client: client,
-      envelopeKey: envelopeKey,
-      skipNullItems: skipNullItems,
-      errorDomain: errorDomain,
     );
   }
 
@@ -186,5 +279,25 @@ class SpotifyCursorPage<T> {
   Stream<T> all() => streamAllPageItems<T, SpotifyCursorPage<T>>(
     pages: pages(),
     itemsOf: (page) => page.items,
+  );
+}
+
+/// Convenience extension binding any generated cursor-based Spotify paging DTO
+/// to an [http.Client] as a traversable [SpotifyCursorPage].
+extension SpotifyCursorPagingObjectPagination<T>
+    on SpotifyCursorPagingObject<T> {
+  /// Wraps this cursor paging DTO into a [SpotifyCursorPage] backed by
+  /// [client] so callers can call `.next()`, `.pages()`, or lazy `.all()`.
+  SpotifyCursorPage<T> paginate(
+    http.Client client, {
+    String? envelopeKey,
+    bool skipNullItems = true,
+    SpotifyErrorDomain? errorDomain,
+  }) => SpotifyCursorPage<T>.fromPagingObject(
+    this,
+    client: client,
+    envelopeKey: envelopeKey,
+    skipNullItems: skipNullItems,
+    errorDomain: errorDomain,
   );
 }

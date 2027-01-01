@@ -277,6 +277,81 @@ class PlayerClient {
         equals(injectLintIgnoreHeader(processed)),
       );
     });
+
+    test('postProcessPagingModelCode implements offset and cursor paging '
+        'interfaces idempotently and skips non-paging models', () {
+      const offsetModel = '''
+import 'package:json_annotation/json_annotation.dart';
+
+class PagingSavedTrackObject {
+  final String href;
+  final int limit;
+  final String? next;
+  final int offset;
+  final String? previous;
+  final int total;
+  final List<SavedTrackObject> items;
+}
+
+int _readJsonInteger(Object? value) => value as int;
+''';
+      final processedOffset = postProcessPagingModelCode(offsetModel);
+      expect(
+        processedOffset,
+        contains(
+          'class PagingSavedTrackObject '
+          'implements SpotifyOffsetPagingObject<SavedTrackObject> {',
+        ),
+      );
+      expect(
+        processedOffset,
+        contains(
+          'SavedTrackObject parseItem(Map<String, dynamic> json) =>\n'
+          '      SavedTrackObject.fromJson(json);',
+        ),
+      );
+      expect(postProcessPagingModelCode(processedOffset), processedOffset);
+
+      const cursorModel = '''
+import 'package:json_annotation/json_annotation.dart';
+
+class CursorPagingPlayHistoryObject {
+  final String? href;
+  final int? limit;
+  final String? next;
+  final CursorObject? cursors;
+  final int? total;
+  final List<PlayHistoryObject>? items;
+}
+''';
+      final processedCursor = postProcessPagingModelCode(cursorModel);
+      expect(
+        processedCursor,
+        contains(
+          'class CursorPagingPlayHistoryObject '
+          'implements SpotifyCursorPagingObject<PlayHistoryObject> {',
+        ),
+      );
+      expect(processedCursor, contains('SpotifyCursors? get pagingCursors'));
+      expect(
+        processedCursor,
+        contains(
+          'PlayHistoryObject parseItem(Map<String, dynamic> json) =>\n'
+          '      PlayHistoryObject.fromJson(json);',
+        ),
+      );
+      expect(postProcessPagingModelCode(processedCursor), processedCursor);
+
+      const nonPagingModel = '''
+import 'package:json_annotation/json_annotation.dart';
+
+class TrackObject {
+  final String? id;
+  final String? name;
+}
+''';
+      expect(postProcessPagingModelCode(nonPagingModel), nonPagingModel);
+    });
   });
 
   group('collectModularBarrelExports & renderModularBarrel', () {

@@ -3,6 +3,8 @@
 // ignore_for_file: type=lint
 
 import 'package:json_annotation/json_annotation.dart';
+import 'package:spotify_sdk_web_api/src/pagination/spotify_paging_object.dart'
+    show SpotifyOffsetPagingObject;
 
 import 'playlist_track_object.dart';
 
@@ -15,7 +17,8 @@ part 'playlist_object_tracks.g.dart';
   disallowUnrecognizedKeys: false,
 )
 @Deprecated('Deprecated in the API specification.')
-class PlaylistObjectTracks {
+class PlaylistObjectTracks
+    implements SpotifyOffsetPagingObject<PlaylistTrackObject> {
   const PlaylistObjectTracks({
     /// A link to the Web API endpoint returning the full result of the request
     required this.href,
@@ -125,6 +128,10 @@ class PlaylistObjectTracks {
       if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
     ..._$PlaylistObjectTracksToJson(this),
   };
+
+  @override
+  PlaylistTrackObject parseItem(Map<String, dynamic> json) =>
+      PlaylistTrackObject.fromJson(json);
 }
 
 int _readJsonInteger(Object? value) {

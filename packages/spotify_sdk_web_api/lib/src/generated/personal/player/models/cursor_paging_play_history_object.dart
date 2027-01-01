@@ -3,6 +3,10 @@
 // ignore_for_file: type=lint
 
 import 'package:json_annotation/json_annotation.dart';
+import 'package:spotify_sdk_web_api/src/pagination/spotify_cursor_page.dart'
+    show SpotifyCursors;
+import 'package:spotify_sdk_web_api/src/pagination/spotify_paging_object.dart'
+    show SpotifyCursorPagingObject;
 
 import '../../users/models/cursor_object.dart';
 import 'play_history_object.dart';
@@ -14,7 +18,8 @@ part 'cursor_paging_play_history_object.g.dart';
   includeIfNull: true,
   disallowUnrecognizedKeys: false,
 )
-class CursorPagingPlayHistoryObject {
+class CursorPagingPlayHistoryObject
+    implements SpotifyCursorPagingObject<PlayHistoryObject> {
   const CursorPagingPlayHistoryObject({
     /// A link to the Web API endpoint returning the full result of the request.
     this.href,
@@ -107,6 +112,19 @@ class CursorPagingPlayHistoryObject {
       if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
     ..._$CursorPagingPlayHistoryObjectToJson(this),
   };
+
+  @override
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  SpotifyCursors? get pagingCursors {
+    final current = cursors;
+    return current == null
+        ? null
+        : SpotifyCursors(after: current.after, before: current.before);
+  }
+
+  @override
+  PlayHistoryObject parseItem(Map<String, dynamic> json) =>
+      PlayHistoryObject.fromJson(json);
 }
 
 int _readJsonInteger(Object? value) {
