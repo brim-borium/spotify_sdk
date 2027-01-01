@@ -115,8 +115,8 @@ void main() {
       final quotaEx = quota as SpotifyQuotaExceededException;
       expect(quotaEx.retryAfter, equals(const Duration(milliseconds: 2500)));
       expect(quotaEx.message, equals('Quota exceeded'));
-      expect(quotaEx.guidance, contains('2s (Retry-After)'));
-      expect(quotaEx.guidance, contains('tight loop'));
+      expect(quotaEx.guidance, contains('Wait 2s before retrying'));
+      expect(quotaEx.guidance, contains('tight retry loops'));
       expect(quotaEx.toString(), contains('[retryAfter: 2s]'));
 
       final quotaNoRetryAfter = SpotifyException.fromHttpResponse(

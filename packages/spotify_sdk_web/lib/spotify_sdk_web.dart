@@ -87,7 +87,7 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
         SpotifyWebApiHttpClient(
           tokenProvider: _tokenProvider,
           inner: _httpClient,
-          errorDomainResolver: resolveWebErrorDomain,
+          errorDomainResolver: SpotifyWebApiBase.inferErrorDomain,
           delay: retryDelay,
         );
     _playerApi =
@@ -185,6 +185,17 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
   String? _targetDeviceIdForControl() => _playbackSession.isLocalPlaybackActive
       ? _requireConnectedDeviceId()
       : null;
+
+  Future<T> _withLegacyOr<T>({
+    // Retained until v6.0.0 so callers injecting deprecated
+    // SpotifyWebApiClient keep working.
+    // ignore: deprecated_member_use_from_same_package
+    required Future<T> Function(SpotifyWebApiClient legacy) legacy,
+    required Future<T> Function() current,
+  }) {
+    final client = _legacyWebApiClient;
+    return client != null ? legacy(client) : current();
+  }
 
   /// authentication token error id
   static const String errorAuthenticationTokenError =
@@ -417,56 +428,40 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
   @override
   Future<void> play({required String spotifyUri, bool asRadio = false}) =>
       _guard('play', () async {
-        final legacy = _legacyWebApiClient;
-        if (legacy != null) {
-          await legacy.play(
-            uri: spotifyUri,
-            deviceId: _playbackSession.deviceId,
-          );
-        } else {
-          final deviceId = _requireConnectedDeviceId();
-          final body = buildStartPlaybackRequest(spotifyUri: spotifyUri);
-          await runWebPlayback(
-            'Play',
-            'playError',
-            () =>
-                _playerApi.startAUsersPlayback(deviceId: deviceId, body: body),
-          );
-        }
+        await _withLegacyOr(
+          legacy: (c) =>
+              c.play(uri: spotifyUri, deviceId: _playbackSession.deviceId),
+          current: () => webPlay(
+            playerApi: _playerApi,
+            spotifyUri: spotifyUri,
+            deviceId: _requireConnectedDeviceId(),
+          ),
+        );
         _playbackSession.markLocalPlaybackActive();
       });
 
   @override
-  Future<void> queue({required String spotifyUri}) => _guard('queue', () async {
-    final legacy = _legacyWebApiClient;
-    if (legacy != null) {
-      await legacy.queue(uri: spotifyUri, deviceId: _playbackSession.deviceId);
-      return;
-    }
-    final deviceId = _targetDeviceIdForControl();
-    await runWebPlayback(
-      'Queue',
-      'queueError',
-      () => _playerApi.addToQueue(uri: spotifyUri, deviceId: deviceId),
-    );
-  });
+  Future<void> queue({required String spotifyUri}) => _guard(
+    'queue',
+    () => _withLegacyOr(
+      legacy: (c) =>
+          c.queue(uri: spotifyUri, deviceId: _playbackSession.deviceId),
+      current: () => webQueue(
+        playerApi: _playerApi,
+        spotifyUri: spotifyUri,
+        deviceId: _targetDeviceIdForControl(),
+      ),
+    ),
+  );
 
   @override
   Future<void> pause() => _guard(
     'pause',
     () => _playbackSession.pause(
-      pauseRemote: () async {
-        final legacy = _legacyWebApiClient;
-        if (legacy != null) {
-          await legacy.pause(deviceId: _playbackSession.deviceId);
-          return;
-        }
-        await runWebPlayback(
-          'Pause',
-          'pauseError',
-          _playerApi.pauseAUsersPlayback,
-        );
-      },
+      pauseRemote: () => _withLegacyOr(
+        legacy: (c) => c.pause(deviceId: _playbackSession.deviceId),
+        current: () => webPause(playerApi: _playerApi),
+      ),
     ),
   );
 
@@ -474,41 +469,26 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
   Future<void> resume() => _guard(
     'resume',
     () => _playbackSession.resume(
-      resumeRemote: () async {
-        final legacy = _legacyWebApiClient;
-        if (legacy != null) {
-          await legacy.resume(deviceId: _playbackSession.deviceId);
-          return;
-        }
-        await runWebPlayback(
-          'Resume',
-          'resumeError',
-          _playerApi.startAUsersPlayback,
-        );
-      },
+      resumeRemote: () => _withLegacyOr(
+        legacy: (c) => c.resume(deviceId: _playbackSession.deviceId),
+        current: () => webResume(playerApi: _playerApi),
+      ),
     ),
   );
 
   Future<void> _seekToInternal({required int positionedMilliseconds}) =>
       _playbackSession.seek(
         positionedMilliseconds,
-        seekRemote: () async {
-          final legacy = _legacyWebApiClient;
-          if (legacy != null) {
-            await legacy.seekTo(
-              positionedMilliseconds: positionedMilliseconds,
-              deviceId: _playbackSession.deviceId,
-            );
-            return;
-          }
-          await runWebPlayback(
-            'Seek',
-            'seekToError',
-            () => _playerApi.seekToPositionInCurrentlyPlayingTrack(
-              positionMs: positionedMilliseconds,
-            ),
-          );
-        },
+        seekRemote: () => _withLegacyOr(
+          legacy: (c) => c.seekTo(
+            positionedMilliseconds: positionedMilliseconds,
+            deviceId: _playbackSession.deviceId,
+          ),
+          current: () => webSeekTo(
+            playerApi: _playerApi,
+            positionedMilliseconds: positionedMilliseconds,
+          ),
+        ),
       );
 
   @override
@@ -537,18 +517,10 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
   Future<void> skipNext() => _guard(
     'skipNext',
     () => _playbackSession.skipNext(
-      skipNextRemote: () async {
-        final legacy = _legacyWebApiClient;
-        if (legacy != null) {
-          await legacy.skipNext(deviceId: _playbackSession.deviceId);
-          return;
-        }
-        await runWebPlayback(
-          'Skip next',
-          'skipNextError',
-          _playerApi.skipUsersPlaybackToNextTrack,
-        );
-      },
+      skipNextRemote: () => _withLegacyOr(
+        legacy: (c) => c.skipNext(deviceId: _playbackSession.deviceId),
+        current: () => webSkipNext(playerApi: _playerApi),
+      ),
     ),
   );
 
@@ -556,18 +528,10 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
   Future<void> skipPrevious() => _guard(
     'skipPrevious',
     () => _playbackSession.skipPrevious(
-      skipPreviousRemote: () async {
-        final legacy = _legacyWebApiClient;
-        if (legacy != null) {
-          await legacy.skipPrevious(deviceId: _playbackSession.deviceId);
-          return;
-        }
-        await runWebPlayback(
-          'Skip previous',
-          'skipPreviousError',
-          _playerApi.skipUsersPlaybackToPreviousTrack,
-        );
-      },
+      skipPreviousRemote: () => _withLegacyOr(
+        legacy: (c) => c.skipPrevious(deviceId: _playbackSession.deviceId),
+        current: () => webSkipPrevious(playerApi: _playerApi),
+      ),
     ),
   );
 
@@ -576,25 +540,19 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
     required String spotifyUri,
     required int trackIndex,
   }) => _guard('skipToIndex', () async {
-    final legacy = _legacyWebApiClient;
-    if (legacy != null) {
-      await legacy.skipToIndex(
+    await _withLegacyOr(
+      legacy: (c) => c.skipToIndex(
         spotifyUri: spotifyUri,
         trackIndex: trackIndex,
         deviceId: _playbackSession.deviceId,
-      );
-    } else {
-      final deviceId = _requireConnectedDeviceId();
-      final body = buildStartPlaybackRequest(
+      ),
+      current: () => webSkipToIndex(
+        playerApi: _playerApi,
         spotifyUri: spotifyUri,
         trackIndex: trackIndex,
-      );
-      await runWebPlayback(
-        'Skip to index',
-        'skipToIndexError',
-        () => _playerApi.startAUsersPlayback(deviceId: deviceId, body: body),
-      );
-    }
+        deviceId: _requireConnectedDeviceId(),
+      ),
+    );
     _playbackSession.markLocalPlaybackActive();
   });
 
@@ -619,69 +577,48 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
   });
 
   @override
-  Future<void> addToLibrary({required String spotifyUri}) =>
-      _guard('addToLibrary', () async {
-        final legacy = _legacyWebApiClient;
-        if (legacy != null) {
-          await legacy.addToLibrary(spotifyUri: spotifyUri);
-          return;
-        }
-        final uri = requireSpotifyUri(spotifyUri);
-        await runWebLibrary(
-          'Add to library',
-          'addToLibraryError',
-          () => _libraryApi.saveLibraryItems(uris: uri),
-        );
-      });
+  Future<void> addToLibrary({required String spotifyUri}) => _guard(
+    'addToLibrary',
+    () => _withLegacyOr(
+      legacy: (c) => c.addToLibrary(spotifyUri: spotifyUri),
+      current: () =>
+          webAddToLibrary(libraryApi: _libraryApi, spotifyUri: spotifyUri),
+    ),
+  );
 
   @override
-  Future<void> removeFromLibrary({required String spotifyUri}) =>
-      _guard('removeFromLibrary', () async {
-        final legacy = _legacyWebApiClient;
-        if (legacy != null) {
-          await legacy.removeFromLibrary(spotifyUri: spotifyUri);
-          return;
-        }
-        final uri = requireSpotifyUri(spotifyUri);
-        await runWebLibrary(
-          'Remove from library',
-          'removeFromLibraryError',
-          () => _libraryApi.removeLibraryItems(uris: uri),
-        );
-      });
+  Future<void> removeFromLibrary({required String spotifyUri}) => _guard(
+    'removeFromLibrary',
+    () => _withLegacyOr(
+      legacy: (c) => c.removeFromLibrary(spotifyUri: spotifyUri),
+      current: () =>
+          webRemoveFromLibrary(libraryApi: _libraryApi, spotifyUri: spotifyUri),
+    ),
+  );
 
   @override
   Future<Capabilities?> getCapabilities() =>
       _guard('getCapabilities', () async => _playbackSession.capabilities);
 
   @override
-  Future<LibraryState?> getLibraryState({required String spotifyUri}) =>
-      _guard('getLibraryState', () async {
-        final legacy = _legacyWebApiClient;
-        if (legacy != null) {
-          return await legacy.getLibraryState(spotifyUri: spotifyUri);
-        }
-        return await fetchWebLibraryState(
-          libraryApi: _libraryApi,
-          spotifyUri: spotifyUri,
-        );
-      });
+  Future<LibraryState?> getLibraryState({required String spotifyUri}) => _guard(
+    'getLibraryState',
+    () => _withLegacyOr(
+      legacy: (c) => c.getLibraryState(spotifyUri: spotifyUri),
+      current: () =>
+          fetchWebLibraryState(libraryApi: _libraryApi, spotifyUri: spotifyUri),
+    ),
+  );
 
   @override
   Future<void> switchToLocalDevice() => _guard('switchToLocalDevice', () async {
-    final legacy = _legacyWebApiClient;
-    if (legacy != null) {
-      await legacy.switchToLocalDevice(deviceId: _playbackSession.deviceId);
-    } else {
-      final deviceId = _requireConnectedDeviceId();
-      await runWebConnection(
-        'Switch to local device',
-        'errorConnection',
-        () => _playerApi.transferAUsersPlayback(
-          body: TransferAUsersPlaybackRequest(deviceIds: <String>[deviceId]),
-        ),
-      );
-    }
+    await _withLegacyOr(
+      legacy: (c) => c.switchToLocalDevice(deviceId: _playbackSession.deviceId),
+      current: () => webSwitchToLocalDevice(
+        playerApi: _playerApi,
+        deviceId: _requireConnectedDeviceId(),
+      ),
+    );
     _playbackSession.markLocalPlaybackActive();
   });
 
@@ -689,37 +626,29 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
   Future<Uint8List?> getImage({
     required ImageUri imageUri,
     ImageDimension dimension = ImageDimension.medium,
-  }) => _guard('getImage', () async {
-    final legacy = _legacyWebApiClient;
-    if (legacy != null) {
-      return await legacy.getImage(imageUri: imageUri, dimension: dimension);
-    }
-    return await fetchSpotifyArtworkImage(
-      httpClient: _httpClient,
-      imageUri: imageUri,
-      logger: _logger,
-    );
-  });
-
-  Future<void> _setShuffleInternal({required bool shuffle}) async {
-    final legacy = _legacyWebApiClient;
-    if (legacy != null) {
-      await legacy.setShuffle(
-        shuffleEnabled: shuffle,
-        deviceId: _playbackSession.deviceId,
-      );
-      return;
-    }
-    final deviceId = _targetDeviceIdForControl();
-    await runWebPlayback(
-      'Set shuffle',
-      'setShuffleError',
-      () => _playerApi.toggleShuffleForUsersPlayback(
-        state: shuffle,
-        deviceId: deviceId,
+  }) => _guard(
+    'getImage',
+    () => _withLegacyOr(
+      legacy: (c) => c.getImage(imageUri: imageUri, dimension: dimension),
+      current: () => fetchSpotifyArtworkImage(
+        httpClient: _httpClient,
+        imageUri: imageUri,
+        logger: _logger,
       ),
-    );
-  }
+    ),
+  );
+
+  Future<void> _setShuffleInternal({required bool shuffle}) => _withLegacyOr(
+    legacy: (c) => c.setShuffle(
+      shuffleEnabled: shuffle,
+      deviceId: _playbackSession.deviceId,
+    ),
+    current: () => webSetShuffle(
+      playerApi: _playerApi,
+      shuffle: shuffle,
+      deviceId: _targetDeviceIdForControl(),
+    ),
+  );
 
   @override
   Future<void> setShuffle({required bool shuffle}) =>
@@ -727,25 +656,17 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
 
   Future<void> _setRepeatModeInternal({
     required SpotifyRepeatMode repeatMode,
-  }) async {
-    final legacy = _legacyWebApiClient;
-    if (legacy != null) {
-      await legacy.setRepeatMode(
-        repeatMode: repeatMode,
-        deviceId: _playbackSession.deviceId,
-      );
-      return;
-    }
-    final deviceId = _targetDeviceIdForControl();
-    await runWebPlayback(
-      'Set repeat mode',
-      'setRepeatModeError',
-      () => _playerApi.setRepeatModeOnUsersPlayback(
-        state: repeatModeToApiState(repeatMode),
-        deviceId: deviceId,
-      ),
-    );
-  }
+  }) => _withLegacyOr(
+    legacy: (c) => c.setRepeatMode(
+      repeatMode: repeatMode,
+      deviceId: _playbackSession.deviceId,
+    ),
+    current: () => webSetRepeatMode(
+      playerApi: _playerApi,
+      repeatMode: repeatMode,
+      deviceId: _targetDeviceIdForControl(),
+    ),
+  );
 
   @override
   Future<void> setRepeatMode({required SpotifyRepeatMode repeatMode}) => _guard(

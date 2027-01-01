@@ -255,7 +255,7 @@ On Web, `SpotifySdk.setName('My Web Player')` renames the active browser playbac
 
 ### Spotify Web API (`spotify_sdk_web_api`)
 
-Add the first-party, pure-Dart [`spotify_sdk_web_api`](https://pub.dev/packages/spotify_sdk_web_api) package (`flutter pub add spotify_sdk_web_api`) to call Spotify's full Web API without duplicating OAuth flows or token plumbing. Pass `SpotifySdk.accessTokenProvider` directly — both packages can be imported together with no symbol collisions, and every request gets single-flight `401` refresh, automatic `429` `Retry-After` backoff, and immediate `SpotifyQuotaExceededException` handling:
+Install [`spotify_sdk_web_api`](https://pub.dev/packages/spotify_sdk_web_api) (`flutter pub add spotify_sdk_web_api`) to call the full Spotify Web API using the same PKCE session. Pass `SpotifySdk.accessTokenProvider` directly. Both packages import together with no symbol collisions, and requests automatically handle `401` token refreshes, `429` `Retry-After` delays, and `QUOTA_EXCEEDED` errors:
 
 ```dart
 import 'package:spotify_sdk/spotify_sdk.dart';
@@ -297,9 +297,9 @@ try {
 ```
 
 <details>
-<summary><strong>Zero-lock-in adapter for existing <code>package:spotify</code> users</strong></summary>
+<summary><strong>Adapter for existing <code>package:spotify</code> users</strong></summary>
 
-Already using the community [`spotify`](https://pub.dev/packages/spotify) package? Share `SpotifySdk.accessTokenProvider` through `SpotifyWebApiHttpClient` (`throwOnError: false` lets `package:spotify` keep its own non-`401`/`429` error handling) so you avoid duplicate login prompts while gaining single-flight `401` refresh and `429` backoff:
+If your app already uses the community [`spotify`](https://pub.dev/packages/spotify) package, wire `SpotifySdk.accessTokenProvider` into `SpotifyWebApiHttpClient` with `throwOnError: false`. That avoids a second login prompt, keeps `package:spotify`'s error handling for other status codes, and adds automatic `401` refresh and `429` backoff:
 
 ```dart
 import 'package:oauth2/oauth2.dart' as oauth2;

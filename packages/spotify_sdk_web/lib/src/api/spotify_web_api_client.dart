@@ -22,6 +22,10 @@ import 'package:spotify_sdk_web_api/player.dart';
 class SpotifyWebApiClient {
   /// Creates a [SpotifyWebApiClient].
   ///
+  /// Deprecated: use modular [PlayerApi] (`package:spotify_sdk_web_api/player.dart`)
+  /// and [LibraryApi] (`package:spotify_sdk_web_api/library.dart`) with
+  /// [SpotifyWebApiHttpClient] instead. Will be removed in `v6.0.0`.
+  ///
   /// Call [close] when disposing an instance that allocated its own internal
   /// [http.Client], [SpotifyWebApiHttpClient], or [SpotifyAuthClient].
   // ignore: remove_deprecations_in_breaking_versions
@@ -84,7 +88,7 @@ class SpotifyWebApiClient {
 
   /// Resolves the [SpotifyErrorDomain] for Web player and library REST paths.
   static SpotifyErrorDomain resolveErrorDomain(Uri uri) =>
-      resolveWebErrorDomain(uri);
+      SpotifyWebApiBase.inferErrorDomain(uri);
 
   /// Closes any [http.Client], [SpotifyWebApiHttpClient], or
   /// [SpotifyAuthClient] allocated internally by this client.
@@ -103,116 +107,75 @@ class SpotifyWebApiClient {
   }
 
   /// Plays a given [uri] (track or context) on player device [deviceId].
-  Future<void> play({required String? uri, required String? deviceId}) async {
-    final activeDeviceId = requireConnectedDeviceId(deviceId);
-    final body = buildStartPlaybackRequest(spotifyUri: uri);
-    await runWebPlayback(
-      'Play',
-      'playError',
-      () =>
-          _playerApi.startAUsersPlayback(deviceId: activeDeviceId, body: body),
-    );
-  }
+  Future<void> play({required String? uri, required String? deviceId}) =>
+      webPlay(
+        playerApi: _playerApi,
+        spotifyUri: uri,
+        deviceId: requireConnectedDeviceId(deviceId),
+      );
 
   /// Adds a given track [uri] to the playback queue on player
   /// device [deviceId].
-  Future<void> queue({required String? uri, required String? deviceId}) async {
-    final activeDeviceId = requireConnectedDeviceId(deviceId);
-    await runWebPlayback(
-      'Queue',
-      'queueError',
-      () => _playerApi.addToQueue(uri: uri ?? '', deviceId: activeDeviceId),
-    );
-  }
+  Future<void> queue({required String? uri, required String? deviceId}) =>
+      webQueue(
+        playerApi: _playerApi,
+        spotifyUri: uri ?? '',
+        deviceId: requireConnectedDeviceId(deviceId),
+      );
 
   /// Pauses playback on player device [deviceId].
-  Future<void> pause({required String? deviceId}) async {
-    final activeDeviceId = requireConnectedDeviceId(deviceId);
-    await runWebPlayback(
-      'Pause',
-      'pauseError',
-      () => _playerApi.pauseAUsersPlayback(deviceId: activeDeviceId),
-    );
-  }
+  Future<void> pause({required String? deviceId}) => webPause(
+    playerApi: _playerApi,
+    deviceId: requireConnectedDeviceId(deviceId),
+  );
 
   /// Resumes playback on player device [deviceId].
-  Future<void> resume({required String? deviceId}) async {
-    final activeDeviceId = requireConnectedDeviceId(deviceId);
-    await runWebPlayback(
-      'Resume',
-      'resumeError',
-      () => _playerApi.startAUsersPlayback(deviceId: activeDeviceId),
-    );
-  }
+  Future<void> resume({required String? deviceId}) => webResume(
+    playerApi: _playerApi,
+    deviceId: requireConnectedDeviceId(deviceId),
+  );
 
   /// Seeks to a position in milliseconds on player device [deviceId].
   Future<void> seekTo({
     required int positionedMilliseconds,
     required String? deviceId,
-  }) async {
-    final activeDeviceId = requireConnectedDeviceId(deviceId);
-    await runWebPlayback(
-      'Seek',
-      'seekToError',
-      () => _playerApi.seekToPositionInCurrentlyPlayingTrack(
-        positionMs: positionedMilliseconds,
-        deviceId: activeDeviceId,
-      ),
-    );
-  }
+  }) => webSeekTo(
+    playerApi: _playerApi,
+    positionedMilliseconds: positionedMilliseconds,
+    deviceId: requireConnectedDeviceId(deviceId),
+  );
 
   /// Skips to the next track on player device [deviceId].
-  Future<void> skipNext({required String? deviceId}) async {
-    final activeDeviceId = requireConnectedDeviceId(deviceId);
-    await runWebPlayback(
-      'Skip next',
-      'skipNextError',
-      () => _playerApi.skipUsersPlaybackToNextTrack(deviceId: activeDeviceId),
-    );
-  }
+  Future<void> skipNext({required String? deviceId}) => webSkipNext(
+    playerApi: _playerApi,
+    deviceId: requireConnectedDeviceId(deviceId),
+  );
 
   /// Skips to the previous track on player device [deviceId].
-  Future<void> skipPrevious({required String? deviceId}) async {
-    final activeDeviceId = requireConnectedDeviceId(deviceId);
-    await runWebPlayback(
-      'Skip previous',
-      'skipPreviousError',
-      () =>
-          _playerApi.skipUsersPlaybackToPreviousTrack(deviceId: activeDeviceId),
-    );
-  }
+  Future<void> skipPrevious({required String? deviceId}) => webSkipPrevious(
+    playerApi: _playerApi,
+    deviceId: requireConnectedDeviceId(deviceId),
+  );
 
   /// Sets whether shuffle should be enabled for player device [deviceId].
   Future<void> setShuffle({
     required bool? shuffleEnabled,
     required String? deviceId,
-  }) async {
-    final activeDeviceId = requireConnectedDeviceId(deviceId);
-    await runWebPlayback(
-      'Set shuffle',
-      'setShuffleError',
-      () => _playerApi.toggleShuffleForUsersPlayback(
-        state: shuffleEnabled ?? true,
-        deviceId: activeDeviceId,
-      ),
-    );
-  }
+  }) => webSetShuffle(
+    playerApi: _playerApi,
+    shuffle: shuffleEnabled ?? true,
+    deviceId: requireConnectedDeviceId(deviceId),
+  );
 
   /// Sets the repeat mode for player device [deviceId].
   Future<void> setRepeatMode({
     required SpotifyRepeatMode? repeatMode,
     required String? deviceId,
-  }) async {
-    final activeDeviceId = requireConnectedDeviceId(deviceId);
-    await runWebPlayback(
-      'Set repeat mode',
-      'setRepeatModeError',
-      () => _playerApi.setRepeatModeOnUsersPlayback(
-        state: repeatModeToApiState(repeatMode),
-        deviceId: activeDeviceId,
-      ),
-    );
-  }
+  }) => webSetRepeatMode(
+    playerApi: _playerApi,
+    repeatMode: repeatMode,
+    deviceId: requireConnectedDeviceId(deviceId),
+  );
 
   /// Skips to a track at specified [trackIndex] in album/playlist or track
   /// list.
@@ -220,54 +183,28 @@ class SpotifyWebApiClient {
     required String spotifyUri,
     required int trackIndex,
     required String? deviceId,
-  }) async {
-    final activeDeviceId = requireConnectedDeviceId(deviceId);
-    final body = buildStartPlaybackRequest(
-      spotifyUri: spotifyUri,
-      trackIndex: trackIndex,
-    );
-    await runWebPlayback(
-      'Skip to index',
-      'skipToIndexError',
-      () =>
-          _playerApi.startAUsersPlayback(deviceId: activeDeviceId, body: body),
-    );
-  }
+  }) => webSkipToIndex(
+    playerApi: _playerApi,
+    spotifyUri: spotifyUri,
+    trackIndex: trackIndex,
+    deviceId: requireConnectedDeviceId(deviceId),
+  );
 
   /// Switches playback to local web player device [deviceId].
-  Future<void> switchToLocalDevice({required String? deviceId}) async {
-    final activeDeviceId = requireConnectedDeviceId(deviceId);
-    await runWebConnection(
-      'Switch to local device',
-      'errorConnection',
-      () => _playerApi.transferAUsersPlayback(
-        body: TransferAUsersPlaybackRequest(
-          deviceIds: <String>[activeDeviceId],
-        ),
-      ),
-    );
-  }
+  Future<void> switchToLocalDevice({required String? deviceId}) =>
+      webSwitchToLocalDevice(
+        playerApi: _playerApi,
+        deviceId: requireConnectedDeviceId(deviceId),
+      );
 
   /// Adds the given [spotifyUri] to the user's library via `/v1/me/library`.
-  Future<void> addToLibrary({required String spotifyUri}) async {
-    final uri = requireSpotifyUri(spotifyUri);
-    await runWebLibrary(
-      'Add to library',
-      'addToLibraryError',
-      () => _libraryApi.saveLibraryItems(uris: uri),
-    );
-  }
+  Future<void> addToLibrary({required String spotifyUri}) =>
+      webAddToLibrary(libraryApi: _libraryApi, spotifyUri: spotifyUri);
 
   /// Removes the given [spotifyUri] from the user's library via
   /// `/v1/me/library`.
-  Future<void> removeFromLibrary({required String spotifyUri}) async {
-    final uri = requireSpotifyUri(spotifyUri);
-    await runWebLibrary(
-      'Remove from library',
-      'removeFromLibraryError',
-      () => _libraryApi.removeLibraryItems(uris: uri),
-    );
-  }
+  Future<void> removeFromLibrary({required String spotifyUri}) =>
+      webRemoveFromLibrary(libraryApi: _libraryApi, spotifyUri: spotifyUri);
 
   /// Gets the [LibraryState] for the given [spotifyUri] via
   /// `/v1/me/library/contains`.

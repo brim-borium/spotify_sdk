@@ -321,7 +321,10 @@ void main() {
               .having(
                 (e) => e.guidance,
                 'guidance',
-                allOf(contains('120s (Retry-After)'), contains('tight loop')),
+                allOf(
+                  contains('Wait 120s before retrying'),
+                  contains('tight retry loops'),
+                ),
               ),
         ),
       );

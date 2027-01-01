@@ -506,6 +506,48 @@ void main() {
           expect(provider.forceRefreshCalls, const <bool>[false, true]);
         },
       );
+
+      test('coalesces concurrent 401 refreshes when forceRefresh returns the '
+          'same rejected token', () async {
+        var refreshCalls = 0;
+        final provider = _FakeTokenProvider(({required forceRefresh}) async {
+          if (forceRefresh) {
+            refreshCalls++;
+            await Future<void>.delayed(const Duration(milliseconds: 15));
+          }
+          return 'static_external_token';
+        });
+
+        var attempts = 0;
+        final client = SpotifyWebApiHttpClient(
+          tokenProvider: provider,
+          inner: MockClient((_) async {
+            attempts++;
+            return http.Response(
+              '{"error":{"status":401,"message":"The access token expired"}}',
+              401,
+            );
+          }),
+        );
+
+        final results = await Future.wait<Object>(<Future<Object>>[
+          for (final path in const <String>[
+            '/v1/me',
+            '/v1/me/player',
+            '/v1/me/tracks',
+          ])
+            client
+                .get(Uri.https('api.spotify.com', path))
+                .then<Object>((r) => r)
+                .catchError((Object error) => error),
+        ]);
+
+        for (final result in results) {
+          expect(result, isA<SpotifyAuthenticationException>());
+        }
+        expect(attempts, 3);
+        expect(refreshCalls, 1);
+      });
     });
 
     group('HTTP 429 rate limit & quota handling', () {

@@ -255,6 +255,40 @@ void main() {
         expect(sharedClient.wasClosed, isTrue);
       },
     );
+
+    test('inferErrorDomain maps connection, playback, library, and general '
+        'paths consistently', () {
+      expect(
+        SpotifyWebApiBase.inferErrorDomain(
+          Uri.https('api.spotify.com', '/v1/me/player'),
+        ),
+        SpotifyErrorDomain.connection,
+      );
+      expect(
+        SpotifyWebApiBase.inferErrorDomain(
+          Uri.https('api.spotify.com', '/v1/me/player/devices'),
+        ),
+        SpotifyErrorDomain.connection,
+      );
+      expect(
+        SpotifyWebApiBase.inferErrorDomain(
+          Uri.https('api.spotify.com', '/v1/me/player/volume'),
+        ),
+        SpotifyErrorDomain.playback,
+      );
+      expect(
+        SpotifyWebApiBase.inferErrorDomain(
+          Uri.https('api.spotify.com', '/v1/me/library/contains'),
+        ),
+        SpotifyErrorDomain.library,
+      );
+      expect(
+        SpotifyWebApiBase.inferErrorDomain(
+          Uri.https('api.spotify.com', '/v1/me'),
+        ),
+        SpotifyErrorDomain.general,
+      );
+    });
   });
 
   group('SpotifyBusinessWebApi', () {

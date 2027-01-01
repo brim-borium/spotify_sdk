@@ -80,11 +80,15 @@ abstract class SpotifyWebApiBase {
     : baseUrl = baseUrl ?? SpotifyWebApiHttpClient.defaultBaseUri,
       _ownsHttpClient = false;
 
-  /// Default path-based [SpotifyErrorDomain] resolver mapping `/me/player*` to
-  /// [SpotifyErrorDomain.playback] and `/me/library*` to
-  /// [SpotifyErrorDomain.library].
+  /// Default path-based [SpotifyErrorDomain] resolver mapping `/me/player` and
+  /// `/me/player/devices` to [SpotifyErrorDomain.connection], other
+  /// `/me/player/*` endpoints to [SpotifyErrorDomain.playback], and
+  /// `/me/library*` endpoints to [SpotifyErrorDomain.library].
   static SpotifyErrorDomain inferErrorDomain(Uri uri) {
     final path = uri.path;
+    if (path.endsWith('/me/player') || path.endsWith('/me/player/devices')) {
+      return SpotifyErrorDomain.connection;
+    }
     if (path.contains('/me/player')) {
       return SpotifyErrorDomain.playback;
     }

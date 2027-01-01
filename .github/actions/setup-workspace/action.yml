@@ -25,6 +25,55 @@ runs:
       if: inputs.setup-gradle == 'true'
       uses: gradle/actions/setup-gradle@d9c87d481d55275bb5441eef3fe0e46805f9ef70 # v3.5.0
 
+    - name: 🪞 Configure Maven Central Mirror for CI
+      if: inputs.setup-gradle == 'true'
+      shell: bash
+      run: |
+        mkdir -p "$HOME/.gradle/init.d"
+        cat <<'EOF' > "$HOME/.gradle/init.d/maven-central-mirror.gradle"
+        // Prefer Google's Maven Central GCS mirror in CI so GitHub Actions
+        // runners do not fail with HTTP 429 Too Many Requests from
+        // repo.maven.apache.org while resolving Gradle plugins or dependencies.
+        def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2"
+
+        def prependMirror = { RepositoryHandler repos ->
+            if (repos.findByName("GoogleMavenCentralMirror") != null) {
+                return
+            }
+            def mirror = repos.maven {
+                name = "GoogleMavenCentralMirror"
+                url = mirrorUrl
+            }
+            repos.remove(mirror)
+            repos.addFirst(mirror)
+        }
+
+        gradle.settingsEvaluated { settings ->
+            if (settings.pluginManagement.repositories.isEmpty()) {
+                settings.pluginManagement.repositories.maven {
+                    name = "GoogleMavenCentralMirror"
+                    url = mirrorUrl
+                }
+                settings.pluginManagement.repositories.google()
+                settings.pluginManagement.repositories.gradlePluginPortal()
+            } else {
+                prependMirror(settings.pluginManagement.repositories)
+            }
+            if (!settings.dependencyResolutionManagement.repositories.isEmpty()) {
+                prependMirror(settings.dependencyResolutionManagement.repositories)
+            }
+        }
+
+        gradle.allprojects { proj ->
+            prependMirror(proj.buildscript.repositories)
+            proj.afterEvaluate {
+                if (!proj.repositories.isEmpty()) {
+                    prependMirror(proj.repositories)
+                }
+            }
+        }
+        EOF
+
     - name: 💙 Setup Flutter
       uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
       with:

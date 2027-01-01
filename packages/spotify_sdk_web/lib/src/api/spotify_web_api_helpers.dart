@@ -6,18 +6,6 @@ import 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.da
 import 'package:spotify_sdk_web_api/library.dart';
 import 'package:spotify_sdk_web_api/player.dart';
 
-/// Resolves the [SpotifyErrorDomain] for Web player and library REST paths.
-SpotifyErrorDomain resolveWebErrorDomain(Uri uri) {
-  final path = uri.path;
-  if (path.contains('/me/library')) {
-    return SpotifyErrorDomain.library;
-  }
-  if (path == '/v1/me/player' || path == '/v1/me/player/devices') {
-    return SpotifyErrorDomain.connection;
-  }
-  return SpotifyErrorDomain.playback;
-}
-
 /// Ensures [deviceId] is non-empty, throwing [SpotifyConnectionException]
 /// otherwise.
 String requireConnectedDeviceId(String? deviceId) {
@@ -68,21 +56,29 @@ String repeatModeToApiState(SpotifyRepeatMode? repeatMode) =>
       SpotifyRepeatMode.off || null => 'off',
     };
 
-/// Executes a Web playback REST [action], preserving any [SpotifyException]
-/// and wrapping other exceptions in [SpotifyPlaybackException].
-Future<T> runWebPlayback<T>(
-  String label,
-  String code,
+Future<T> _runWebRequest<T>(
   Future<T> Function() action,
+  SpotifyException Function(Exception e) wrapError,
 ) async {
   try {
     return await action();
   } on SpotifyException {
     rethrow;
   } on Exception catch (e) {
-    throw SpotifyPlaybackException('$label failed: $e', code: code, cause: e);
+    throw wrapError(e);
   }
 }
+
+/// Executes a Web playback REST [action], preserving any [SpotifyException]
+/// and wrapping other exceptions in [SpotifyPlaybackException].
+Future<T> runWebPlayback<T>(
+  String label,
+  String code,
+  Future<T> Function() action,
+) => _runWebRequest(
+  action,
+  (e) => SpotifyPlaybackException('$label failed: $e', code: code, cause: e),
+);
 
 /// Executes a Web library REST [action], preserving any [SpotifyException]
 /// and wrapping other exceptions in [SpotifyLibraryException].
@@ -90,15 +86,10 @@ Future<T> runWebLibrary<T>(
   String label,
   String code,
   Future<T> Function() action,
-) async {
-  try {
-    return await action();
-  } on SpotifyException {
-    rethrow;
-  } on Exception catch (e) {
-    throw SpotifyLibraryException('$label failed: $e', code: code, cause: e);
-  }
-}
+) => _runWebRequest(
+  action,
+  (e) => SpotifyLibraryException('$label failed: $e', code: code, cause: e),
+);
 
 /// Executes a Web connection REST [action], preserving any [SpotifyException]
 /// and wrapping other exceptions in [SpotifyConnectionException].
@@ -106,14 +97,166 @@ Future<T> runWebConnection<T>(
   String label,
   String code,
   Future<T> Function() action,
-) async {
-  try {
-    return await action();
-  } on SpotifyException {
-    rethrow;
-  } on Exception catch (e) {
-    throw SpotifyConnectionException('$label failed: $e', code: code, cause: e);
-  }
+) => _runWebRequest(
+  action,
+  (e) => SpotifyConnectionException('$label failed: $e', code: code, cause: e),
+);
+
+/// Starts playback of [spotifyUri] on [deviceId] via [playerApi].
+Future<void> webPlay({
+  required PlayerApi playerApi,
+  required String? spotifyUri,
+  required String deviceId,
+}) {
+  final body = buildStartPlaybackRequest(spotifyUri: spotifyUri);
+  return runWebPlayback(
+    'Play',
+    'playError',
+    () => playerApi.startAUsersPlayback(deviceId: deviceId, body: body),
+  );
+}
+
+/// Adds [spotifyUri] to the playback queue via [playerApi].
+Future<void> webQueue({
+  required PlayerApi playerApi,
+  required String spotifyUri,
+  required String? deviceId,
+}) => runWebPlayback(
+  'Queue',
+  'queueError',
+  () => playerApi.addToQueue(uri: spotifyUri, deviceId: deviceId),
+);
+
+/// Pauses playback via [playerApi].
+Future<void> webPause({required PlayerApi playerApi, String? deviceId}) =>
+    runWebPlayback(
+      'Pause',
+      'pauseError',
+      () => playerApi.pauseAUsersPlayback(deviceId: deviceId),
+    );
+
+/// Resumes playback via [playerApi].
+Future<void> webResume({required PlayerApi playerApi, String? deviceId}) =>
+    runWebPlayback(
+      'Resume',
+      'resumeError',
+      () => playerApi.startAUsersPlayback(deviceId: deviceId),
+    );
+
+/// Seeks to [positionedMilliseconds] via [playerApi].
+Future<void> webSeekTo({
+  required PlayerApi playerApi,
+  required int positionedMilliseconds,
+  String? deviceId,
+}) => runWebPlayback(
+  'Seek',
+  'seekToError',
+  () => playerApi.seekToPositionInCurrentlyPlayingTrack(
+    positionMs: positionedMilliseconds,
+    deviceId: deviceId,
+  ),
+);
+
+/// Skips to the next track via [playerApi].
+Future<void> webSkipNext({required PlayerApi playerApi, String? deviceId}) =>
+    runWebPlayback(
+      'Skip next',
+      'skipNextError',
+      () => playerApi.skipUsersPlaybackToNextTrack(deviceId: deviceId),
+    );
+
+/// Skips to the previous track via [playerApi].
+Future<void> webSkipPrevious({
+  required PlayerApi playerApi,
+  String? deviceId,
+}) => runWebPlayback(
+  'Skip previous',
+  'skipPreviousError',
+  () => playerApi.skipUsersPlaybackToPreviousTrack(deviceId: deviceId),
+);
+
+/// Sets shuffle state via [playerApi].
+Future<void> webSetShuffle({
+  required PlayerApi playerApi,
+  required bool shuffle,
+  String? deviceId,
+}) => runWebPlayback(
+  'Set shuffle',
+  'setShuffleError',
+  () => playerApi.toggleShuffleForUsersPlayback(
+    state: shuffle,
+    deviceId: deviceId,
+  ),
+);
+
+/// Sets repeat mode via [playerApi].
+Future<void> webSetRepeatMode({
+  required PlayerApi playerApi,
+  required SpotifyRepeatMode? repeatMode,
+  String? deviceId,
+}) => runWebPlayback(
+  'Set repeat mode',
+  'setRepeatModeError',
+  () => playerApi.setRepeatModeOnUsersPlayback(
+    state: repeatModeToApiState(repeatMode),
+    deviceId: deviceId,
+  ),
+);
+
+/// Skips to [trackIndex] in [spotifyUri] on [deviceId] via [playerApi].
+Future<void> webSkipToIndex({
+  required PlayerApi playerApi,
+  required String spotifyUri,
+  required int trackIndex,
+  required String deviceId,
+}) {
+  final body = buildStartPlaybackRequest(
+    spotifyUri: spotifyUri,
+    trackIndex: trackIndex,
+  );
+  return runWebPlayback(
+    'Skip to index',
+    'skipToIndexError',
+    () => playerApi.startAUsersPlayback(deviceId: deviceId, body: body),
+  );
+}
+
+/// Transfers playback to the local browser [deviceId] via [playerApi].
+Future<void> webSwitchToLocalDevice({
+  required PlayerApi playerApi,
+  required String deviceId,
+}) => runWebConnection(
+  'Switch to local device',
+  'errorConnection',
+  () => playerApi.transferAUsersPlayback(
+    body: TransferAUsersPlaybackRequest(deviceIds: <String>[deviceId]),
+  ),
+);
+
+/// Saves [spotifyUri] to the user's library via [libraryApi].
+Future<void> webAddToLibrary({
+  required LibraryApi libraryApi,
+  required String spotifyUri,
+}) {
+  final uri = requireSpotifyUri(spotifyUri);
+  return runWebLibrary(
+    'Add to library',
+    'addToLibraryError',
+    () => libraryApi.saveLibraryItems(uris: uri),
+  );
+}
+
+/// Removes [spotifyUri] from the user's library via [libraryApi].
+Future<void> webRemoveFromLibrary({
+  required LibraryApi libraryApi,
+  required String spotifyUri,
+}) {
+  final uri = requireSpotifyUri(spotifyUri);
+  return runWebLibrary(
+    'Remove from library',
+    'removeFromLibraryError',
+    () => libraryApi.removeLibraryItems(uris: uri),
+  );
 }
 
 /// Checks whether [spotifyUri] is saved in the user's library via [libraryApi].

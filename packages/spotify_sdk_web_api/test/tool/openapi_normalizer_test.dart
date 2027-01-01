@@ -1,6 +1,8 @@
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
+import '../../tool/src/client_post_processor.dart';
+import '../../tool/src/modular_barrel_generator.dart';
 import '../../tool/src/openapi_normalizer.dart';
 
 void main() {

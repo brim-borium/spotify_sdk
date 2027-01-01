@@ -4,4 +4,4 @@ Common platform interface, Pigeon bridge (`PigeonSpotifySdk`), Spotify Connect R
 
 App developers should depend on [`spotify_sdk`](https://pub.dev/packages/spotify_sdk) directly rather than this package. Platform plugin authors extend `SpotifySdkPlatform` and register their implementation via `SpotifySdkPlatform.instance`.
 
-This package re-exports [`spotify_sdk_auth`](https://pub.dev/packages/spotify_sdk_auth) so all federated implementations share the same `SpotifyToken`, `SpotifyTokenStore`, `SpotifyAuthClient`, and `SpotifyException` types, and powers `SpotifyConnectApiClient` through modular [`spotify_sdk_web_api`](https://pub.dev/packages/spotify_sdk_web_api) (`player.dart`) transport with single-flight `401` refresh and `429` backoff.
+This package re-exports [`spotify_sdk_auth`](https://pub.dev/packages/spotify_sdk_auth) so all federated implementations share the same `SpotifyToken`, `SpotifyTokenStore`, `SpotifyAuthClient`, and `SpotifyException` types. `SpotifyConnectApiClient` uses [`spotify_sdk_web_api`](https://pub.dev/packages/spotify_sdk_web_api) (`player.dart`) for `401` token refresh and `429` backoff.

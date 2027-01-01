@@ -7,6 +7,8 @@ import 'dart:io';
 import 'package:swagger_parser/swagger_parser.dart';
 import 'package:yaml/yaml.dart';
 
+import 'src/client_post_processor.dart';
+import 'src/modular_barrel_generator.dart';
 import 'src/openapi_normalizer.dart';
 
 /// Runs deterministic 100% offline OpenAPI 3.0 code generation from the

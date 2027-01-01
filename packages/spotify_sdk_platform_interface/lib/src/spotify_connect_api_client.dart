@@ -33,7 +33,7 @@ class SpotifyConnectApiClient {
         SpotifyWebApiHttpClient(
           tokenProvider: tokenProvider,
           inner: httpClient,
-          errorDomainResolver: _resolveErrorDomain,
+          errorDomainResolver: SpotifyWebApiBase.inferErrorDomain,
           delay: retryDelay,
         );
     _playerApi =
@@ -56,14 +56,6 @@ class SpotifyConnectApiClient {
 
   /// The modular [PlayerApi] backing Connect playback endpoints.
   PlayerApi get playerApi => _playerApi;
-
-  static SpotifyErrorDomain _resolveErrorDomain(Uri uri) {
-    final path = uri.path;
-    if (path == '/v1/me/player/devices' || path == '/v1/me/player') {
-      return SpotifyErrorDomain.connection;
-    }
-    return SpotifyErrorDomain.playback;
-  }
 
   /// Validates that [volume] is a finite value in `[0.0, 1.0]`.
   ///

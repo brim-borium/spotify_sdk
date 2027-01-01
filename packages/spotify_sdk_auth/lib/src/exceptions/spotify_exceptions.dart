@@ -526,13 +526,13 @@ class SpotifyQuotaExceededException extends SpotifyRetryableException {
   String get guidance {
     if (retryAfter != null) {
       return 'Spotify rolling app quota exhausted. Wait '
-          '${retryAfter!.inSeconds}s (Retry-After), do not retry in a tight '
-          'loop, and prefer zero-quota local App Remote / Web Playback SDK '
-          'controls and streams where available.';
+          '${retryAfter!.inSeconds}s before retrying, avoid tight retry loops, '
+          'and use local App Remote or Web Playback SDK controls and streams '
+          'where possible.';
     }
-    return 'Spotify rolling app quota exhausted. Pause polling, do not retry '
-        'in a tight loop, and prefer zero-quota local App Remote / Web '
-        'Playback SDK controls and streams where available.';
+    return 'Spotify rolling app quota exhausted. Pause polling, avoid tight '
+        'retry loops, and use local App Remote or Web Playback SDK controls '
+        'and streams where possible.';
   }
 }
 

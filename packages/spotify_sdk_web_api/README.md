@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  <strong>First-party, pure-Dart Spotify Web API client and HTTP transport.</strong><br>
-  Tier-segregated Personal (46 paths) &amp; Business (70 paths) OpenAPI 3.0 clients, automatic OAuth `401` single-flight refresh, `429` `Retry-After` backoff, and pagination helpers — zero `dio`, `retrofit`, or Flutter dependencies.
+  <strong>Pure-Dart Spotify Web API client and HTTP transport.</strong><br>
+  Separate Personal (46 paths) and Business (70 paths) OpenAPI clients, automatic <code>401</code> token refresh, <code>429</code> backoff, and pagination helpers. Built on <code>package:http</code> with no <code>dio</code>, <code>retrofit</code>, or Flutter dependency.
 </p>
 
 <p align="center">
@@ -26,31 +26,31 @@
 
 | Capability | `spotify_sdk_web_api` (Personal) | `spotify_sdk_web_api/business.dart` | Modular (`player.dart` / `library.dart` / `transport.dart`) |
 |---|---|---|---|
-| Spotify Web API coverage | All **46 Personal paths** (55 ops) | All **70 Business paths** (96 ops) | Focused `/v1/me/player/*`, `/v1/me/library*`, or transport only |
-| Runtime dependencies | `http`, `json_annotation`, `spotify_sdk_auth` | Same (zero `dio`/`retrofit`/Flutter) | Same — Dart tree-shaker drops unused domains |
-| Auth & error resilience | Bearer injection, `401` single-flight refresh, `429` `Retry-After` backoff, immediate `QUOTA_EXCEEDED` | Same | Same |
+| Spotify Web API coverage | 46 Personal paths (55 ops) | 70 Business paths (96 ops) | `/v1/me/player/*`, `/v1/me/library*`, or transport only |
+| Runtime dependencies | `http`, `json_annotation`, `spotify_sdk_auth` | Same | Same (tree-shaker drops unused domains) |
+| Auth & retry handling | Bearer injection, single-flight `401` refresh, `429` `Retry-After` backoff, immediate `QUOTA_EXCEEDED` | Same | Same |
 | Pagination helpers | `SpotifyPage<T>` & `SpotifyCursorPage<T>` (`next()`, `pages()`, lazy `all()`) | Same | Same |
-| Platform & runtime support | Android, iOS, Web (**WASM-ready**), macOS, Windows, Linux, Dart CLI/server | Same | Same |
+| Platform & runtime support | Android, iOS, Web (JS & WASM), macOS, Windows, Linux, Dart CLI/server | Same | Same |
 
-### Choosing the right entrypoint
+### Choosing an entrypoint
 
-Spotify enforces strict developer tier boundaries between **Personal** (46 paths, stripped response fields) and **Business** (70 paths, requires KYB verification). Choose the entrypoint matching your app's tier and footprint:
+Spotify splits its Web API between Personal apps (46 paths, stripped response fields) and Business apps (70 paths, requires KYB approval). Pick the barrel that matches your tier and bundle budget:
 
 ```text
 package:spotify_sdk_web_api/
-├── spotify_sdk_web_api.dart   ──► Default Personal tier (SpotifyPersonalWebApi, 46 paths, safe for Personal apps)
-├── business.dart              ──► Opt-in Business tier (SpotifyBusinessWebApi, 70 paths, requires KYB Business access)
-├── player.dart                ──► Tree-shakeable PlayerApi (/v1/me/player/*) + transport
-├── library.dart               ──► Tree-shakeable LibraryApi (/v1/me/library*) + transport
-└── transport.dart             ──► Core SpotifyWebApiHttpClient + SpotifyPage / SpotifyCursorPage only
+├── spotify_sdk_web_api.dart   ──► Default Personal tier (SpotifyPersonalWebApi, 46 paths)
+├── business.dart              ──► Opt-in Business tier (SpotifyBusinessWebApi, 70 paths, KYB required)
+├── player.dart                ──► PlayerApi (/v1/me/player/*) + transport
+├── library.dart               ──► LibraryApi (/v1/me/library*) + transport
+└── transport.dart             ──► SpotifyWebApiHttpClient + SpotifyPage / SpotifyCursorPage only
 ```
 
-| Entrypoint | Recommended for | Why |
+| Entrypoint | Best for | Why |
 |---|---|---|
-| `spotify_sdk_web_api.dart` (`personal.dart`) | **Personal-tier apps (default)** | Exposes only the 46 Personal-accessible paths and Personal response schemas so apps cannot accidentally call Business-only endpoints that return HTTP `403`. |
-| `business.dart` | **KYB Business-tier apps** | Opts into all 70 Business paths (recommendations, audio features/analysis, browse categories, markets, legacy per-type library routes) and Business-only fields (`email`, `product`, `popularity`, `genres`). |
-| `player.dart` / `library.dart` | **Web/WASM & lightweight plugins** | Imports only `PlayerApi` or `LibraryApi` so Dart's tree-shaker drops unused catalog, playlist, and Business code. |
-| `transport.dart` | **Custom `http` callers & adapters** | Gives any `http.Client` consumer automatic `401` refresh, `429` backoff, and `SpotifyException` mapping with zero generated DTOs. |
+| `spotify_sdk_web_api.dart` (`personal.dart`) | Personal-tier apps (default) | Exposes only the 46 Personal-accessible paths and schemas, so you cannot call Business-only routes that fail with HTTP `403`. |
+| `business.dart` | KYB Business-tier apps | Adds all 24 Business-only paths (recommendations, audio features/analysis, browse categories, markets, legacy per-type library routes) and Business-only fields (`email`, `product`, `popularity`, `genres`). |
+| `player.dart` / `library.dart` | Web/WASM & lean plugins | Pulls in only `PlayerApi` or `LibraryApi`, leaving catalog, playlist, and Business code out of your bundle. |
+| `transport.dart` | Custom `http` callers & adapters | Wraps any `http.Client` consumer with auth refresh, rate-limit backoff, and `SpotifyException` mapping without generated DTOs. |
 
 ## Installation
 
@@ -64,16 +64,16 @@ dart pub add spotify_sdk_auth spotify_sdk_web_api
 
 | Target | Minimum requirement |
 |---|---|
-| Dart SDK | `^3.14.0` (pure Dart, zero Flutter dependency) |
-| Platforms | Android, iOS, Web (JS & **WASM**), macOS, Windows, Linux |
+| Dart SDK | `^3.14.0` (pure Dart, no Flutter dependency) |
+| Platforms | Android, iOS, Web (JS & WASM), macOS, Windows, Linux |
 
-> **Spotify access tiers:** Personal-tier apps require the app owner to hold Spotify Premium and cap testing at 5 allowlisted users. Calling Business-only endpoints without KYB Business approval returns HTTP `403`.
+> **Spotify access tiers:** Personal apps require the app owner to hold Spotify Premium and cap testing at 5 allowlisted users. Calling Business-only routes without KYB approval returns HTTP `403`.
 
 ## Quick start
 
-### With `spotify_sdk` (Flutter — single auth, zero plumbing)
+### With `spotify_sdk` (Flutter)
 
-Authenticate once via `SpotifySdk.authorize(...)` and pass `SpotifySdk.accessTokenProvider` directly into `SpotifyPersonalWebApi`:
+Sign in once with `SpotifySdk.authorize(...)`, then pass `SpotifySdk.accessTokenProvider` straight to `SpotifyPersonalWebApi`:
 
 ```dart
 import 'package:spotify_sdk/spotify_sdk.dart';
@@ -94,7 +94,6 @@ Future<void> loadPlaybackAndLibrary() async {
     final savedFlags = await api.library.checkLibraryContains(
       uris: 'spotify:track:58kNJana4w5BIjlZE2wq5m',
     );
-    // Automatic single-flight 401 refresh & 429 Retry-After backoff on every call.
     print('Devices: ${devicesResponse?.devices.length ?? 0}, saved: $savedFlags');
   } finally {
     api.close();
@@ -104,7 +103,7 @@ Future<void> loadPlaybackAndLibrary() async {
 
 ### Standalone pure Dart (CLI, desktop, server)
 
-Pair with `SpotifyAuthClient` from [`spotify_sdk_auth`](https://pub.dev/packages/spotify_sdk_auth) or any custom `SpotifyAccessTokenProvider`:
+Pair with `SpotifyAuthClient` from [`spotify_sdk_auth`](https://pub.dev/packages/spotify_sdk_auth) or your own `SpotifyAccessTokenProvider`:
 
 ```dart
 import 'package:spotify_sdk_auth/spotify_sdk_auth.dart';
@@ -127,7 +126,7 @@ See the runnable example at [spotify_sdk_web_api_example.dart](https://github.co
 
 ### Personal-tier domain clients (`SpotifyPersonalWebApi`)
 
-`SpotifyPersonalWebApi` exposes 12 lazily-initialized modular clients covering all 46 Personal paths (`albums`, `artists`, `audiobooks`, `chapters`, `episodes`, `library`, `player`, `playlists`, `search`, `shows`, `tracks`, `users`). You can also share a single `SpotifyWebApiHttpClient` across facades:
+`SpotifyPersonalWebApi` exposes 12 lazily initialized clients covering all 46 Personal paths (`albums`, `artists`, `audiobooks`, `chapters`, `episodes`, `library`, `player`, `playlists`, `search`, `shows`, `tracks`, `users`). You can also share a single `SpotifyWebApiHttpClient` across facades:
 
 ```dart
 final httpClient = SpotifyWebApiHttpClient(
@@ -142,7 +141,7 @@ final queue = await api.player.getQueue();
 
 ### Business-tier domain clients (`SpotifyBusinessWebApi`)
 
-Apps with KYB Business access opt in via `package:spotify_sdk_web_api/business.dart` to unlock all 70 paths (`categories`, `genres`, `markets`, recommendations, audio features/analysis, related artists, top tracks, user profiles, and legacy per-type library mutations):
+Apps with KYB Business approval can import `package:spotify_sdk_web_api/business.dart` to access all 70 paths, including `categories`, `genres`, `markets`, recommendations, audio features/analysis, related artists, top tracks, user profiles, and legacy per-type library routes:
 
 ```dart
 import 'package:spotify_sdk_web_api/business.dart';
@@ -159,9 +158,9 @@ Future<void> fetchBusinessCatalog(SpotifyAccessTokenProvider provider) async {
 }
 ```
 
-### Modular tree-shakeable imports (`player.dart`, `library.dart`)
+### Modular imports (`player.dart`, `library.dart`)
 
-For Web/WASM plugins or lean apps that only call playback and library endpoints:
+For Web/WASM plugins or smaller apps that only need playback and library endpoints:
 
 ```dart
 import 'package:spotify_sdk_web_api/library.dart';
@@ -177,7 +176,7 @@ await library.saveLibraryItems(uris: 'spotify:track:58kNJana4w5BIjlZE2wq5m');
 
 ### Standalone `SpotifyWebApiHttpClient` (`transport.dart`)
 
-Need only the authenticated `http.BaseClient` without generated endpoint clients or DTO models? Import `package:spotify_sdk_web_api/transport.dart` to get automatic `Authorization: Bearer` injection, single-flight `401` refresh, `429` `Retry-After` backoff, and typed `SpotifyException` mapping:
+If you only want the authenticated `http.BaseClient` without generated endpoint clients or DTOs, import `package:spotify_sdk_web_api/transport.dart`:
 
 ```dart
 import 'dart:convert';
@@ -200,9 +199,9 @@ Future<Map<String, dynamic>> fetchCurrentUserRaw(
 }
 ```
 
-### Zero-lock-in adapter for existing `package:spotify` users
+### Using with `package:spotify`
 
-If your app already uses the community [`spotify`](https://pub.dev/packages/spotify) package, you can keep its existing models and endpoints while sharing `SpotifySdk`'s PKCE session, single-flight `401` refresh, and `429` backoff via `SpotifyWebApiHttpClient`:
+If your app already uses the community [`spotify`](https://pub.dev/packages/spotify) package, you can keep its models and still share `SpotifySdk`'s PKCE session through `SpotifyWebApiHttpClient`:
 
 ```dart
 import 'package:oauth2/oauth2.dart' as oauth2;
@@ -230,7 +229,7 @@ final spotify = community_spotify.SpotifyApi.fromClient(
 
 ### Pagination (`SpotifyPage<T>` & `SpotifyCursorPage<T>`)
 
-Use `SpotifyPage.fetch` (offset-based) or `SpotifyCursorPage.fetch` (cursor-based) with `.next()`, `.pages()`, or lazy `.all()` streams that stop fetching immediately when cancelled (e.g. `.take(50)`):
+Use `SpotifyPage.fetch` (offset-based) or `SpotifyCursorPage.fetch` (cursor-based) with `.next()`, `.pages()`, or lazy `.all()` streams that stop fetching as soon as you cancel (for example `.take(50)`):
 
 ```dart
 final firstPage = await SpotifyPage.fetch<Map<String, dynamic>>(
@@ -244,23 +243,18 @@ await for (final savedTrack in firstPage.all().take(50)) {
 }
 ```
 
-### Typed error handling & rate-limit policy
+### Typed error handling & rate limits
 
-`SpotifyWebApiHttpClient` delegates HTTP error parsing to `SpotifyException.fromHttpResponse(...)` from `spotify_sdk_auth`:
-
-- **HTTP `401`:** triggers a single-flight `tokenProvider.getValidAccessToken(forceRefresh: true)` and retries the request once (guarded against infinite loops).
-- **HTTP `429` short-term rate limit:** sleeps for `Retry-After` and retries up to `maxRateLimitRetries` / `maxRetryWait`, then throws `SpotifyRateLimitException`.
-- **HTTP `429` with `"reason": "QUOTA_EXCEEDED"`:** throws `SpotifyQuotaExceededException` immediately without waiting or retrying.
-- **HTTP `403`:** maps `PREMIUM_REQUIRED` to `SpotifyPremiumRequiredException` and player restriction codes (like `VOLUME_CONTROL_DISALLOW`) to `SpotifyPlaybackException`.
+`SpotifyWebApiHttpClient` delegates HTTP error parsing to `SpotifyException.fromHttpResponse(...)` from `spotify_sdk_auth`. On HTTP `401`, it runs one single-flight `forceRefresh: true` refresh and retries the request once. Short-term HTTP `429` rate limits sleep for `Retry-After` up to `maxRateLimitRetries` and `maxRetryWait` before throwing `SpotifyRateLimitException`, while HTTP `429` responses with `"reason": "QUOTA_EXCEEDED"` throw `SpotifyQuotaExceededException` right away without waiting. On HTTP `403`, `PREMIUM_REQUIRED` maps to `SpotifyPremiumRequiredException` and player restrictions such as `VOLUME_CONTROL_DISALLOW` map to `SpotifyPlaybackException`.
 
 ```dart
 try {
   await api.player.startAUsersPlayback();
 } on SpotifyQuotaExceededException catch (e) {
-  // Rolling app quota exhausted — surface actionable guidance; do not tight-loop.
+  // Rolling app quota exhausted. Show guidance and avoid tight retry loops.
   print('${e.guidance} (retryAfter: ${e.retryAfter})');
 } on SpotifyRateLimitException catch (e) {
-  // Short-term rate limit exceeded configured retry budget.
+  // Short-term rate limit exceeded the configured retry budget.
   print('Rate limited, retry after: ${e.retryAfter}');
 } on SpotifyPremiumRequiredException {
   // Playback control requires Spotify Premium.
@@ -271,11 +265,11 @@ try {
 
 ## OpenAPI codegen and drift sync
 
-Generated clients and models are built **100% offline** from checked-in official Spotify OpenAPI 3.0.3 YAML snapshots using `swagger_parser` (`http_client: http`, `serializer: json_serializable`) + `build_runner`:
+Generated clients and models are built offline from checked-in Spotify OpenAPI 3.0.3 YAML snapshots using `swagger_parser` (`http_client: http`, `serializer: json_serializable`) and `build_runner`:
 
 - Refresh official Spotify specs: `melos run fetch:web_api_specs`
-- Regenerate Dart clients and models offline: `melos run generate:web_api` (also invoked by `melos run generate:all`)
-- Automated weekly drift detection: `.github/workflows/openapi-sync.yml` fetches upstream specs on a weekly schedule, regenerates, verifies formatting/analysis/tests, and opens a PR whenever Spotify updates its schema.
+- Regenerate Dart clients and models offline: `melos run generate:web_api` (also runs in `melos run generate:all`)
+- Automated weekly drift check: `.github/workflows/openapi-sync.yml` fetches upstream specs, regenerates code, runs format/analyze/tests, and opens a PR whenever Spotify updates its schema.
 
 ## Troubleshooting
 
@@ -285,7 +279,7 @@ Generated clients and models are built **100% offline** from checked-in official
 | Symptom | Fix |
 |---|---|
 | HTTP `403` on Business endpoints (`categories`, `markets`, `recommendations`, `audio-features`) | Business-only endpoints require Spotify KYB Business approval. Use `SpotifyPersonalWebApi` for Personal-tier apps. |
-| `SpotifyQuotaExceededException` (`QUOTA_EXCEEDED`) | Your app's rolling Spotify Web API quota is exhausted. Never tight-loop retries; reduce polling and rely on local SDK streams where possible. |
+| `SpotifyQuotaExceededException` (`QUOTA_EXCEEDED`) | Your app's rolling Spotify Web API quota is exhausted. Avoid tight retry loops, slow down polling, and rely on local SDK streams where possible. |
 | `SpotifyAuthenticationException(code: 'token_refresh_failed')` | A `401` triggered `forceRefresh: true` on a non-refreshable external token provider. Supply a refreshable `SpotifyAuthClient` or `SpotifySdk.accessTokenProvider`. |
 | `SpotifyAuthenticationException(code: 'invalid_grant')` | Spotify's 180-day PKCE refresh-token cap expired or access was revoked; prompt the user to re-authorize. |
 | Symbol ambiguity importing both `spotify_sdk_web_api.dart` and `business.dart` | Import only one tier barrel per file, or use a Dart import prefix (`import 'package:spotify_sdk_web_api/business.dart' as business;`). |
@@ -308,9 +302,7 @@ Part of the [`spotify_sdk`](https://github.com/brim-borium/spotify_sdk) monorepo
 
 ## Roadmap, support, and contributing
 
-- **Roadmap:** Follow the [5.x roadmap (#302)](https://github.com/brim-borium/spotify_sdk/issues/302).
-- **Support:** File bugs or feature requests on [GitHub Issues](https://github.com/brim-borium/spotify_sdk/issues).
-- **Contributing:** Read [CONTRIBUTING.md](https://github.com/brim-borium/spotify_sdk/blob/main/CONTRIBUTING.md) before submitting a pull request.
+Follow the [5.x roadmap (#302)](https://github.com/brim-borium/spotify_sdk/issues/302) for upcoming milestones, file bugs or feature requests on [GitHub Issues](https://github.com/brim-borium/spotify_sdk/issues), and read [CONTRIBUTING.md](https://github.com/brim-borium/spotify_sdk/blob/main/CONTRIBUTING.md) before opening a pull request.
 
 ## License
 

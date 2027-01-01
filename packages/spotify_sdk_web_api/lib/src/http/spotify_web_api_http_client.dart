@@ -237,9 +237,9 @@ class SpotifyWebApiHttpClient extends http.BaseClient {
 
     final existing = _inFlightRefresh;
     if (existing != null) {
+      final existingFailedToken = _inFlightRefreshFailedToken;
       final refreshed = await existing;
-      if (_inFlightRefreshFailedToken == failedToken ||
-          refreshed != failedToken) {
+      if (existingFailedToken == failedToken || refreshed != failedToken) {
         return refreshed;
       }
     }
