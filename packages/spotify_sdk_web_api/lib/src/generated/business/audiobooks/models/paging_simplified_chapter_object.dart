@@ -3,6 +3,8 @@
 // ignore_for_file: type=lint
 
 import 'package:json_annotation/json_annotation.dart';
+import 'package:spotify_sdk_web_api/src/pagination/spotify_paging_object.dart'
+    show SpotifyOffsetPagingObject;
 
 import 'simplified_chapter_object.dart';
 
@@ -13,7 +15,8 @@ part 'paging_simplified_chapter_object.g.dart';
   includeIfNull: true,
   disallowUnrecognizedKeys: false,
 )
-class PagingSimplifiedChapterObject {
+class PagingSimplifiedChapterObject
+    implements SpotifyOffsetPagingObject<SimplifiedChapterObject> {
   const PagingSimplifiedChapterObject({
     /// A link to the Web API endpoint returning the full result of the request
     required this.href,
@@ -123,6 +126,10 @@ class PagingSimplifiedChapterObject {
       if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
     ..._$PagingSimplifiedChapterObjectToJson(this),
   };
+
+  @override
+  SimplifiedChapterObject parseItem(Map<String, dynamic> json) =>
+      SimplifiedChapterObject.fromJson(json);
 }
 
 int _readJsonInteger(Object? value) {

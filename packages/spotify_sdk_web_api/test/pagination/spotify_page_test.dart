@@ -2,13 +2,25 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:spotify_sdk_web_api/business.dart' as business;
 import 'package:spotify_sdk_web_api/spotify_sdk_web_api.dart';
 import 'package:test/test.dart';
 
 class _FakeTokenProvider implements SpotifyAccessTokenProvider {
+  new([this._handler]);
+
+  final Future<String> Function({required bool forceRefresh})? _handler;
+  final List<bool> forceRefreshCalls = <bool>[];
+
   @override
-  Future<String> getValidAccessToken({bool forceRefresh = false}) async =>
-      'test_token';
+  Future<String> getValidAccessToken({bool forceRefresh = false}) async {
+    forceRefreshCalls.add(forceRefresh);
+    final handler = _handler;
+    if (handler != null) {
+      return await handler(forceRefresh: forceRefresh);
+    }
+    return 'test_token';
+  }
 }
 
 void main() {
@@ -419,6 +431,563 @@ void main() {
       final items = await page.all().toList();
       expect(items, const <String>['r1', 'r2']);
       expect(fetches, 1);
+    });
+
+    test('plain http.Client fetch infers SpotifyErrorDomain consistently with '
+        'SpotifyWebApiHttpClient', () async {
+      final rawClient = MockClient(
+        (_) async => http.Response(
+          '{"error":{"status":404,"message":"Not found"}}',
+          404,
+        ),
+      );
+
+      await expectLater(
+        SpotifyCursorPage.fetch<String>(
+          client: rawClient,
+          uri: Uri.https('api.spotify.com', '/v1/me/player/recently-played'),
+          itemFromJson: (json) => json['id'] as String,
+        ),
+        throwsA(isA<SpotifyPlaybackException>()),
+      );
+      await expectLater(
+        SpotifyPage.fetch<String>(
+          client: rawClient,
+          uri: Uri.https('api.spotify.com', '/v1/me/library'),
+          itemFromJson: (json) => json['id'] as String,
+        ),
+        throwsA(isA<SpotifyLibraryException>()),
+      );
+    });
+  });
+
+  group('Typed generated paging models over SpotifyWebApiHttpClient', () {
+    test(
+      'paginates PagingSavedTrackObject via SpotifyPersonalWebApi with '
+      'next(), previous(), lazy take(), skipNullItems, and 401/429 recovery',
+      () async {
+        final provider = _FakeTokenProvider(
+          ({required forceRefresh}) async =>
+              forceRefresh ? 'fresh_tok' : 'stale_tok',
+        );
+        final delays = <Duration>[];
+        var page2Attempts = 0;
+        var totalHttpCalls = 0;
+
+        final api = SpotifyPersonalWebApi(
+          tokenProvider: provider,
+          options: SpotifyWebApiClientOptions(
+            delay: (d) async => delays.add(d),
+            inner: MockClient((request) async {
+              totalHttpCalls++;
+              expect(request.url.path, '/v1/me/tracks');
+              final offset = int.parse(
+                request.url.queryParameters['offset'] ?? '0',
+              );
+
+              if (offset == 0) {
+                return http.Response(
+                  jsonEncode(<String, dynamic>{
+                    'href':
+                        'https://api.spotify.com/v1/me/tracks?offset=0&limit=2',
+                    'limit': 2,
+                    'offset': 0,
+                    'total': 5,
+                    'next':
+                        'https://api.spotify.com/v1/me/tracks?offset=2&limit=2',
+                    'previous': null,
+                    'items': <Map<String, dynamic>>[
+                      <String, dynamic>{
+                        'added_at': '2026-01-01T00:00:00Z',
+                        'track': <String, dynamic>{
+                          'id': 't1',
+                          'name': 'Track 1',
+                        },
+                      },
+                      <String, dynamic>{
+                        'added_at': '2026-01-02T00:00:00Z',
+                        'track': <String, dynamic>{
+                          'id': 't2',
+                          'name': 'Track 2',
+                        },
+                      },
+                    ],
+                  }),
+                  200,
+                );
+              }
+
+              if (offset == 2) {
+                page2Attempts++;
+                if (page2Attempts == 1) {
+                  return http.Response(
+                    '{"error":{"status":401,"message":"Token expired"}}',
+                    401,
+                  );
+                }
+                if (page2Attempts == 2) {
+                  expect(request.headers['Authorization'], 'Bearer fresh_tok');
+                  return http.Response(
+                    '{"error":{"status":429,"message":"Rate limited"}}',
+                    429,
+                    headers: const <String, String>{'Retry-After': '1'},
+                  );
+                }
+                return http.Response(
+                  jsonEncode(<String, dynamic>{
+                    'href':
+                        'https://api.spotify.com/v1/me/tracks?offset=2&limit=2',
+                    'limit': 2,
+                    'offset': 2,
+                    'total': 5,
+                    'next':
+                        'https://api.spotify.com/v1/me/tracks?offset=4&limit=2',
+                    'previous':
+                        'https://api.spotify.com/v1/me/tracks?offset=0&limit=2',
+                    'items': <dynamic>[
+                      <String, dynamic>{
+                        'added_at': '2026-01-03T00:00:00Z',
+                        'track': <String, dynamic>{
+                          'id': 't3',
+                          'name': 'Track 3',
+                        },
+                      },
+                      null,
+                      <String, dynamic>{
+                        'added_at': '2026-01-04T00:00:00Z',
+                        'track': <String, dynamic>{
+                          'id': 't4',
+                          'name': 'Track 4',
+                        },
+                      },
+                    ],
+                  }),
+                  200,
+                );
+              }
+
+              return http.Response(
+                jsonEncode(<String, dynamic>{
+                  'href':
+                      'https://api.spotify.com/v1/me/tracks?offset=4&limit=2',
+                  'limit': 2,
+                  'offset': 4,
+                  'total': 5,
+                  'next': null,
+                  'previous':
+                      'https://api.spotify.com/v1/me/tracks?offset=2&limit=2',
+                  'items': <Map<String, dynamic>>[
+                    <String, dynamic>{
+                      'added_at': '2026-01-05T00:00:00Z',
+                      'track': <String, dynamic>{'id': 't5', 'name': 'Track 5'},
+                    },
+                  ],
+                }),
+                200,
+              );
+            }),
+          ),
+        );
+
+        final firstDto = await api.tracks.getUsersSavedTracks(limit: 2);
+        final firstPage = api.paginate(firstDto);
+
+        // Lazy cancellation: taking 3 items fetches page 1 + page 2 (including
+        // 401 refresh + 429 retry), and never fetches page 3.
+        final firstThree = await firstPage.all().take(3).toList();
+        expect(
+          firstThree.map((item) => item.track?.id).toList(),
+          const <String>['t1', 't2', 't3'],
+        );
+        expect(provider.forceRefreshCalls, const <bool>[false, false, true]);
+        expect(delays, const <Duration>[Duration(seconds: 1)]);
+        // 1 initial + 3 attempts for page 2 (401, 429, 200) = 4 total; page 3
+        // was never fetched.
+        expect(totalHttpCalls, 4);
+
+        // Verify next() -> previous() navigation and skipNullItems: true.
+        final secondPage = await firstPage.next();
+        expect(secondPage, isNotNull);
+        expect(
+          secondPage!.items.map((item) => item.track?.id).toList(),
+          const <String>['t3', 't4'],
+        );
+        final backToFirst = await secondPage.previous();
+        expect(backToFirst?.offset, 0);
+        expect(
+          backToFirst?.items.map((item) => item.track?.id).toList(),
+          const <String>['t1', 't2'],
+        );
+
+        // Verify full traversal through page 3.
+        final allIds = await firstPage
+            .all()
+            .map((item) => item.track?.id)
+            .toList();
+        expect(allIds, const <String>['t1', 't2', 't3', 't4', 't5']);
+
+        // Verify skipNullItems: false rejects null entries on subsequent pages.
+        final strictPage = api.paginate(firstDto, skipNullItems: false);
+        await expectLater(strictPage.next(), throwsFormatException);
+
+        api.close();
+      },
+    );
+
+    test(
+      'paginates PagingPlaylistTrackObject via SpotifyPersonalWebApi',
+      () async {
+        final api = SpotifyPersonalWebApi(
+          tokenProvider: _FakeTokenProvider(),
+          options: SpotifyWebApiClientOptions(
+            inner: MockClient((request) async {
+              expect(request.url.path, '/v1/playlists/pl_1/items');
+              final offset = int.parse(
+                request.url.queryParameters['offset'] ?? '0',
+              );
+              if (offset == 0) {
+                return http.Response(
+                  jsonEncode(<String, dynamic>{
+                    'href': 'https://api.spotify.com/v1/playlists/pl_1/items?offset=0&limit=1',
+                    'limit': 1,
+                    'offset': 0,
+                    'total': 2,
+                    'next': 'https://api.spotify.com/v1/playlists/pl_1/items?offset=1&limit=1',
+                    'previous': null,
+                    'items': <Map<String, dynamic>>[
+                      <String, dynamic>{'is_local': false},
+                    ],
+                  }),
+                  200,
+                );
+              }
+              return http.Response(
+                jsonEncode(<String, dynamic>{
+                  'href': 'https://api.spotify.com/v1/playlists/pl_1/items?offset=1&limit=1',
+                  'limit': 1,
+                  'offset': 1,
+                  'total': 2,
+                  'next': null,
+                  'previous': 'https://api.spotify.com/v1/playlists/pl_1/items?offset=0&limit=1',
+                  'items': <Map<String, dynamic>>[
+                    <String, dynamic>{'is_local': true},
+                  ],
+                }),
+                200,
+              );
+            }),
+          ),
+        );
+
+        final first = await api.playlists.getPlaylistsItems(
+          playlistId: 'pl_1',
+          limit: 1,
+        );
+        final items = await api.paginate(first).all().toList();
+        expect(items, hasLength(2));
+        expect(items[0].isLocal, isFalse);
+        expect(items[1].isLocal, isTrue);
+
+        api.close();
+      },
+    );
+
+    test('paginates CursorPagingPlayHistoryObject via api.paginateCursor and '
+        'modular .paginate(client) with transport domain errors', () async {
+      var requests = 0;
+      final api = SpotifyPersonalWebApi(
+        tokenProvider: _FakeTokenProvider(),
+        options: SpotifyWebApiClientOptions(
+          inner: MockClient((request) async {
+            requests++;
+            expect(request.url.path, '/v1/me/player/recently-played');
+            final before = request.url.queryParameters['before'];
+            if (before == null) {
+              return http.Response(
+                jsonEncode(<String, dynamic>{
+                  'href': 'https://api.spotify.com/v1/me/player/recently-played?limit=2',
+                  'limit': 2,
+                  'next': 'https://api.spotify.com/v1/me/player/recently-played?before=1000&limit=2',
+                  'cursors': <String, dynamic>{
+                    'before': '1000',
+                    'after': '2000',
+                  },
+                  'items': <Map<String, dynamic>>[
+                    <String, dynamic>{
+                      'track': <String, dynamic>{'id': 'r1', 'name': 'One'},
+                    },
+                    <String, dynamic>{
+                      'track': <String, dynamic>{'id': 'r2', 'name': 'Two'},
+                    },
+                  ],
+                }),
+                200,
+              );
+            }
+            if (before == '1000') {
+              return http.Response(
+                jsonEncode(<String, dynamic>{
+                  'href': 'https://api.spotify.com/v1/me/player/recently-played?before=1000&limit=2',
+                  'limit': 2,
+                  'next': 'https://api.spotify.com/v1/me/player/recently-played?before=500&limit=2',
+                  'cursors': <String, dynamic>{'before': '500'},
+                  'items': <Map<String, dynamic>>[
+                    <String, dynamic>{
+                      'track': <String, dynamic>{'id': 'r3', 'name': 'Three'},
+                    },
+                    <String, dynamic>{
+                      'track': <String, dynamic>{'id': 'r4', 'name': 'Four'},
+                    },
+                  ],
+                }),
+                200,
+              );
+            }
+            return http.Response(
+              '{"error":{"status":404,"message":"History expired"}}',
+              404,
+            );
+          }),
+        ),
+      );
+
+      final firstDto = await api.player.getRecentlyPlayed(limit: 2);
+      final page = api.paginateCursor(firstDto);
+      expect(page.cursors?.before, '1000');
+      expect(page.cursors?.after, '2000');
+
+      // Lazy take(3) fetches only page 1 and page 2 without hitting page 3.
+      final subset = await page.all().take(3).toList();
+      expect(subset.map((entry) => entry.track?.id).toList(), const <String>[
+        'r1',
+        'r2',
+        'r3',
+      ]);
+      expect(requests, 2);
+
+      // Modular extension `.paginate(httpClient)` works identically, and a
+      // mid-pagination 404 on `/me/player/recently-played` surfaces
+      // `SpotifyPlaybackException` via SpotifyWebApiHttpClient.
+      final second = await firstDto.paginate(api.httpClient).next();
+      expect(second?.cursors?.before, '500');
+      await expectLater(
+        second!.next(),
+        throwsA(isA<SpotifyPlaybackException>()),
+      );
+
+      api.close();
+    });
+
+    test('auto-unwraps enveloped CursorPagingSimplifiedArtistObject from '
+        'api.users.getFollowed()', () async {
+      final api = SpotifyPersonalWebApi(
+        tokenProvider: _FakeTokenProvider(),
+        options: SpotifyWebApiClientOptions(
+          inner: MockClient((request) async {
+            expect(request.url.path, '/v1/me/following');
+            final after = request.url.queryParameters['after'];
+            if (after == null) {
+              return http.Response(
+                jsonEncode(<String, dynamic>{
+                  'artists': <String, dynamic>{
+                    'href': 'https://api.spotify.com/v1/me/following?type=artist&limit=2',
+                    'limit': 2,
+                    'total': 3,
+                    'next': 'https://api.spotify.com/v1/me/following?type=artist&after=a2&limit=2',
+                    'cursors': <String, dynamic>{'after': 'a2'},
+                    'items': <Map<String, dynamic>>[
+                      <String, dynamic>{'id': 'a1', 'name': 'Artist 1'},
+                      <String, dynamic>{'id': 'a2', 'name': 'Artist 2'},
+                    ],
+                  },
+                }),
+                200,
+              );
+            }
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'artists': <String, dynamic>{
+                  'href': 'https://api.spotify.com/v1/me/following?type=artist&after=a2&limit=2',
+                  'limit': 2,
+                  'total': 3,
+                  'next': null,
+                  'cursors': <String, dynamic>{'after': null},
+                  'items': <Map<String, dynamic>>[
+                    <String, dynamic>{'id': 'a3', 'name': 'Artist 3'},
+                  ],
+                },
+              }),
+              200,
+            );
+          }),
+        ),
+      );
+
+      final followed = await api.users.getFollowed(
+        type: GetFollowedType.artist,
+        limit: 2,
+      );
+      final artists = await api
+          .paginateCursor(followed.artists)
+          .all()
+          .map((artist) => artist.id)
+          .toList();
+      expect(artists, const <String>['a1', 'a2', 'a3']);
+
+      api.close();
+    });
+
+    test(
+      'auto-unwraps enveloped SearchResponse200 and flags ambiguous multi-key '
+      'envelopes unless envelopeKey is specified',
+      () async {
+        final api = SpotifyPersonalWebApi(
+          tokenProvider: _FakeTokenProvider(),
+          options: SpotifyWebApiClientOptions(
+            inner: MockClient((request) async {
+              final offset = int.parse(
+                request.url.queryParameters['offset'] ?? '0',
+              );
+              if (offset == 0) {
+                return http.Response(
+                  jsonEncode(<String, dynamic>{
+                    'tracks': <String, dynamic>{
+                      'href': 'https://api.spotify.com/v1/search?q=rock&type=track&offset=0&limit=1',
+                      'limit': 1,
+                      'offset': 0,
+                      'total': 2,
+                      'next': 'https://api.spotify.com/v1/search?q=rock&type=track&offset=1&limit=1',
+                      'previous': null,
+                      'items': <Map<String, dynamic>>[
+                        <String, dynamic>{'id': 'st1', 'name': 'Song 1'},
+                      ],
+                    },
+                  }),
+                  200,
+                );
+              }
+              return http.Response(
+                jsonEncode(<String, dynamic>{
+                  'tracks': <String, dynamic>{
+                    'href': 'https://api.spotify.com/v1/search?q=rock&type=track&offset=1&limit=1',
+                    'limit': 1,
+                    'offset': 1,
+                    'total': 2,
+                    'next': null,
+                    'previous': null,
+                    'items': <Map<String, dynamic>>[
+                      <String, dynamic>{'id': 'st2', 'name': 'Song 2'},
+                    ],
+                  },
+                  'artists': <String, dynamic>{
+                    'href': 'https://api.spotify.com/v1/search?q=rock&type=artist&offset=1&limit=1',
+                    'limit': 1,
+                    'offset': 1,
+                    'total': 1,
+                    'next': null,
+                    'previous': null,
+                    'items': <Map<String, dynamic>>[],
+                  },
+                }),
+                200,
+              );
+            }),
+          ),
+        );
+
+        final search = await api.search.search(
+          q: 'rock',
+          type: const <SearchTypeItem>[SearchTypeItem.track],
+          limit: 1,
+        );
+
+        // Multi-key envelope without explicit envelopeKey fails cleanly.
+        await expectLater(
+          api.paginate(search.tracks!).next(),
+          throwsFormatException,
+        );
+
+        // Explicit envelopeKey disambiguates cleanly.
+        final tracks = await api
+            .paginate(search.tracks!, envelopeKey: 'tracks')
+            .all()
+            .map((t) => t.id)
+            .toList();
+        expect(tracks, const <String>['st1', 'st2']);
+
+        api.close();
+      },
+    );
+
+    test('paginates enveloped Business GetCategoriesResponse200Categories via '
+        'SpotifyBusinessWebApi', () async {
+      final api = business.SpotifyBusinessWebApi(
+        tokenProvider: _FakeTokenProvider(),
+        options: SpotifyWebApiClientOptions(
+          inner: MockClient((request) async {
+            expect(request.url.path, '/v1/browse/categories');
+            final offset = int.parse(
+              request.url.queryParameters['offset'] ?? '0',
+            );
+            if (offset == 0) {
+              return http.Response(
+                jsonEncode(<String, dynamic>{
+                  'categories': <String, dynamic>{
+                    'href': 'https://api.spotify.com/v1/browse/categories?offset=0&limit=1',
+                    'limit': 1,
+                    'offset': 0,
+                    'total': 2,
+                    'next': 'https://api.spotify.com/v1/browse/categories?offset=1&limit=1',
+                    'previous': null,
+                    'items': <Map<String, dynamic>>[
+                      <String, dynamic>{
+                        'href':
+                            'https://api.spotify.com/v1/browse/categories/pop',
+                        'icons': <Map<String, dynamic>>[],
+                        'id': 'pop',
+                        'name': 'Pop',
+                      },
+                    ],
+                  },
+                }),
+                200,
+              );
+            }
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'categories': <String, dynamic>{
+                  'href': 'https://api.spotify.com/v1/browse/categories?offset=1&limit=1',
+                  'limit': 1,
+                  'offset': 1,
+                  'total': 2,
+                  'next': null,
+                  'previous': 'https://api.spotify.com/v1/browse/categories?offset=0&limit=1',
+                  'items': <Map<String, dynamic>>[
+                    <String, dynamic>{
+                      'href':
+                          'https://api.spotify.com/v1/browse/categories/rock',
+                      'icons': <Map<String, dynamic>>[],
+                      'id': 'rock',
+                      'name': 'Rock',
+                    },
+                  ],
+                },
+              }),
+              200,
+            );
+          }),
+        ),
+      );
+
+      final first = await api.categories.getCategories(limit: 1);
+      final categoryIds = await api
+          .paginate(first.categories)
+          .all()
+          .map((category) => category.id)
+          .toList();
+      expect(categoryIds, const <String>['pop', 'rock']);
+
+      api.close();
     });
   });
 }

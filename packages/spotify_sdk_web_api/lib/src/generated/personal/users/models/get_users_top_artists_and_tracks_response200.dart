@@ -3,6 +3,8 @@
 // ignore_for_file: type=lint
 
 import 'package:json_annotation/json_annotation.dart';
+import 'package:spotify_sdk_web_api/src/pagination/spotify_paging_object.dart'
+    show SpotifyOffsetPagingObject;
 
 import '../../albums/models/currently_playing_context_object_item.dart';
 
@@ -13,7 +15,11 @@ part 'get_users_top_artists_and_tracks_response200.g.dart';
   includeIfNull: true,
   disallowUnrecognizedKeys: false,
 )
-class GetUsersTopArtistsAndTracksResponse200 {
+class GetUsersTopArtistsAndTracksResponse200
+    implements
+        SpotifyOffsetPagingObject<
+          GetUsersTopArtistsAndTracksResponse200ItemsItem
+        > {
   const GetUsersTopArtistsAndTracksResponse200({
     /// A link to the Web API endpoint returning the full result of the request
     required this.href,
@@ -124,6 +130,11 @@ class GetUsersTopArtistsAndTracksResponse200 {
       if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
     ..._$GetUsersTopArtistsAndTracksResponse200ToJson(this),
   };
+
+  @override
+  GetUsersTopArtistsAndTracksResponse200ItemsItem parseItem(
+    Map<String, dynamic> json,
+  ) => GetUsersTopArtistsAndTracksResponse200ItemsItem.fromJson(json);
 }
 
 int _readJsonInteger(Object? value) {

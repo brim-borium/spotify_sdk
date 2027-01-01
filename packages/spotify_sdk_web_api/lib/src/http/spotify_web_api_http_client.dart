@@ -169,6 +169,13 @@ class SpotifyWebApiHttpClient extends http.BaseClient {
     return fallback;
   }
 
+  /// Resolves the effective [SpotifyErrorDomain] for [uri] using
+  /// [errorDomainResolver] when set, or [inferErrorDomain] with
+  /// [defaultErrorDomain] otherwise.
+  SpotifyErrorDomain resolveErrorDomain(Uri uri) =>
+      errorDomainResolver?.call(uri) ??
+      inferErrorDomain(uri, fallback: defaultErrorDomain);
+
   /// Provider supplying valid OAuth bearer tokens and `forceRefresh` support.
   final SpotifyAccessTokenProvider tokenProvider;
 
@@ -230,9 +237,7 @@ class SpotifyWebApiHttpClient extends http.BaseClient {
     }
 
     final baseHeaders = Map<String, String>.from(request.headers);
-    final errorDomain =
-        errorDomainResolver?.call(request.url) ??
-        inferErrorDomain(request.url, fallback: defaultErrorDomain);
+    final errorDomain = resolveErrorDomain(request.url);
 
     var accessToken = await _awaitOrAbort(
       _fetchAccessToken(forceRefresh: false),

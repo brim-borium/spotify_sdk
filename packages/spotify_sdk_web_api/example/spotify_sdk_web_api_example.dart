@@ -14,8 +14,9 @@ class _StaticTokenProvider implements SpotifyAccessTokenProvider {
 }
 
 /// Demonstrates configuring [SpotifyPersonalWebApi] with a
-/// [SpotifyAccessTokenProvider] and parsing a [SpotifyPage].
-void main() {
+/// [SpotifyAccessTokenProvider] and binding a generated paging DTO to
+/// [SpotifyWebApiBase.paginate] for typed lazy traversal.
+Future<void> main() async {
   final api = SpotifyPersonalWebApi(
     tokenProvider: const _StaticTokenProvider('example_access_token'),
     options: const SpotifyWebApiClientOptions(
@@ -24,19 +25,26 @@ void main() {
   );
 
   try {
-    final page = SpotifyPage<String>.fromJson(
-      const <String, dynamic>{
-        'href': 'https://api.spotify.com/v1/me/playlists?offset=0&limit=20',
-        'limit': 20,
-        'offset': 0,
-        'total': 1,
-        'items': <Map<String, dynamic>>[
-          <String, dynamic>{'name': 'Discover Weekly'},
-        ],
-      },
-      itemFromJson: (json) => json['name'] as String,
-      client: api.httpClient,
+    // In a live app, fetch `firstPage` from a typed facade endpoint, e.g.:
+    //   final firstPage =
+    //       await api.playlists.getAListOfCurrentUsersPlaylists();
+    const firstPage = PagingPlaylistObject(
+      href: 'https://api.spotify.com/v1/me/playlists?offset=0&limit=20',
+      limit: 20,
+      next: null,
+      offset: 0,
+      previous: null,
+      total: 1,
+      items: <SimplifiedPlaylistObject>[
+        SimplifiedPlaylistObject(id: 'pl_1', name: 'Discover Weekly'),
+      ],
     );
+
+    final page = api.paginate(firstPage);
+    final playlistNames = await page
+        .all()
+        .map((playlist) => playlist.name)
+        .toList();
 
     print(
       'Configured SpotifyPersonalWebApi '
@@ -44,7 +52,7 @@ void main() {
     );
     print('Player API ready: ${api.player.runtimeType}');
     print('Library API ready: ${api.library.runtimeType}');
-    print('Parsed page (${page.items.length}/${page.total}): ${page.items}');
+    print('Typed page (${page.items.length}/${page.total}): $playlistNames');
   } finally {
     api.close();
   }

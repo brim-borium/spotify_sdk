@@ -3,6 +3,8 @@
 // ignore_for_file: type=lint
 
 import 'package:json_annotation/json_annotation.dart';
+import 'package:spotify_sdk_web_api/src/pagination/spotify_paging_object.dart'
+    show SpotifyOffsetPagingObject;
 
 import 'category_object.dart';
 
@@ -13,7 +15,8 @@ part 'get_categories_response200_categories.g.dart';
   includeIfNull: true,
   disallowUnrecognizedKeys: false,
 )
-class GetCategoriesResponse200Categories {
+class GetCategoriesResponse200Categories
+    implements SpotifyOffsetPagingObject<CategoryObject> {
   const GetCategoriesResponse200Categories({
     /// A link to the Web API endpoint returning the full result of the request
     required this.href,
@@ -124,6 +127,10 @@ class GetCategoriesResponse200Categories {
       if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
     ..._$GetCategoriesResponse200CategoriesToJson(this),
   };
+
+  @override
+  CategoryObject parseItem(Map<String, dynamic> json) =>
+      CategoryObject.fromJson(json);
 }
 
 int _readJsonInteger(Object? value) {

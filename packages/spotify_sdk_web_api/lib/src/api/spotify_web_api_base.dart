@@ -1,5 +1,8 @@
 import 'package:spotify_sdk_auth/spotify_sdk_auth.dart';
 import 'package:spotify_sdk_web_api/src/http/spotify_web_api_http_client.dart';
+import 'package:spotify_sdk_web_api/src/pagination/spotify_cursor_page.dart';
+import 'package:spotify_sdk_web_api/src/pagination/spotify_page.dart';
+import 'package:spotify_sdk_web_api/src/pagination/spotify_paging_object.dart';
 
 /// Shared base class for tier-segregated Spotify Web API facades
 /// (`SpotifyPersonalWebApi` and `SpotifyBusinessWebApi`).
@@ -39,6 +42,44 @@ abstract class SpotifyWebApiBase {
   final Uri baseUrl;
 
   final bool _ownsHttpClient;
+
+  /// Wraps a generated offset-based paging DTO (for example from
+  /// `api.tracks.getUsersSavedTracks()` or `api.playlists.getPlaylistsItems()`)
+  /// into a [SpotifyPage] bound to [httpClient] for lazy `next()`,
+  /// `previous()`, `pages()`, and `all()` traversal.
+  ///
+  /// Subsequent requests automatically inherit this facade's `401`
+  /// single-flight refresh, `429` backoff, and path-based error-domain
+  /// inference.
+  SpotifyPage<T> paginate<T>(
+    SpotifyOffsetPagingObject<T> firstPage, {
+    String? envelopeKey,
+    bool skipNullItems = true,
+  }) => SpotifyPage<T>.fromPagingObject(
+    firstPage,
+    client: httpClient,
+    envelopeKey: envelopeKey,
+    skipNullItems: skipNullItems,
+  );
+
+  /// Wraps a generated cursor-based paging DTO (for example from
+  /// `api.player.getRecentlyPlayed()` or `api.users.getFollowed()`) into a
+  /// [SpotifyCursorPage] bound to [httpClient] for lazy `next()`, `pages()`,
+  /// and `all()` traversal.
+  ///
+  /// Subsequent requests automatically inherit this facade's `401`
+  /// single-flight refresh, `429` backoff, and path-based error-domain
+  /// inference.
+  SpotifyCursorPage<T> paginateCursor<T>(
+    SpotifyCursorPagingObject<T> firstPage, {
+    String? envelopeKey,
+    bool skipNullItems = true,
+  }) => SpotifyCursorPage<T>.fromPagingObject(
+    firstPage,
+    client: httpClient,
+    envelopeKey: envelopeKey,
+    skipNullItems: skipNullItems,
+  );
 
   /// Releases the underlying [httpClient] if it was created by this facade.
   void close() {

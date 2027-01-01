@@ -2,26 +2,62 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:spotify_sdk_auth/exceptions.dart';
+import 'package:spotify_sdk_web_api/src/http/spotify_web_api_http_client.dart';
 
 /// Callback that fetches a subsequent or previous page from [uri].
 typedef SpotifyPageFetcher<P> = Future<P> Function(Uri uri);
 
-/// Shared JSON and HTTP helpers for Spotify Web API paging containers.
+/// Extracts the Spotify paging JSON map from [json].
+///
+/// - When [envelopeKey] is provided, reads `json[envelopeKey]` strictly.
+/// - When [envelopeKey] is omitted and [autoUnwrapEnvelope] is `true`, returns
+///   [json] directly if it already contains `'items'`, or unwraps a single
+///   nested paging object (such as `'artists'`, `'categories'`, `'albums'`,
+///   `'playlists'`, or `'tracks'`) returned by Spotify's enveloped endpoints.
 Map<String, dynamic> extractPagingObject(
   Map<String, dynamic> json, {
   String? envelopeKey,
+  bool autoUnwrapEnvelope = false,
 }) {
-  if (envelopeKey == null) {
+  if (envelopeKey != null) {
+    final dynamic nested = json[envelopeKey];
+    if (nested is! Map<String, dynamic>) {
+      throw FormatException(
+        'Expected paging object under key "$envelopeKey".',
+        json,
+      );
+    }
+    return nested;
+  }
+
+  if (!autoUnwrapEnvelope || json.containsKey('items')) {
     return json;
   }
-  final dynamic nested = json[envelopeKey];
-  if (nested is! Map<String, dynamic>) {
+
+  final nestedPagingEntries = <MapEntry<String, Map<String, dynamic>>>[
+    for (final entry in json.entries)
+      if (entry.value is Map<String, dynamic> &&
+          (entry.value as Map<String, dynamic>).containsKey('items'))
+        MapEntry<String, Map<String, dynamic>>(
+          entry.key,
+          entry.value as Map<String, dynamic>,
+        ),
+  ];
+
+  if (nestedPagingEntries.length == 1) {
+    return nestedPagingEntries.single.value;
+  }
+
+  if (nestedPagingEntries.length > 1) {
+    final keys = nestedPagingEntries.map((e) => '"${e.key}"').join(', ');
     throw FormatException(
-      'Expected paging object under key "$envelopeKey".',
+      'Ambiguous enveloped Spotify paging response containing multiple paging '
+      'keys ($keys). Pass an explicit envelopeKey.',
       json,
     );
   }
-  return nested;
+
+  return json;
 }
 
 /// Parses an optional URI field from a Spotify paging JSON object.
@@ -84,21 +120,33 @@ List<T> parsePagingItems<T>(
   return List<T>.unmodifiable(items);
 }
 
-/// Performs a GET request and decodes a JSON object response, mapping any HTTP
-/// `>= 400` status to a typed [SpotifyException] via
-/// [SpotifyException.fromHttpResponse].
+/// Performs a GET request and decodes a JSON object response.
+///
+/// When [client] is a [SpotifyWebApiHttpClient] with `throwOnError: true`
+/// (default), HTTP `>= 400` responses, `401` single-flight token refreshes,
+/// `429` backoffs, and path-based error-domain inference are handled directly
+/// by [SpotifyWebApiHttpClient]. For plain [http.Client] instances (or a
+/// [SpotifyWebApiHttpClient] with `throwOnError: false`), error responses fall
+/// back to the same [SpotifyWebApiHttpClient.inferErrorDomain] /
+/// [SpotifyException.fromHttpResponse] mapping so error semantics stay
+/// consistent across both paths.
 Future<Map<String, dynamic>> fetchJsonObject({
   required http.Client client,
   required Uri uri,
-  SpotifyErrorDomain domain = SpotifyErrorDomain.general,
+  SpotifyErrorDomain? domain,
 }) async {
   final response = await client.get(uri);
   if (response.statusCode >= 400) {
+    final effectiveDomain =
+        domain ??
+        (client is SpotifyWebApiHttpClient
+            ? client.resolveErrorDomain(uri)
+            : SpotifyWebApiHttpClient.inferErrorDomain(uri));
     throw SpotifyException.fromHttpResponse(
       statusCode: response.statusCode,
       body: response.body,
       headers: response.headers,
-      domain: domain,
+      domain: effectiveDomain,
     );
   }
 
