@@ -9,8 +9,36 @@ library;
 
 import 'package:spotify_sdk_web_api/src/generated/personal/player/player_client.dart';
 
+export 'package:spotify_sdk_web_api/src/generated/personal/albums/models/album_restriction_object.dart';
+export 'package:spotify_sdk_web_api/src/generated/personal/albums/models/album_restriction_object_reason.dart';
+export 'package:spotify_sdk_web_api/src/generated/personal/albums/models/copyright_object.dart';
+export 'package:spotify_sdk_web_api/src/generated/personal/albums/models/episode_object_release_date_precision.dart';
+export 'package:spotify_sdk_web_api/src/generated/personal/albums/models/episode_object_type.dart';
+export 'package:spotify_sdk_web_api/src/generated/personal/albums/models/episode_restriction_object.dart';
+export 'package:spotify_sdk_web_api/src/generated/personal/albums/models/external_id_object.dart';
 export 'package:spotify_sdk_web_api/src/generated/personal/albums/models/external_url_object.dart';
-export 'package:spotify_sdk_web_api/src/generated/personal/albums/models/playlist_track_object_item.dart';
+export 'package:spotify_sdk_web_api/src/generated/personal/albums/models/image_object.dart';
+export 'package:spotify_sdk_web_api/src/generated/personal/albums/models/playlist_track_object_item.dart'
+    show
+        CurrentlyPlayingContextObjectItem,
+        CurrentlyPlayingContextObjectItemUnknown,
+        EpisodeObject,
+        QueueObjectCurrentlyPlaying,
+        QueueObjectCurrentlyPlayingUnknown,
+        QueueObjectQueueItem,
+        QueueObjectQueueItemUnknown,
+        SimplifiedShowObject,
+        TrackObject;
+export 'package:spotify_sdk_web_api/src/generated/personal/albums/models/resume_point_object.dart';
+export 'package:spotify_sdk_web_api/src/generated/personal/albums/models/simplified_album_object.dart';
+export 'package:spotify_sdk_web_api/src/generated/personal/albums/models/simplified_album_object_album_type.dart';
+export 'package:spotify_sdk_web_api/src/generated/personal/albums/models/simplified_album_object_release_date_precision.dart';
+export 'package:spotify_sdk_web_api/src/generated/personal/albums/models/simplified_album_object_type.dart';
+export 'package:spotify_sdk_web_api/src/generated/personal/albums/models/simplified_artist_object.dart';
+export 'package:spotify_sdk_web_api/src/generated/personal/albums/models/simplified_artist_object_type.dart';
+export 'package:spotify_sdk_web_api/src/generated/personal/albums/models/simplified_show_object_type.dart';
+export 'package:spotify_sdk_web_api/src/generated/personal/albums/models/track_object_type.dart';
+export 'package:spotify_sdk_web_api/src/generated/personal/albums/models/track_restriction_object.dart';
 export 'package:spotify_sdk_web_api/src/generated/personal/http_request_options.dart';
 export 'package:spotify_sdk_web_api/src/generated/personal/player/models/context_object.dart';
 export 'package:spotify_sdk_web_api/src/generated/personal/player/models/currently_playing_context_object.dart';

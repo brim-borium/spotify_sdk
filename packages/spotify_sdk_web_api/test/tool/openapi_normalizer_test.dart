@@ -605,23 +605,73 @@ class PagingPlaylistTrackObject {
 
   group('collectModularBarrelExports & renderModularBarrel', () {
     test(
-      'collects client, domain models, and direct cross-domain model imports',
+      'collects transitive cross-domain model exports, excludes other clients, '
+      'and narrows shared union files with show',
       () {
         final generatedFiles = <String, String>{
           'http_request_options.dart': 'class HttpRequestOptions {}',
+          'exports.dart': "export 'albums/albums_client.dart';",
+          'personal_generated_api.dart': 'final class PersonalGeneratedApi {}',
+          'albums/albums_client.dart': 'class AlbumsClient {}',
+          'search/search_client.dart': 'class SearchClient {}',
           'player/player_client.dart': '''
+import '../albums/albums_client.dart';
 import '../http_request_options.dart';
+import '../personal_generated_api.dart';
 import 'models/queue_object.dart';
+
+class PlayerClient {
+  Future<QueueObject?> getQueue({HttpRequestOptions? options}) async => null;
+}
 ''',
           'player/models/queue_object.dart': '''
-import '../../albums/models/currently_playing_context_object_item.dart';
-import 'device_object.dart';
+import '../../albums/models/shared_union.dart';
+import '../../search/search_client.dart';
+
+class QueueObject {
+  const QueueObject({this.currentlyPlaying});
+  final QueueObjectCurrentlyPlaying? currentlyPlaying;
+}
 ''',
-          'player/models/device_object.dart': 'class DeviceObject {}',
-          'albums/models/currently_playing_context_object_item.dart': '''
-import 'unrelated_album_helper.dart';
+          'albums/models/shared_union.dart': '''
+import 'image_object.dart';
+import 'simplified_album_object.dart';
+import 'unrelated_audiobook.dart';
+
+sealed class QueueObjectCurrentlyPlaying {
+  factory QueueObjectCurrentlyPlaying.fromJson(Map<String, Object?> json) =>
+      TrackObject();
+}
+
+final class QueueObjectCurrentlyPlayingUnknown
+    implements QueueObjectCurrentlyPlaying {}
+
+sealed class SearchResponse200BestMatchItemsItem {}
+
+class TrackObject
+    implements
+        QueueObjectCurrentlyPlaying,
+        SearchResponse200BestMatchItemsItem {
+  /// Comments mentioning SimplifiedAudiobookObject must not pull it in.
+  final SimplifiedAlbumObject? album;
+  final String note = 'SearchResponse200BestMatchItemsItem';
+}
+
+class SimplifiedAudiobookObject
+    implements SearchResponse200BestMatchItemsItem {
+  final UnrelatedAudiobookHelper? helper;
+}
 ''',
-          'albums/models/unrelated_album_helper.dart': 'class Ignored {}',
+          'albums/models/simplified_album_object.dart': '''
+import 'image_object.dart';
+
+class SimplifiedAlbumObject {
+  final List<ImageObject>? images;
+}
+''',
+          'albums/models/image_object.dart': 'class ImageObject {}',
+          'albums/models/unrelated_audiobook.dart':
+              'class UnrelatedAudiobookHelper {}',
         };
 
         final exports = collectModularBarrelExports(
@@ -629,29 +679,77 @@ import 'unrelated_album_helper.dart';
           generatedFiles: generatedFiles,
         );
 
-        expect(exports, const <String>[
-          'albums/models/currently_playing_context_object_item.dart',
-          'http_request_options.dart',
-          'player/models/device_object.dart',
-          'player/models/queue_object.dart',
-          'player/player_client.dart',
-        ]);
+        expect(
+          exports
+              .map(
+                (e) => <String, Object?>{
+                  'path': e.relativePath,
+                  'show': e.showSymbols,
+                },
+              )
+              .toList(),
+          const <Map<String, Object?>>[
+            <String, Object?>{
+              'path': 'albums/models/image_object.dart',
+              'show': null,
+            },
+            <String, Object?>{
+              'path': 'albums/models/shared_union.dart',
+              'show': <String>[
+                'QueueObjectCurrentlyPlaying',
+                'QueueObjectCurrentlyPlayingUnknown',
+                'TrackObject',
+              ],
+            },
+            <String, Object?>{
+              'path': 'albums/models/simplified_album_object.dart',
+              'show': null,
+            },
+            <String, Object?>{
+              'path': 'http_request_options.dart',
+              'show': null,
+            },
+            <String, Object?>{
+              'path': 'player/models/queue_object.dart',
+              'show': null,
+            },
+            <String, Object?>{
+              'path': 'player/player_client.dart',
+              'show': null,
+            },
+          ],
+        );
 
+        const prefix = 'package:spotify_sdk_web_api/src/generated/personal';
         final rendered = renderModularBarrel(
           libraryDoc: '/// Player barrel.',
           clientRelativePath: 'player/player_client.dart',
           aliasDoc: '/// Player alias.',
           aliasName: 'PlayerApi',
           clientClassName: 'PlayerClient',
-          exportRelativePaths: exports,
+          exports: exports,
         );
         expect(rendered, contains('typedef PlayerApi = PlayerClient;'));
         expect(
           rendered,
+          contains("export '$prefix/albums/models/image_object.dart';"),
+        );
+        expect(
+          rendered,
           contains(
-            "export 'package:spotify_sdk_web_api/src/generated/personal/player/models/queue_object.dart';",
+            "export '$prefix/albums/models/shared_union.dart' show "
+            'QueueObjectCurrentlyPlaying, '
+            'QueueObjectCurrentlyPlayingUnknown, TrackObject;',
           ),
         );
+        expect(rendered, isNot(contains('albums_client.dart')));
+        expect(rendered, isNot(contains('search_client.dart')));
+        expect(rendered, isNot(contains('unrelated_audiobook.dart')));
+        expect(
+          rendered,
+          isNot(contains('SearchResponse200BestMatchItemsItem')),
+        );
+        expect(rendered, isNot(contains('SimplifiedAudiobookObject')));
         expect(
           rendered,
           contains("export 'package:spotify_sdk_web_api/transport.dart';"),
