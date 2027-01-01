@@ -1434,6 +1434,128 @@ void main() {
         );
       },
     );
+
+    test(
+      'getQueue parses local tracks and sparse episodes with 401 refresh and '
+      '429 backoff parity on default plugin wiring',
+      () async {
+        final store = InMemorySpotifyTokenStore()
+          ..save(
+            const SpotifyToken(
+              clientId: 'client_web',
+              accessToken: 'stale_web_token',
+              refreshToken: 'web_refresh',
+              expiry: 4102444800,
+            ),
+          );
+        final delays = <Duration>[];
+        var queueAttempts = 0;
+        var refreshCalls = 0;
+
+        final sharedHttp = MockClient((request) async {
+          if (request.url.host == 'accounts.spotify.com' &&
+              request.url.path == '/api/token') {
+            refreshCalls++;
+            return http.Response(
+              jsonEncode({
+                'access_token': 'fresh_web_token',
+                'token_type': 'Bearer',
+                'expires_in': 3600,
+                'refresh_token': 'web_refresh_2',
+              }),
+              200,
+            );
+          }
+
+          expect(request.url.path, equals('/v1/me/player/queue'));
+          queueAttempts++;
+          if (queueAttempts == 1) {
+            expect(
+              request.headers['Authorization'],
+              equals('Bearer stale_web_token'),
+            );
+            return http.Response(
+              '{"error":{"status":401,"message":"Token expired"}}',
+              401,
+            );
+          }
+          if (queueAttempts == 2) {
+            expect(
+              request.headers['Authorization'],
+              equals('Bearer fresh_web_token'),
+            );
+            return http.Response(
+              '{"error":{"status":429,"message":"Rate limited"}}',
+              429,
+              headers: const {'Retry-After': '1'},
+            );
+          }
+          return http.Response(
+            jsonEncode({
+              'currently_playing': {
+                'type': 'track',
+                'is_local': true,
+                'name': 'Local Web Track',
+                'uri': 'spotify:local:Artist:Album:Local+Web+Track:180',
+                'duration_ms': 180000,
+                'album': {
+                  'name': 'Local Album',
+                  'uri': null,
+                  'images': <dynamic>[],
+                },
+                'artists': [
+                  {'name': 'Local Artist', 'uri': null},
+                ],
+              },
+              'queue': [
+                {
+                  'type': 'episode',
+                  'name': 'Sparse Web Episode',
+                  'uri': 'spotify:episode:web_ep_1',
+                  'duration_ms': 600000,
+                  'show': {
+                    'name': 'Web Podcast',
+                    'uri': 'spotify:show:web_show_1',
+                    'publisher': 'Podcast Publisher',
+                  },
+                },
+              ],
+            }),
+            200,
+          );
+        });
+
+        final authClient = SpotifyAuthClient(
+          tokenStore: store,
+          httpClient: sharedHttp,
+        );
+        addTearDown(authClient.close);
+
+        final webPlugin = SpotifySdkPlugin(
+          playerContextController,
+          playerStateController,
+          capabilitiesController,
+          userStatusController,
+          connectionStatusController,
+          authClient: authClient,
+          playbackSdkAdapter: sdkAdapter,
+          httpClient: sharedHttp,
+          retryDelay: (duration) async => delays.add(duration),
+          logger: logger,
+        );
+        addTearDown(webPlugin.close);
+
+        final queue = await webPlugin.getQueue();
+        expect(queue.currentlyPlaying?.name, equals('Local Web Track'));
+        expect(queue.currentlyPlaying?.album.name, equals('Local Album'));
+        expect(queue.queue, hasLength(1));
+        expect(queue.queue.single.name, equals('Sparse Web Episode'));
+        expect(queue.queue.single.isEpisode, isTrue);
+        expect(refreshCalls, equals(1));
+        expect(queueAttempts, equals(3));
+        expect(delays, equals(const [Duration(seconds: 1)]));
+      },
+    );
   });
 }
 

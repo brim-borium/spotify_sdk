@@ -374,7 +374,7 @@ class SpotifyController extends ChangeNotifier {
           : '';
       log(
         'Quota exceeded while $actionName$wait',
-        detail: e.message,
+        detail: '${e.message} — ${e.guidance}',
         severity: LogSeverity.error,
       );
     } else if (e is SpotifyRateLimitException) {

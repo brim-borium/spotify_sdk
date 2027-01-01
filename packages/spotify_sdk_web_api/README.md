@@ -2,7 +2,6 @@
 
 <p align="center">
   <a href="https://pub.dev/packages/spotify_sdk_web_api"><img src="https://img.shields.io/pub/v/spotify_sdk_web_api.svg" alt="pub.dev"></a>
-  <a href="https://github.com/brim-borium/spotify_sdk/actions/workflows/pull_request.yml"><img src="https://github.com/brim-borium/spotify_sdk/actions/workflows/pull_request.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/brim-borium/spotify_sdk"><img src="https://img.shields.io/github/stars/brim-borium/spotify_sdk?color=deeppink" alt="GitHub stars"></a>
   <a href="https://github.com/brim-borium/spotify_sdk/blob/main/LICENSE"><img src="https://img.shields.io/github/license/brim-borium/spotify_sdk?color=blue" alt="Apache-2.0 License"></a>
 </p>
@@ -176,6 +175,59 @@ await player.pauseAUsersPlayback();
 await library.saveLibraryItems(uris: 'spotify:track:58kNJana4w5BIjlZE2wq5m');
 ```
 
+### Standalone `SpotifyWebApiHttpClient` (`transport.dart`)
+
+Need only the authenticated `http.BaseClient` without generated endpoint clients or DTO models? Import `package:spotify_sdk_web_api/transport.dart` to get automatic `Authorization: Bearer` injection, single-flight `401` refresh, `429` `Retry-After` backoff, and typed `SpotifyException` mapping:
+
+```dart
+import 'dart:convert';
+import 'package:spotify_sdk_web_api/transport.dart';
+
+Future<Map<String, dynamic>> fetchCurrentUserRaw(
+  SpotifyAccessTokenProvider tokenProvider,
+) async {
+  final client = SpotifyWebApiHttpClient(
+    tokenProvider: tokenProvider,
+    maxRateLimitRetries: 3,
+    maxRetryWait: const Duration(seconds: 30),
+  );
+  try {
+    final response = await client.get(Uri.https('api.spotify.com', '/v1/me'));
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  } finally {
+    client.close();
+  }
+}
+```
+
+### Zero-lock-in adapter for existing `package:spotify` users
+
+If your app already uses the community [`spotify`](https://pub.dev/packages/spotify) package, you can keep its existing models and endpoints while sharing `SpotifySdk`'s PKCE session, single-flight `401` refresh, and `429` backoff via `SpotifyWebApiHttpClient`:
+
+```dart
+import 'package:oauth2/oauth2.dart' as oauth2;
+import 'package:spotify/spotify.dart' as community_spotify;
+import 'package:spotify_sdk/spotify_sdk.dart';
+import 'package:spotify_sdk_web_api/transport.dart';
+
+final transport = SpotifyWebApiHttpClient(
+  tokenProvider: SpotifySdk.accessTokenProvider,
+  throwOnError: false, // Let package:spotify parse non-401/429 HTTP errors.
+);
+final spotify = community_spotify.SpotifyApi.fromClient(
+  oauth2.Client(
+    // Placeholder token: SpotifyWebApiHttpClient replaces Authorization on every request.
+    oauth2.Credentials('managed-by-spotify-sdk'),
+    httpClient: transport,
+  ),
+);
+
+// For one-off calls without `package:oauth2`:
+// final spotify = community_spotify.SpotifyApi.withAccessToken(
+//   await SpotifySdk.getValidAccessToken(),
+// );
+```
+
 ### Pagination (`SpotifyPage<T>` & `SpotifyCursorPage<T>`)
 
 Use `SpotifyPage.fetch` (offset-based) or `SpotifyCursorPage.fetch` (cursor-based) with `.next()`, `.pages()`, or lazy `.all()` streams that stop fetching immediately when cancelled (e.g. `.take(50)`):
@@ -205,8 +257,8 @@ await for (final savedTrack in firstPage.all().take(50)) {
 try {
   await api.player.startAUsersPlayback();
 } on SpotifyQuotaExceededException catch (e) {
-  // Rolling app quota exhausted — back off and alert user; do not tight-loop.
-  print('Quota exceeded, retry after: ${e.retryAfter}');
+  // Rolling app quota exhausted — surface actionable guidance; do not tight-loop.
+  print('${e.guidance} (retryAfter: ${e.retryAfter})');
 } on SpotifyRateLimitException catch (e) {
   // Short-term rate limit exceeded configured retry budget.
   print('Rate limited, retry after: ${e.retryAfter}');
