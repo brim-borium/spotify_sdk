@@ -134,7 +134,7 @@ Future<void> _writeModularBarrels(Map<String, String> personalFiles) async {
           '/// (`/v1/me/player/*`).',
       aliasName: 'PlayerApi',
       clientClassName: 'PlayerClient',
-      exportRelativePaths: playerExports,
+      exports: playerExports,
     ),
   );
 
@@ -155,7 +155,7 @@ Future<void> _writeModularBarrels(Map<String, String> personalFiles) async {
           '(`/v1/me/library*`).',
       aliasName: 'LibraryApi',
       clientClassName: 'LibraryClient',
-      exportRelativePaths: libraryExports,
+      exports: libraryExports,
     ),
   );
 
