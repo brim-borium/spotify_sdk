@@ -506,6 +506,12 @@ class SpotifyRateLimitException extends SpotifyRetryableException {
 
 /// Thrown when a Spotify application's rolling quota is exhausted
 /// (HTTP 429 with `"reason": "QUOTA_EXCEEDED"`).
+///
+/// Unlike short-term burst rate limits ([SpotifyRateLimitException]),
+/// `SpotifyWebApiHttpClient` surfaces this immediately without waiting or
+/// retrying. Wait at least [retryAfter] (when provided), pause background
+/// polling, avoid tight-loop retries, and prefer zero-quota local App Remote
+/// or Web Playback SDK controls and streams where available.
 class SpotifyQuotaExceededException extends SpotifyRetryableException {
   /// Constructs a [SpotifyQuotaExceededException].
   const new(
@@ -515,6 +521,19 @@ class SpotifyQuotaExceededException extends SpotifyRetryableException {
     super.details,
     super.cause,
   });
+
+  /// Actionable recovery guidance tailored to [retryAfter] for logs or UI.
+  String get guidance {
+    if (retryAfter != null) {
+      return 'Spotify rolling app quota exhausted. Wait '
+          '${retryAfter!.inSeconds}s (Retry-After), do not retry in a tight '
+          'loop, and prefer zero-quota local App Remote / Web Playback SDK '
+          'controls and streams where available.';
+    }
+    return 'Spotify rolling app quota exhausted. Pause polling, do not retry '
+        'in a tight loop, and prefer zero-quota local App Remote / Web '
+        'Playback SDK controls and streams where available.';
+  }
 }
 
 /// Thrown when connecting to Spotify App Remote fails or Spotify Remote

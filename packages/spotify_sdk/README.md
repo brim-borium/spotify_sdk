@@ -43,15 +43,16 @@ Spotify splits mobile capabilities across two independent sessions — **PKCE OA
 ```text
 Your Flutter App
 ├── SpotifySdk.authorize()  ──► PKCE OAuth (accounts.spotify.com, refreshable)
-│                               └── Connect devices, transfer, volume*, queue, Web Player, Web API
+│                               ├── Connect devices, transfer, volume*, queue, Web Player
+│                               └── SpotifySdk.accessTokenProvider ──► SpotifyPersonalWebApi / SpotifyWebApiHttpClient
 └── SpotifySdk.connectToSpotifyRemote()
                                 ├── Android / iOS ──► Local Spotify App IPC (playback, library, ContentApi, streams)
-                                └── Web           ──► Spotify Web Playback SDK (browser audio + streams)
+                                └── Web           ──► Spotify Web Playback SDK (zero-quota local JS audio + streams)
 ```
 
 | Flow | Status | Methods | What it controls |
 |---|---|---|---|
-| **PKCE OAuth** | **Recommended** | `authorize()`, `getValidAccessToken()`, `clearAuth()` | Spotify Connect (`getAvailableDevices`, `transferPlayback`, `getVolume`, `setVolume`, `getQueue`), Web Playback SDK, and any custom Web API calls |
+| **PKCE OAuth** | **Recommended** | `authorize()`, `getValidAccessToken()`, `accessTokenProvider`, `clearAuth()` | Spotify Connect (`getAvailableDevices`, `transferPlayback`, `getVolume`, `setVolume`, `getQueue`), Web Playback SDK, and [`spotify_sdk_web_api`](https://pub.dev/packages/spotify_sdk_web_api) / custom Web API calls |
 | **App Remote IPC** | **Recommended (mobile)** | `connectToSpotifyRemote()`, `disconnect()` | Local Spotify app playback (`play`, `pause`, `skip`, `seek`, `shuffle`, `repeat`, `library`, `getImage`, `ContentApi`) and live state streams |
 | **Backend Token Swap** | **Advanced (optional)** | `getSwapToken()` | Confidential server-side architectures holding a `client_secret` (not needed for typical Flutter apps) |
 
@@ -253,6 +254,80 @@ if (items.isNotEmpty && items.first.hasChildren) {
 
 On Web, `SpotifySdk.setName('My Web Player')` renames the active browser playback device.
 
+### Spotify Web API (`spotify_sdk_web_api`)
+
+Add the first-party, pure-Dart [`spotify_sdk_web_api`](https://pub.dev/packages/spotify_sdk_web_api) package (`flutter pub add spotify_sdk_web_api`) to call Spotify's full Web API without duplicating OAuth flows or token plumbing. Pass `SpotifySdk.accessTokenProvider` directly — both packages can be imported together with no symbol collisions, and every request gets single-flight `401` refresh, automatic `429` `Retry-After` backoff, and immediate `SpotifyQuotaExceededException` handling:
+
+```dart
+import 'package:spotify_sdk/spotify_sdk.dart';
+import 'package:spotify_sdk_web_api/spotify_sdk_web_api.dart';
+
+Future<void> fetchWebApiData() async {
+  // Personal-tier default (46 paths); KYB Business apps can opt into
+  // `package:spotify_sdk_web_api/business.dart` (`SpotifyBusinessWebApi`).
+  final api = SpotifyPersonalWebApi(
+    tokenProvider: SpotifySdk.accessTokenProvider,
+  );
+  try {
+    final profile = await api.users.getCurrentUsersProfile();
+    final saved = await api.library.checkLibraryContains(
+      uris: 'spotify:track:58kNJana4w5BIjlZE2wq5m',
+    );
+    print('Signed in as ${profile.displayName}, saved: $saved');
+  } finally {
+    api.close();
+  }
+}
+```
+
+For lightweight custom REST calls without generated DTOs, use `SpotifyWebApiHttpClient` from `package:spotify_sdk_web_api/transport.dart` directly:
+
+```dart
+import 'package:spotify_sdk/spotify_sdk.dart';
+import 'package:spotify_sdk_web_api/transport.dart';
+
+final client = SpotifyWebApiHttpClient(
+  tokenProvider: SpotifySdk.accessTokenProvider,
+);
+try {
+  final response = await client.get(Uri.https('api.spotify.com', '/v1/me'));
+  print(response.body);
+} finally {
+  client.close();
+}
+```
+
+<details>
+<summary><strong>Zero-lock-in adapter for existing <code>package:spotify</code> users</strong></summary>
+
+Already using the community [`spotify`](https://pub.dev/packages/spotify) package? Share `SpotifySdk.accessTokenProvider` through `SpotifyWebApiHttpClient` (`throwOnError: false` lets `package:spotify` keep its own non-`401`/`429` error handling) so you avoid duplicate login prompts while gaining single-flight `401` refresh and `429` backoff:
+
+```dart
+import 'package:oauth2/oauth2.dart' as oauth2;
+import 'package:spotify/spotify.dart' as community_spotify;
+import 'package:spotify_sdk/spotify_sdk.dart';
+import 'package:spotify_sdk_web_api/transport.dart';
+
+final transport = SpotifyWebApiHttpClient(
+  tokenProvider: SpotifySdk.accessTokenProvider,
+  throwOnError: false,
+);
+final spotify = community_spotify.SpotifyApi.fromClient(
+  oauth2.Client(
+    // Placeholder token: SpotifyWebApiHttpClient replaces Authorization on every request.
+    oauth2.Credentials('managed-by-spotify-sdk'),
+    httpClient: transport,
+  ),
+);
+
+// For one-off calls without `package:oauth2`:
+// final spotify = community_spotify.SpotifyApi.withAccessToken(
+//   await SpotifySdk.getValidAccessToken(),
+// );
+```
+
+</details>
+
 ### Broadcast streams and opt-in auto-reconnect
 
 All 5 streams (`subscribeConnectionStatus`, `subscribePlayerState`, `subscribePlayerContext`, `subscribeCapabilities`, `subscribeUserStatus`) are broadcast streams registered eagerly on startup, so you can listen before connecting. Pass an opt-in `ReconnectPolicy` on mobile for exponential-backoff retries and foreground resume:
@@ -342,6 +417,7 @@ Flutter apps normally depend only on `spotify_sdk` (which re-exports `spotify_sd
 |---|---|---|
 | `spotify_sdk` | App-facing Flutter plugin (Android, iOS, Web) | [pub.dev](https://pub.dev/packages/spotify_sdk) |
 | `spotify_sdk_auth` | Pure-Dart, WASM-compatible PKCE auth engine (also standalone for CLI/desktop/`http`/`dio`) | [pub.dev](https://pub.dev/packages/spotify_sdk_auth) |
+| `spotify_sdk_web_api` | Pure-Dart, WASM-compatible OpenAPI Web API client (Personal & Business tiers) & HTTP transport | [pub.dev](https://pub.dev/packages/spotify_sdk_web_api) |
 | `spotify_sdk_platform_interface` | Shared platform interface, Pigeon bridge, Connect client, models & exceptions | [pub.dev](https://pub.dev/packages/spotify_sdk_platform_interface) |
 | `spotify_sdk_android` | Endorsed Android implementation | [pub.dev](https://pub.dev/packages/spotify_sdk_android) |
 | `spotify_sdk_ios` | Endorsed iOS implementation | [pub.dev](https://pub.dev/packages/spotify_sdk_ios) |
@@ -349,7 +425,7 @@ Flutter apps normally depend only on `spotify_sdk` (which re-exports `spotify_sd
 
 ## Roadmap, support, and contributing
 
-- **Roadmap:** Follow the [5.x roadmap (#302)](https://github.com/brim-borium/spotify_sdk/issues/302) for upcoming milestones (first-party Web API client, Desktop support, and Embeds).
+- **Roadmap:** Follow the [5.x roadmap (#302)](https://github.com/brim-borium/spotify_sdk/issues/302) for upcoming milestones (Desktop support and Embeds).
 - **Support:** File bugs or feature requests on [GitHub Issues](https://github.com/brim-borium/spotify_sdk/issues).
 - **Contributing:** Pull requests are welcome. For public API changes, open an issue first to align on design, and read [CONTRIBUTING.md](https://github.com/brim-borium/spotify_sdk/blob/main/CONTRIBUTING.md) before submitting.
 

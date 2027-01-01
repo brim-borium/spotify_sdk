@@ -1,6 +1,6 @@
 # API capability matrix and troubleshooting
 
-Complete cross-platform reference for all 45 public methods and streams on `SpotifySdk`, verified against the Android (Kotlin), iOS (Swift), and Web (Dart/JS interop) implementations.
+Complete cross-platform reference for all 46 public members (methods, getters, and streams) on `SpotifySdk`, verified against the Android (Kotlin), iOS (Swift), and Web (Dart/JS interop) implementations.
 
 For visual flowcharts and sequence diagrams explaining which methods use App Remote IPC vs. Serverless PKCE OAuth vs. Connect REST, see the [Auth & Architecture Guide](auth-and-architecture.md).
 
@@ -12,6 +12,7 @@ Legend: `✔` supported, `⚠️` platform caveat (see notes), `➖` no-op or re
 |---|---|---|---|---|
 | `configureAuth` | ✔ | ✔ | ✔ | Mobile defaults to `InMemorySpotifyTokenStore`; Web defaults to `BrowserSpotifyTokenStore` (`localStorage`). |
 | `authorize` | ✔ | ✔ | ✔ | Serverless PKCE (`S256`). Android uses native SSO + Custom Tabs; iOS uses silent `ASWebAuthenticationSession`; Web uses popup. |
+| `accessTokenProvider` | ✔ | ✔ | ✔ | Returns the active `SpotifyAccessTokenProvider` to pass directly into `SpotifyPersonalWebApi` / `SpotifyWebApiHttpClient` (`spotify_sdk_web_api`). |
 | `getValidAccessToken` | ✔ | ✔ | ✔ | Single-flight refresh lock (60s leeway). Auto-clears token on `invalid_grant`. |
 | `clearAuth` | ✔ | ✔ | ✔ | Clears cached and persisted PKCE tokens without tearing down mobile App Remote IPC. |
 | `getSwapToken` | ✔ | ✔ | ⚠️ | Optional confidential-backend flow. Returns raw auth code on Android and iOS. On Web, ignores `tokenSwapUrl` and returns a PKCE access token. |
@@ -29,15 +30,15 @@ Native reference: [Android PlayerApi](https://spotify.github.io/android-sdk/app-
 |---|---|---|---|---|
 | `getCrossFadeState` | ✔ | ✔ | ➖ | Always returns `null` on Web. |
 | `getPlayerState` | ✔ | ✔ | ✔ | Returns cached player state on Web. |
-| `getQueue` | ✔ | ✔ | ✔ | Connect REST `GET /v1/me/player/queue` (requires PKCE session). |
-| `getVolume` | ✔ | ✔ | ✔ | Local Web Playback SDK on Web (with Connect fallback); Connect REST on mobile (requires PKCE session). |
-| `setVolume` | ✔ | ✔ | ✔ | `0.0`..`1.0`. Local JS interop on Web or Connect REST `PUT /v1/me/player/volume` (requires PKCE session on mobile; throws `SpotifyPlaybackException(code: 'VOLUME_CONTROL_DISALLOW')` if the active device reports `supportsVolume == false`, e.g. phones). |
+| `getQueue` | ✔ | ✔ | ✔ | Connect REST `GET /v1/me/player/queue` via `spotify_sdk_web_api` (`401` single-flight refresh & `429` backoff; requires PKCE session). |
+| `getVolume` | ✔ | ✔ | ✔ | Zero-quota local Web Playback SDK on Web (with Connect fallback); Connect REST via `spotify_sdk_web_api` on mobile (requires PKCE session). |
+| `setVolume` | ✔ | ✔ | ✔ | `0.0`..`1.0`. Zero-quota local JS interop on Web when targeting the local browser player, or Connect REST `PUT /v1/me/player/volume` via `spotify_sdk_web_api` (requires PKCE session on mobile; throws `SpotifyPlaybackException(code: 'VOLUME_CONTROL_DISALLOW')` if the active device reports `supportsVolume == false`, e.g. phones). |
 | `play` | ✔ | ✔ | ✔ | `asRadio` is iOS-only (ignored on Android and Web). |
-| `pause` / `resume` | ✔ | ✔ | ✔ | Native `playerApi` on mobile; Connect REST on Web. |
-| `queue` | ✔ | ✔ | ✔ | Native `playerApi` on mobile; `POST /v1/me/player/queue` on Web. |
-| `skipNext` / `skipPrevious` | ✔ | ✔ | ✔ | Native `playerApi` on mobile; Connect REST on Web. |
-| `skipToIndex` | ✔ | ✔ | ✔ | Native `playerApi` on mobile; `PUT /v1/me/player/play` with offset on Web. |
-| `seekTo` / `seekToRelativePosition` | ✔ | ✔ | ✔ | Native on Android; relative seek calculated from `PlayerState` on iOS/Web. |
+| `pause` / `resume` | ✔ | ✔ | ✔ | Native `playerApi` on mobile; zero-quota local JS SDK (`Spotify.Player`) on Web when browser playback is active, falling back to Connect REST via `PlayerApi` when remote. |
+| `queue` | ✔ | ✔ | ✔ | Native `playerApi` on mobile; `POST /v1/me/player/queue` via `PlayerApi` on Web. |
+| `skipNext` / `skipPrevious` | ✔ | ✔ | ✔ | Native `playerApi` on mobile; zero-quota local JS SDK (`Spotify.Player`) on Web when browser playback is active, falling back to Connect REST via `PlayerApi` when remote. |
+| `skipToIndex` | ✔ | ✔ | ✔ | Native `playerApi` on mobile; `PUT /v1/me/player/play` with offset via `PlayerApi` on Web. |
+| `seekTo` / `seekToRelativePosition` | ✔ | ✔ | ✔ | Native on Android; relative seek calculated from `PlayerState` on iOS/Web. Zero-quota local JS SDK (`Spotify.Player.seek`) on Web when browser playback is active, falling back to Connect REST when remote. |
 | `setPodcastPlaybackSpeed` | ✔ | ✔ | ➖ | 0.5x to 3.0x on Android/iOS; silent no-op on Web. |
 | `setShuffle` / `toggleShuffle` | ✔ | ✔ | ✔ | Native on mobile; Connect REST on Web. |
 | `setRepeatMode` / `toggleRepeat` | ✔ | ✔ | ✔ | Native on mobile; Connect REST on Web. |
@@ -52,8 +53,8 @@ Native references: [ConnectApi](https://spotify.github.io/android-sdk/app-remote
 
 | Method / Stream | Android | iOS | Web | Notes |
 |---|---|---|---|---|
-| `getAvailableDevices` | ✔ | ✔ | ✔ | Connect REST `GET /v1/me/player/devices` (requires PKCE session). |
-| `transferPlayback` | ✔ | ✔ | ✔ | Connect REST `PUT /v1/me/player` (requires PKCE session). |
+| `getAvailableDevices` | ✔ | ✔ | ✔ | Connect REST `GET /v1/me/player/devices` via `spotify_sdk_web_api` (`401` single-flight refresh & `429` backoff; requires PKCE session). |
+| `transferPlayback` | ✔ | ✔ | ✔ | Connect REST `PUT /v1/me/player` via `spotify_sdk_web_api` (`401` single-flight refresh & `429` backoff; requires PKCE session). |
 | `switchToLocalDevice` | ✔ | ❌ | ✔ | Throws `SpotifyUnimplementedException` on iOS; use `transferPlayback` instead. |
 | `setName` | ❌ | ❌ | ✔ | Renames active Web Playback SDK device; throws `SpotifyUnimplementedException` on mobile. |
 | `addToLibrary` / `removeFromLibrary` / `getLibraryState` | ✔ | ✔ | ✔ | Native `userApi` on mobile; unified `/v1/me/library` endpoints on Web. |

@@ -107,7 +107,7 @@ class SpotifySdkPlugin extends SpotifySdkPlatform {
         SpotifyConnectApiClient(
           tokenProvider: _tokenProvider,
           webApiHttpClient: _webApiHttpClient,
-          playerApi: _playerApi,
+          playerApi: playerApi,
         );
     _playbackSession = WebPlaybackSession(
       tokenProvider: _tokenProvider,
