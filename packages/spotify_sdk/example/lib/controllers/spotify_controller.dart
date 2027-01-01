@@ -35,7 +35,8 @@ class SpotifyController extends ChangeNotifier {
   static const String _defaultScopes =
       'app-remote-control, streaming, user-read-email, user-read-private, '
       'user-read-playback-state, user-modify-playback-state, '
-      'user-read-currently-playing, user-library-read, user-library-modify, '
+      'user-read-currently-playing, user-read-recently-played, user-top-read, '
+      'user-library-read, user-library-modify, '
       'playlist-read-private, playlist-modify-public';
 
   // State Properties
@@ -63,8 +64,29 @@ class SpotifyController extends ChangeNotifier {
   SpotifyPage<SimplifiedPlaylistObject>? _webApiPlaylistsPage;
   final List<SimplifiedPlaylistObject> _webApiPlaylists = [];
   bool _hasLoadedWebApiPlaylists = false;
+  SimplifiedPlaylistObject? _selectedWebApiPlaylist;
+  SpotifyPage<PlaylistTrackObject?>? _selectedWebApiPlaylistItemsPage;
+  final List<PlaylistTrackObject> _selectedWebApiPlaylistItems = [];
+  bool _hasLoadedSelectedWebApiPlaylistItems = false;
+  SearchTypeItem _webApiSearchType = SearchTypeItem.track;
+  SearchResponse200? _webApiSearchResponse;
   List<TrackObject> _webApiSearchTracks = const [];
   String? _lastWebApiSearchQuery;
+  GetUsersTopArtistsAndTracksType _webApiTopItemsType =
+      GetUsersTopArtistsAndTracksType.tracks;
+  String _webApiTopItemsTimeRange = 'short_term';
+  SpotifyPage<GetUsersTopArtistsAndTracksResponse200ItemsItem>?
+  _webApiTopItemsPage;
+  final List<GetUsersTopArtistsAndTracksResponse200ItemsItem> _webApiTopItems =
+      [];
+  bool _hasLoadedWebApiTopItems = false;
+  SpotifyCursorPage<PlayHistoryObject>? _webApiRecentlyPlayedPage;
+  final List<PlayHistoryObject> _webApiRecentlyPlayed = [];
+  bool _hasLoadedWebApiRecentlyPlayed = false;
+  SpotifyPage<SavedTrackObject>? _webApiSavedTracksPage;
+  final List<SavedTrackObject> _webApiSavedTracks = [];
+  bool _hasLoadedWebApiSavedTracks = false;
+  final Map<String, bool> _webApiLibrarySavedByUri = {};
   final List<StatusLogEntry> _logs = [];
 
   StreamSubscription<ConnectionStatus>? _connectionSubscription;
@@ -217,11 +239,100 @@ class SpotifyController extends ChangeNotifier {
   /// Whether [fetchWebApiPlaylists] has completed at least once.
   bool get hasLoadedWebApiPlaylists => _hasLoadedWebApiPlaylists;
 
-  /// Tracks returned by the latest `SpotifyPersonalWebApi.search` call.
-  List<TrackObject> get webApiSearchTracks => _webApiSearchTracks;
+  /// Currently opened playlist in the Web API drill-down view, if any.
+  SimplifiedPlaylistObject? get selectedWebApiPlaylist =>
+      _selectedWebApiPlaylist;
 
-  /// Query string used for the latest track search, if any.
+  /// Items loaded for [selectedWebApiPlaylist].
+  List<PlaylistTrackObject> get selectedWebApiPlaylistItems =>
+      List.unmodifiable(_selectedWebApiPlaylistItems);
+
+  /// Total item count for [selectedWebApiPlaylist].
+  int? get selectedWebApiPlaylistItemsTotal =>
+      _selectedWebApiPlaylistItemsPage?.total;
+
+  /// Whether another page of items exists for [selectedWebApiPlaylist].
+  bool get hasMoreSelectedWebApiPlaylistItems =>
+      _selectedWebApiPlaylistItemsPage?.hasNext ?? false;
+
+  /// Whether [openWebApiPlaylist] has completed for the active playlist.
+  bool get hasLoadedSelectedWebApiPlaylistItems =>
+      _hasLoadedSelectedWebApiPlaylistItems;
+
+  /// Active catalog search filter (`track`, `album`, `artist`, `playlist`).
+  SearchTypeItem get webApiSearchType => _webApiSearchType;
+
+  /// Latest full `SpotifyPersonalWebApi.search` response, if any.
+  SearchResponse200? get webApiSearchResponse => _webApiSearchResponse;
+
+  /// Tracks returned by the latest `SpotifyPersonalWebApi.search` call.
+  List<TrackObject> get webApiSearchTracks =>
+      _webApiSearchResponse?.tracks?.items ?? _webApiSearchTracks;
+
+  /// Albums returned by the latest `SpotifyPersonalWebApi.search` call.
+  List<SimplifiedAlbumObject> get webApiSearchAlbums =>
+      _webApiSearchResponse?.albums?.items ?? const <SimplifiedAlbumObject>[];
+
+  /// Artists returned by the latest `SpotifyPersonalWebApi.search` call.
+  List<ArtistObject> get webApiSearchArtists =>
+      _webApiSearchResponse?.artists?.items ?? const <ArtistObject>[];
+
+  /// Playlists returned by the latest `SpotifyPersonalWebApi.search` call.
+  List<SimplifiedPlaylistObject> get webApiSearchPlaylists =>
+      _webApiSearchResponse?.playlists?.items ??
+      const <SimplifiedPlaylistObject>[];
+
+  /// Query string used for the latest catalog search, if any.
   String? get lastWebApiSearchQuery => _lastWebApiSearchQuery;
+
+  /// Active top-items type (`tracks` or `artists`).
+  GetUsersTopArtistsAndTracksType get webApiTopItemsType => _webApiTopItemsType;
+
+  /// Active top-items time range (`short_term`, `medium_term`, `long_term`).
+  String get webApiTopItemsTimeRange => _webApiTopItemsTimeRange;
+
+  /// Top tracks or artists loaded via `SpotifyPersonalWebApi.users`.
+  List<GetUsersTopArtistsAndTracksResponse200ItemsItem> get webApiTopItems =>
+      List.unmodifiable(_webApiTopItems);
+
+  /// Total count for the current top-items paging sequence.
+  int? get webApiTopItemsTotal => _webApiTopItemsPage?.total;
+
+  /// Whether another page of top items is available.
+  bool get hasMoreWebApiTopItems => _webApiTopItemsPage?.hasNext ?? false;
+
+  /// Whether [fetchWebApiTopItems] has completed at least once.
+  bool get hasLoadedWebApiTopItems => _hasLoadedWebApiTopItems;
+
+  /// Play history loaded via `SpotifyPersonalWebApi.player.getRecentlyPlayed`
+  /// and `api.paginateCursor(...)`.
+  List<PlayHistoryObject> get webApiRecentlyPlayed =>
+      List.unmodifiable(_webApiRecentlyPlayed);
+
+  /// Whether another cursor page of recently played tracks is available.
+  bool get hasMoreWebApiRecentlyPlayed =>
+      _webApiRecentlyPlayedPage?.hasNext ?? false;
+
+  /// Whether [fetchWebApiRecentlyPlayed] has completed at least once.
+  bool get hasLoadedWebApiRecentlyPlayed => _hasLoadedWebApiRecentlyPlayed;
+
+  /// Saved tracks loaded via `SpotifyPersonalWebApi.tracks.getUsersSavedTracks`
+  /// and `api.paginate(...)`.
+  List<SavedTrackObject> get webApiSavedTracks =>
+      List.unmodifiable(_webApiSavedTracks);
+
+  /// Total count of saved tracks reported by Spotify.
+  int? get webApiSavedTracksTotal => _webApiSavedTracksPage?.total;
+
+  /// Whether another page of saved tracks is available.
+  bool get hasMoreWebApiSavedTracks => _webApiSavedTracksPage?.hasNext ?? false;
+
+  /// Whether [fetchWebApiSavedTracks] has completed at least once.
+  bool get hasLoadedWebApiSavedTracks => _hasLoadedWebApiSavedTracks;
+
+  /// Returns whether [uri] is currently known to be saved in the user's
+  /// library (`null` if not yet checked).
+  bool? isUriSavedInWebApiLibrary(String uri) => _webApiLibrarySavedByUri[uri];
 
   /// Unmodifiable view of active log entries.
   List<StatusLogEntry> get logs => List.unmodifiable(_logs);
@@ -651,8 +762,23 @@ class SpotifyController extends ChangeNotifier {
       _webApiPlaylistsPage = null;
       _webApiPlaylists.clear();
       _hasLoadedWebApiPlaylists = false;
+      _selectedWebApiPlaylist = null;
+      _selectedWebApiPlaylistItemsPage = null;
+      _selectedWebApiPlaylistItems.clear();
+      _hasLoadedSelectedWebApiPlaylistItems = false;
+      _webApiSearchResponse = null;
       _webApiSearchTracks = const [];
       _lastWebApiSearchQuery = null;
+      _webApiTopItemsPage = null;
+      _webApiTopItems.clear();
+      _hasLoadedWebApiTopItems = false;
+      _webApiRecentlyPlayedPage = null;
+      _webApiRecentlyPlayed.clear();
+      _hasLoadedWebApiRecentlyPlayed = false;
+      _webApiSavedTracksPage = null;
+      _webApiSavedTracks.clear();
+      _hasLoadedWebApiSavedTracks = false;
+      _webApiLibrarySavedByUri.clear();
       _lastErrorBanner = null;
       log(
         'Cleared PKCE auth session',
@@ -1339,32 +1465,442 @@ class SpotifyController extends ChangeNotifier {
     );
   }
 
-  /// Searches Spotify's catalog for tracks via `SpotifyPersonalWebApi.search`.
-  Future<List<TrackObject>?> searchWebApiTracks(
+  /// Opens [playlist] and loads its first page of items via
+  /// `SpotifyPersonalWebApi.playlists.getPlaylistsItems` + `api.paginate(...)`.
+  Future<List<PlaylistTrackObject>?> openWebApiPlaylist(
+    SimplifiedPlaylistObject playlist, {
+    int limit = 10,
+  }) async {
+    final playlistId = playlist.id;
+    if (playlistId == null || playlistId.isEmpty) {
+      return null;
+    }
+    _selectedWebApiPlaylist = playlist;
+    _selectedWebApiPlaylistItemsPage = null;
+    _selectedWebApiPlaylistItems.clear();
+    _hasLoadedSelectedWebApiPlaylistItems = false;
+    _safeNotify();
+
+    return await _runWebApiCall(
+      'fetching playlist items',
+      () async {
+        final firstPage = await _webApi.playlists.getPlaylistsItems(
+          playlistId: playlistId,
+          limit: limit,
+        );
+        final page = _webApi.paginate(firstPage);
+        _selectedWebApiPlaylistItemsPage = page;
+        _selectedWebApiPlaylistItems
+          ..clear()
+          ..addAll(page.items.whereType<PlaylistTrackObject>());
+        _hasLoadedSelectedWebApiPlaylistItems = true;
+        return List<PlaylistTrackObject>.unmodifiable(
+          _selectedWebApiPlaylistItems,
+        );
+      },
+      onSuccess: (items) {
+        if (items != null) {
+          log(
+            'Loaded ${items.length}/${_selectedWebApiPlaylistItemsPage?.total ?? 0} '
+            'item(s) in "${playlist.name ?? playlistId}"',
+            severity: LogSeverity.success,
+          );
+          _safeNotify();
+        }
+      },
+    );
+  }
+
+  /// Loads the next page of items for [selectedWebApiPlaylist] via
+  /// `SpotifyPage.next()`.
+  Future<List<PlaylistTrackObject>?>
+  loadMoreSelectedWebApiPlaylistItems() async {
+    final currentPage = _selectedWebApiPlaylistItemsPage;
+    if (currentPage == null || !currentPage.hasNext) {
+      return null;
+    }
+    return await _runWebApiCall(
+      'loading next playlist items page',
+      () async {
+        final nextPage = await currentPage.next();
+        if (nextPage == null) {
+          return List<PlaylistTrackObject>.unmodifiable(
+            _selectedWebApiPlaylistItems,
+          );
+        }
+        _selectedWebApiPlaylistItemsPage = nextPage;
+        _selectedWebApiPlaylistItems.addAll(
+          nextPage.items.whereType<PlaylistTrackObject>(),
+        );
+        return List<PlaylistTrackObject>.unmodifiable(
+          _selectedWebApiPlaylistItems,
+        );
+      },
+      onSuccess: (items) {
+        if (items != null) {
+          log(
+            'Loaded ${items.length}/${_selectedWebApiPlaylistItemsPage?.total ?? 0} '
+            'playlist item(s) via SpotifyPage.next()',
+            severity: LogSeverity.success,
+          );
+          _safeNotify();
+        }
+      },
+    );
+  }
+
+  /// Closes the playlist item drill-down and returns to the playlists list.
+  void closeWebApiPlaylist() {
+    _selectedWebApiPlaylist = null;
+    _selectedWebApiPlaylistItemsPage = null;
+    _selectedWebApiPlaylistItems.clear();
+    _hasLoadedSelectedWebApiPlaylistItems = false;
+    _safeNotify();
+  }
+
+  /// Searches Spotify's catalog via `SpotifyPersonalWebApi.search`.
+  Future<SearchResponse200?> searchWebApi(
     String query, {
-    int limit = 5,
+    SearchTypeItem? type,
+    int limit = 10,
   }) async {
     final trimmed = query.trim();
     if (trimmed.isEmpty) {
       return null;
     }
+    final activeType = type ?? _webApiSearchType;
+    _webApiSearchType = activeType;
     return await _runWebApiCall(
-      'searching Web API tracks',
+      'searching Spotify catalog',
       () async {
         final response = await _webApi.search.search(
           q: trimmed,
-          type: const <SearchTypeItem>[SearchTypeItem.track],
+          type: <SearchTypeItem>[activeType],
           limit: limit,
         );
-        final tracks = response.tracks?.items ?? const <TrackObject>[];
         _lastWebApiSearchQuery = trimmed;
-        _webApiSearchTracks = tracks;
-        return tracks;
+        _webApiSearchResponse = response;
+        _webApiSearchTracks = response.tracks?.items ?? const <TrackObject>[];
+        return response;
       },
-      onSuccess: (tracks) {
-        if (tracks != null) {
+      onSuccess: (response) {
+        if (response != null) {
+          final count = switch (activeType) {
+            SearchTypeItem.album => response.albums?.items.length ?? 0,
+            SearchTypeItem.artist => response.artists?.items.length ?? 0,
+            SearchTypeItem.playlist => response.playlists?.items.length ?? 0,
+            _ => response.tracks?.items.length ?? 0,
+          };
           log(
-            'Found ${tracks.length} track(s) for "$trimmed"',
+            'Found $count ${activeType.toJson()}(s) for "$trimmed"',
+            severity: LogSeverity.success,
+          );
+          if (activeType == SearchTypeItem.track) {
+            final uris = _webApiSearchTracks
+                .map((track) => track.uri)
+                .whereType<String>();
+            if (uris.isNotEmpty) {
+              unawaited(checkWebApiLibraryContains(uris));
+            }
+          }
+          _safeNotify();
+        }
+      },
+    );
+  }
+
+  /// Searches Spotify's catalog for tracks via `SpotifyPersonalWebApi.search`.
+  Future<List<TrackObject>?> searchWebApiTracks(
+    String query, {
+    int limit = 5,
+  }) async {
+    final response = await searchWebApi(
+      query,
+      type: SearchTypeItem.track,
+      limit: limit,
+    );
+    return response?.tracks?.items;
+  }
+
+  /// Fetches the user's top tracks or artists via
+  /// `SpotifyPersonalWebApi.users.getUsersTopArtistsAndTracks` +
+  /// `api.paginate(...)`.
+  Future<List<GetUsersTopArtistsAndTracksResponse200ItemsItem>?>
+  fetchWebApiTopItems({
+    GetUsersTopArtistsAndTracksType? type,
+    String? timeRange,
+    int limit = 10,
+  }) async {
+    final activeType = type ?? _webApiTopItemsType;
+    final activeRange = timeRange ?? _webApiTopItemsTimeRange;
+    _webApiTopItemsType = activeType;
+    _webApiTopItemsTimeRange = activeRange;
+    return await _runWebApiCall(
+      'fetching top ${activeType.toJson()}',
+      () async {
+        final firstPage = await _webApi.users.getUsersTopArtistsAndTracks(
+          type: activeType,
+          timeRange: activeRange,
+          limit: limit,
+        );
+        final page = _webApi.paginate(firstPage);
+        _webApiTopItemsPage = page;
+        _webApiTopItems
+          ..clear()
+          ..addAll(page.items);
+        _hasLoadedWebApiTopItems = true;
+        return List<
+          GetUsersTopArtistsAndTracksResponse200ItemsItem
+        >.unmodifiable(_webApiTopItems);
+      },
+      onSuccess: (items) {
+        if (items != null) {
+          log(
+            'Loaded ${items.length}/${_webApiTopItemsPage?.total ?? 0} top '
+            '${activeType.toJson()} ($activeRange)',
+            severity: LogSeverity.success,
+          );
+          final trackUris = items
+              .whereType<TrackObject>()
+              .map((track) => track.uri)
+              .whereType<String>();
+          if (trackUris.isNotEmpty) {
+            unawaited(checkWebApiLibraryContains(trackUris));
+          }
+          _safeNotify();
+        }
+      },
+    );
+  }
+
+  /// Loads the next offset page of top items via `SpotifyPage.next()`.
+  Future<List<GetUsersTopArtistsAndTracksResponse200ItemsItem>?>
+  loadMoreWebApiTopItems() async {
+    final currentPage = _webApiTopItemsPage;
+    if (currentPage == null || !currentPage.hasNext) {
+      return null;
+    }
+    return await _runWebApiCall(
+      'loading more top items',
+      () async {
+        final nextPage = await currentPage.next();
+        if (nextPage == null) {
+          return List<
+            GetUsersTopArtistsAndTracksResponse200ItemsItem
+          >.unmodifiable(_webApiTopItems);
+        }
+        _webApiTopItemsPage = nextPage;
+        _webApiTopItems.addAll(nextPage.items);
+        return List<
+          GetUsersTopArtistsAndTracksResponse200ItemsItem
+        >.unmodifiable(_webApiTopItems);
+      },
+      onSuccess: (items) {
+        if (items != null) {
+          log(
+            'Loaded ${items.length}/${_webApiTopItemsPage?.total ?? 0} top '
+            'items via SpotifyPage.next()',
+            severity: LogSeverity.success,
+          );
+          _safeNotify();
+        }
+      },
+    );
+  }
+
+  /// Fetches recently played tracks via
+  /// `SpotifyPersonalWebApi.player.getRecentlyPlayed` +
+  /// `api.paginateCursor(...)`.
+  Future<List<PlayHistoryObject>?> fetchWebApiRecentlyPlayed({
+    int limit = 10,
+  }) async {
+    return await _runWebApiCall(
+      'fetching recently played tracks',
+      () async {
+        final firstPage = await _webApi.player.getRecentlyPlayed(limit: limit);
+        final cursorPage = _webApi.paginateCursor(firstPage);
+        _webApiRecentlyPlayedPage = cursorPage;
+        _webApiRecentlyPlayed
+          ..clear()
+          ..addAll(cursorPage.items);
+        _hasLoadedWebApiRecentlyPlayed = true;
+        return List<PlayHistoryObject>.unmodifiable(_webApiRecentlyPlayed);
+      },
+      onSuccess: (items) {
+        if (items != null) {
+          log(
+            'Loaded ${items.length} recently played track(s) via '
+            'api.paginateCursor',
+            severity: LogSeverity.success,
+          );
+          final uris = items
+              .map((entry) => entry.track?.uri)
+              .whereType<String>();
+          if (uris.isNotEmpty) {
+            unawaited(checkWebApiLibraryContains(uris));
+          }
+          _safeNotify();
+        }
+      },
+    );
+  }
+
+  /// Loads the next cursor page of recently played tracks via
+  /// `SpotifyCursorPage.next()`.
+  Future<List<PlayHistoryObject>?> loadMoreWebApiRecentlyPlayed() async {
+    final currentPage = _webApiRecentlyPlayedPage;
+    if (currentPage == null || !currentPage.hasNext) {
+      return null;
+    }
+    return await _runWebApiCall(
+      'loading older recently played tracks',
+      () async {
+        final nextPage = await currentPage.next();
+        if (nextPage == null) {
+          return List<PlayHistoryObject>.unmodifiable(_webApiRecentlyPlayed);
+        }
+        _webApiRecentlyPlayedPage = nextPage;
+        _webApiRecentlyPlayed.addAll(nextPage.items);
+        return List<PlayHistoryObject>.unmodifiable(_webApiRecentlyPlayed);
+      },
+      onSuccess: (items) {
+        if (items != null) {
+          log(
+            'Loaded ${items.length} recently played track(s) via '
+            'SpotifyCursorPage.next()',
+            severity: LogSeverity.success,
+          );
+          _safeNotify();
+        }
+      },
+    );
+  }
+
+  /// Fetches the user's saved tracks via
+  /// `SpotifyPersonalWebApi.tracks.getUsersSavedTracks` + `api.paginate(...)`.
+  Future<List<SavedTrackObject>?> fetchWebApiSavedTracks({
+    int limit = 10,
+  }) async {
+    return await _runWebApiCall(
+      'fetching saved tracks',
+      () async {
+        final firstPage = await _webApi.tracks.getUsersSavedTracks(
+          limit: limit,
+        );
+        final page = _webApi.paginate(firstPage);
+        _webApiSavedTracksPage = page;
+        _webApiSavedTracks
+          ..clear()
+          ..addAll(page.items);
+        for (final saved in page.items) {
+          final uri = saved.track?.uri;
+          if (uri != null && uri.isNotEmpty) {
+            _webApiLibrarySavedByUri[uri] = true;
+          }
+        }
+        _hasLoadedWebApiSavedTracks = true;
+        return List<SavedTrackObject>.unmodifiable(_webApiSavedTracks);
+      },
+      onSuccess: (items) {
+        if (items != null) {
+          log(
+            'Loaded ${items.length}/${_webApiSavedTracksPage?.total ?? 0} '
+            'saved track(s)',
+            severity: LogSeverity.success,
+          );
+          _safeNotify();
+        }
+      },
+    );
+  }
+
+  /// Loads the next offset page of saved tracks via `SpotifyPage.next()`.
+  Future<List<SavedTrackObject>?> loadMoreWebApiSavedTracks() async {
+    final currentPage = _webApiSavedTracksPage;
+    if (currentPage == null || !currentPage.hasNext) {
+      return null;
+    }
+    return await _runWebApiCall(
+      'loading more saved tracks',
+      () async {
+        final nextPage = await currentPage.next();
+        if (nextPage == null) {
+          return List<SavedTrackObject>.unmodifiable(_webApiSavedTracks);
+        }
+        _webApiSavedTracksPage = nextPage;
+        _webApiSavedTracks.addAll(nextPage.items);
+        for (final saved in nextPage.items) {
+          final uri = saved.track?.uri;
+          if (uri != null && uri.isNotEmpty) {
+            _webApiLibrarySavedByUri[uri] = true;
+          }
+        }
+        return List<SavedTrackObject>.unmodifiable(_webApiSavedTracks);
+      },
+      onSuccess: (items) {
+        if (items != null) {
+          log(
+            'Loaded ${items.length}/${_webApiSavedTracksPage?.total ?? 0} '
+            'saved track(s) via SpotifyPage.next()',
+            severity: LogSeverity.success,
+          );
+          _safeNotify();
+        }
+      },
+    );
+  }
+
+  /// Checks whether [uris] are saved via the unified Personal library endpoint
+  /// `GET /v1/me/library/contains`.
+  Future<void> checkWebApiLibraryContains(Iterable<String> uris) async {
+    final batch = uris.where((u) => u.isNotEmpty).toSet().take(40).toList();
+    if (batch.isEmpty) {
+      return;
+    }
+    await _runSdkCall(
+      'checking library status',
+      () => _webApi.library.checkLibraryContains(uris: batch.join(',')),
+      onSuccess: (flags) {
+        if (flags == null) {
+          return;
+        }
+        for (var i = 0; i < batch.length && i < flags.length; i++) {
+          _webApiLibrarySavedByUri[batch[i]] = flags[i];
+        }
+        _safeNotify();
+      },
+    );
+  }
+
+  /// Saves or removes [uri] via the unified Personal library endpoint
+  /// `PUT`/`DELETE /v1/me/library`.
+  Future<bool?> toggleWebApiLibrarySaved(String uri) async {
+    final trimmed = uri.trim();
+    if (trimmed.isEmpty) {
+      return null;
+    }
+    final currentlySaved = _webApiLibrarySavedByUri[trimmed] ?? false;
+    return await _runWebApiCall(
+      currentlySaved ? 'removing item from library' : 'saving item to library',
+      () async {
+        if (currentlySaved) {
+          await _webApi.library.removeLibraryItems(uris: trimmed);
+          _webApiLibrarySavedByUri[trimmed] = false;
+          _webApiSavedTracks.removeWhere(
+            (saved) => saved.track?.uri == trimmed,
+          );
+          return false;
+        }
+        await _webApi.library.saveLibraryItems(uris: trimmed);
+        _webApiLibrarySavedByUri[trimmed] = true;
+        return true;
+      },
+      onSuccess: (saved) {
+        if (saved != null) {
+          log(
+            saved
+                ? 'Saved $trimmed via PUT /v1/me/library'
+                : 'Removed $trimmed via DELETE /v1/me/library',
             severity: LogSeverity.success,
           );
           _safeNotify();
