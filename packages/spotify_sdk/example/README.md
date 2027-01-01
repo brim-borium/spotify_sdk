@@ -1,6 +1,7 @@
 # `spotify_sdk` example app
 
-Interactive Flutter demo app for `spotify_sdk` v5.0.0 across Android, iOS, and Web.
+Interactive Flutter demo app for `spotify_sdk` and `spotify_sdk_web_api` across
+Android, iOS, and Web.
 
 ## What is included
 
@@ -8,6 +9,7 @@ Interactive Flutter demo app for `spotify_sdk` v5.0.0 across Android, iOS, and W
 - App Remote connection with opt-in `ReconnectPolicy`, runtime toggling via `configureReconnectPolicy`, and live `SpotifyConnectionState` badges (`connecting`, `connected`, `reconnecting`, `disconnected`).
 - Playback and library controls (play, pause, resume, queue, skip, seek, shuffle, repeat, podcast speed, and library save/remove).
 - Spotify Connect controls (`getAvailableDevices`, `transferPlayback`, `getVolume`, `setVolume`, `getQueue`, and Web `setName`).
+- **Web API Explorer (`SpotifyPersonalWebApi`)** sharing `SpotifySdk.accessTokenProvider` with zero duplicate OAuth prompts: current user profile, paginated playlists (`api.paginate(...)` + Load More), and track search with play/queue actions.
 - Native mobile `ContentApi` browsing across all `SpotifyContentType` feeds with breadcrumb back navigation and item playback.
 - Typed `SpotifyException` logging with an in-app error banner and live log console.
 

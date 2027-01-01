@@ -17,6 +17,7 @@ dependencies:
   material_ui: ^1.14.0
   spotify_sdk:
     path: ../
+  spotify_sdk_web_api: ^5.0.0-rc.0
 
 dev_dependencies:
   flutter_test:
