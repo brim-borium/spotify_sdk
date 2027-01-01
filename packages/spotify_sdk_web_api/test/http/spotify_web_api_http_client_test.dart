@@ -1327,6 +1327,141 @@ void main() {
           same(abortCompleter.future),
         );
       });
+
+      test('throws SpotifyAuthenticationException on empty refreshed token and '
+          'propagates async errors on AbortableRequest', () async {
+        final abortCompleter = Completer<void>();
+        final provider = _FakeTokenProvider(
+          ({required forceRefresh}) async => forceRefresh ? '   ' : 'stale_tok',
+        );
+
+        final client = SpotifyWebApiHttpClient(
+          tokenProvider: provider,
+          options: SpotifyWebApiClientOptions(
+            inner: MockClient((_) async => http.Response('Unauthorized', 401)),
+          ),
+        );
+
+        await expectLater(
+          client.send(
+            http.AbortableRequest(
+              'GET',
+              Uri.https('api.spotify.com', '/v1/me'),
+              abortTrigger: abortCompleter.future,
+            ),
+          ),
+          throwsA(
+            isA<SpotifyAuthenticationException>().having(
+              (e) => e.code,
+              'code',
+              'token_refresh_failed',
+            ),
+          ),
+        );
+      });
+
+      test('treats an abortTrigger that completes with an error as an abort '
+          'during pending token fetch', () async {
+        final abortCompleter = Completer<void>();
+        final tokenCompleter = Completer<String>();
+        final client = SpotifyWebApiHttpClient(
+          tokenProvider: _FakeTokenProvider(
+            ({required forceRefresh}) => tokenCompleter.future,
+          ),
+          options: SpotifyWebApiClientOptions(
+            inner: MockClient((_) async => http.Response('{}', 200)),
+          ),
+        );
+
+        final sendFuture = client.send(
+          http.AbortableRequest(
+            'GET',
+            Uri.https('api.spotify.com', '/v1/me'),
+            abortTrigger: abortCompleter.future,
+          ),
+        );
+        abortCompleter.completeError(StateError('aborted with error'));
+
+        await expectLater(
+          sendFuture,
+          throwsA(isA<http.RequestAbortedException>()),
+        );
+      });
+
+      test(
+        'aborts cleanly when abortTrigger completes while draining 401 or 429 '
+        'response bodies',
+        () async {
+          for (final statusCode in const <int>[401, 429]) {
+            final abortCompleter = Completer<void>();
+            var innerAttempts = 0;
+            final client = SpotifyWebApiHttpClient(
+              tokenProvider: _FakeTokenProvider(
+                ({required forceRefresh}) async => 'tok',
+              ),
+              options: SpotifyWebApiClientOptions(
+                inner: MockClient.streaming((request, bodyStream) async {
+                  innerAttempts++;
+                  await bodyStream.drain<void>();
+                  final controller = StreamController<List<int>>();
+                  // Complete abortTrigger while the response body streams in.
+                  scheduleMicrotask(() {
+                    abortCompleter.complete();
+                    controller.add(
+                      utf8.encode('{"error":{"status":$statusCode}}'),
+                    );
+                    unawaited(controller.close());
+                  });
+                  return http.StreamedResponse(controller.stream, statusCode);
+                }),
+              ),
+            );
+
+            await expectLater(
+              client.send(
+                http.AbortableRequest(
+                  'GET',
+                  Uri.https('api.spotify.com', '/v1/me'),
+                  abortTrigger: abortCompleter.future,
+                ),
+              ),
+              throwsA(isA<http.RequestAbortedException>()),
+            );
+            expect(innerAttempts, 1);
+          }
+        },
+      );
+
+      test('aborts before sending when abortTrigger fires right after token '
+          'fetch completes', () async {
+        final abortCompleter = Completer<void>();
+        var innerAttempts = 0;
+        final client = SpotifyWebApiHttpClient(
+          tokenProvider: _FakeTokenProvider(({required forceRefresh}) async {
+            abortCompleter.complete();
+            await Future<void>.delayed(Duration.zero);
+            return 'tok';
+          }),
+          options: SpotifyWebApiClientOptions(
+            inner: MockClient((_) async {
+              innerAttempts++;
+              return http.Response('{}', 200);
+            }),
+          ),
+        );
+
+        await expectLater(
+          client.send(
+            http.AbortableRequest(
+              'GET',
+              Uri.https('api.spotify.com', '/v1/me'),
+              abortTrigger: abortCompleter.future,
+            ),
+          ),
+          throwsA(isA<http.RequestAbortedException>()),
+        );
+        expect(innerAttempts, 0);
+      });
     });
   });
 }

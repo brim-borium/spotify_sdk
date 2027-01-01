@@ -980,14 +980,63 @@ void main() {
       );
 
       final first = await api.categories.getCategories(limit: 1);
-      final categoryIds = await api
-          .paginate(first.categories)
+      final categoryIds = await first.categories
+          .paginate(api.httpClient)
           .all()
           .map((category) => category.id)
           .toList();
       expect(categoryIds, const <String>['pop', 'rock']);
 
       api.close();
+    });
+
+    test('handles double numeric paging fields, non-object JSON responses, and '
+        'SpotifyWebApiHttpClient with throwOnError: false', () async {
+      final page = SpotifyPage<String>.fromJson(const <String, dynamic>{
+        'limit': 2.0,
+        'offset': 0.0,
+        'total': 1.0,
+        'items': <Map<String, dynamic>>[
+          <String, dynamic>{'id': 'one'},
+        ],
+      }, itemFromJson: (json) => json['id'] as String);
+      expect(page.limit, 2);
+      expect(page.offset, 0);
+      expect(page.total, 1);
+
+      final nonObjectClient = MockClient(
+        (_) async => http.Response('["not-an-object"]', 200),
+      );
+      await expectLater(
+        SpotifyPage.fetch<String>(
+          client: nonObjectClient,
+          uri: Uri.https('api.spotify.com', '/v1/me/tracks'),
+          itemFromJson: (json) => json['id'] as String,
+        ),
+        throwsFormatException,
+      );
+
+      final rawModeTransport = SpotifyWebApiHttpClient(
+        tokenProvider: _FakeTokenProvider(),
+        options: SpotifyWebApiClientOptions(
+          throwOnError: false,
+          defaultErrorDomain: SpotifyErrorDomain.image,
+          inner: MockClient(
+            (_) async => http.Response(
+              '{"error":{"status":404,"message":"Missing"}}',
+              404,
+            ),
+          ),
+        ),
+      );
+      await expectLater(
+        SpotifyPage.fetch<String>(
+          client: rawModeTransport,
+          uri: Uri.https('api.spotify.com', '/v1/custom/page'),
+          itemFromJson: (json) => json['id'] as String,
+        ),
+        throwsA(isA<SpotifyImageException>()),
+      );
     });
   });
 }

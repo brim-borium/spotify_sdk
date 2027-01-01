@@ -75,7 +75,7 @@ jobs:
         run: |
           echo "### 📊 Monorepo Code Coverage Report" > coverage_report.md
           echo "" >> coverage_report.md
-          echo "*Note: Auto-generated (\`*.g.dart\`) files are excluded from coverage statistics.*" >> coverage_report.md
+          echo "*Note: Auto-generated (\`*.g.dart\` and \`lib/src/generated/\`) files are excluded from coverage statistics.*" >> coverage_report.md
           echo "" >> coverage_report.md
           echo "| Package | Coverage % | Hit / Total Lines | Status |" >> coverage_report.md
           echo "| :--- | :---: | :---: | :---: |" >> coverage_report.md
@@ -85,8 +85,8 @@ jobs:
             lcov_file="$pkg/coverage/lcov.info"
             pkg_name=$(basename "$pkg")
             if [ -f "$lcov_file" ]; then
-              # Filter out *.g.dart generated files from lcov report
-              awk '/^SF:.*\.g\.dart$/{skip=1} /^end_of_record$/{if(skip){skip=0;next}} !skip' "$lcov_file" > "$lcov_file.tmp" && mv "$lcov_file.tmp" "$lcov_file"
+              # Filter out *.g.dart and lib/src/generated/ auto-generated files from lcov report
+              awk '/^SF:.*\.g\.dart$/ || /^SF:.*\/lib\/src\/generated\//{skip=1} /^end_of_record$/{if(skip){skip=0;next}} !skip' "$lcov_file" > "$lcov_file.tmp" && mv "$lcov_file.tmp" "$lcov_file"
 
               stats=$(awk -F: '/^LF:/ {lines += $2} /^LH:/ {hit += $2} END {if (lines > 0) printf "%.1f%%|%d/%d", (hit/lines)*100, hit, lines; else print "N/A|0/0"}' "$lcov_file")
               pct=$(echo "$stats" | cut -d'|' -f1)
