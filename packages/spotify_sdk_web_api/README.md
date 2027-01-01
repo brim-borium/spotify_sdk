@@ -131,8 +131,10 @@ See the runnable example at [spotify_sdk_web_api_example.dart](https://github.co
 ```dart
 final httpClient = SpotifyWebApiHttpClient(
   tokenProvider: SpotifySdk.accessTokenProvider,
-  maxRateLimitRetries: 3,
-  maxRetryWait: const Duration(seconds: 30),
+  options: const SpotifyWebApiClientOptions(
+    maxRateLimitRetries: 3,
+    maxRetryWait: Duration(seconds: 30),
+  ),
 );
 
 final api = SpotifyPersonalWebApi.withClient(httpClient);
@@ -167,8 +169,8 @@ import 'package:spotify_sdk_web_api/library.dart';
 import 'package:spotify_sdk_web_api/player.dart';
 
 final client = SpotifyWebApiHttpClient(tokenProvider: tokenProvider);
-final player = PlayerApi(client, baseUrl: SpotifyWebApiHttpClient.defaultBaseUri);
-final library = LibraryApi(client, baseUrl: SpotifyWebApiHttpClient.defaultBaseUri);
+final player = PlayerApi(client);
+final library = LibraryApi(client);
 
 await player.pauseAUsersPlayback();
 await library.saveLibraryItems(uris: 'spotify:track:58kNJana4w5BIjlZE2wq5m');
@@ -187,8 +189,10 @@ Future<Map<String, dynamic>> fetchCurrentUserRaw(
 ) async {
   final client = SpotifyWebApiHttpClient(
     tokenProvider: tokenProvider,
-    maxRateLimitRetries: 3,
-    maxRetryWait: const Duration(seconds: 30),
+    options: const SpotifyWebApiClientOptions(
+      maxRateLimitRetries: 3,
+      maxRetryWait: Duration(seconds: 30),
+    ),
   );
   try {
     final response = await client.get(Uri.https('api.spotify.com', '/v1/me'));
@@ -211,7 +215,9 @@ import 'package:spotify_sdk_web_api/transport.dart';
 
 final transport = SpotifyWebApiHttpClient(
   tokenProvider: SpotifySdk.accessTokenProvider,
-  throwOnError: false, // Let package:spotify parse non-401/429 HTTP errors.
+  options: const SpotifyWebApiClientOptions(
+    throwOnError: false, // Let package:spotify parse non-401/429 HTTP errors.
+  ),
 );
 final spotify = community_spotify.SpotifyApi.fromClient(
   oauth2.Client(

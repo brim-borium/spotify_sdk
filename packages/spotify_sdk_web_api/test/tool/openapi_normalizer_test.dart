@@ -5,6 +5,9 @@ import '../../tool/src/client_post_processor.dart';
 import '../../tool/src/modular_barrel_generator.dart';
 import '../../tool/src/openapi_normalizer.dart';
 
+const String _httpClientImportUri =
+    'package:spotify_sdk_web_api/src/http/spotify_web_api_http_client.dart';
+
 void main() {
   group('normalizeSpotifyOpenApi', () {
     test(
@@ -214,9 +217,20 @@ void main() {
   });
 
   group('postProcessClientCode & injectLintIgnoreHeader', () {
-    test('relaxes void 200/204 checks and guards empty 200 JSON bodies', () {
+    test('defaults baseUrl to SpotifyWebApiHttpClient.defaultBaseUri, relaxes '
+        'void 200/204 checks, and guards empty 200 JSON bodies', () {
       const generated = r'''
+import 'dart:convert' as convert;
+
+import 'package:http/http.dart' as http;
+
 class PlayerClient {
+  PlayerClient(this._transport, {required this.baseUrl, this.prepareRequest});
+
+  final http.Client _transport;
+
+  final Uri baseUrl;
+
   Future<void> pause() async {
     if (!(_status == 204)) {
       await response.stream.listen(null).cancel();
@@ -239,8 +253,21 @@ class PlayerClient {
 ''';
 
       final processed = postProcessClientCode(generated);
+      expect(processed, contains("import '$_httpClientImportUri'"));
+      expect(
+        processed,
+        contains(
+          'PlayerClient(this._transport, {Uri? baseUrl, '
+          'this.prepareRequest})\n'
+          '      : baseUrl = baseUrl ?? '
+          'SpotifyWebApiHttpClient.defaultBaseUri;',
+        ),
+      );
+      expect(processed, isNot(contains('required this.baseUrl')));
       expect(processed, contains('if (!(_status == 200 || _status == 204))'));
       expect(processed, contains('if (text.trim().isEmpty) {'));
+      // Verify idempotency when run twice.
+      expect(postProcessClientCode(processed), equals(processed));
       expect(
         injectLintIgnoreHeader(processed),
         startsWith('// GENERATED CODE - DO NOT MODIFY BY HAND'),

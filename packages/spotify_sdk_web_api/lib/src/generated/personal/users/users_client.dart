@@ -5,6 +5,8 @@
 import 'dart:convert' as convert;
 
 import 'package:http/http.dart' as http;
+import 'package:spotify_sdk_web_api/src/http/spotify_web_api_http_client.dart'
+    show SpotifyWebApiHttpClient;
 
 import '../http_request_options.dart';
 import 'models/get_followed_response200.dart'
@@ -20,7 +22,8 @@ import 'models/get_users_top_artists_and_tracks_type.dart'
 import 'models/private_user_object.dart' as models show PrivateUserObject;
 
 class UsersClient {
-  UsersClient(this._transport, {required this.baseUrl, this.prepareRequest});
+  UsersClient(this._transport, {Uri? baseUrl, this.prepareRequest})
+    : baseUrl = baseUrl ?? SpotifyWebApiHttpClient.defaultBaseUri;
 
   final http.Client _transport;
 

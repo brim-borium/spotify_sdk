@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:spotify_sdk_auth/spotify_sdk_auth.dart';
-import 'package:spotify_sdk_web_api/spotify_sdk_web_api.dart';
+import 'package:spotify_sdk_web_api/player.dart';
 import 'package:test/test.dart';
 
 class _FakeTokenProvider implements SpotifyAccessTokenProvider {
@@ -48,24 +48,58 @@ void main() {
       expect(
         () => SpotifyWebApiHttpClient(
           tokenProvider: provider,
-          maxRateLimitRetries: -1,
+          options: const SpotifyWebApiClientOptions(maxRateLimitRetries: -1),
         ),
         throwsRangeError,
       );
       expect(
         () => SpotifyWebApiHttpClient(
           tokenProvider: provider,
-          maxRetryWait: const Duration(seconds: -1),
+          options: const SpotifyWebApiClientOptions(
+            maxRetryWait: Duration(seconds: -1),
+          ),
         ),
         throwsArgumentError,
       );
       expect(
         () => SpotifyWebApiHttpClient(
           tokenProvider: provider,
-          defaultRateLimitDelay: const Duration(milliseconds: -1),
+          options: const SpotifyWebApiClientOptions(
+            defaultRateLimitDelay: Duration(milliseconds: -1),
+          ),
         ),
         throwsArgumentError,
       );
+    });
+
+    test('exposes unified SpotifyWebApiClientOptions properties', () {
+      final provider = _FakeTokenProvider(({required forceRefresh}) async {
+        return 'tok';
+      });
+      SpotifyErrorDomain customResolver(Uri uri) => SpotifyErrorDomain.library;
+      final options = SpotifyWebApiClientOptions(
+        maxRateLimitRetries: 5,
+        maxRetryWait: const Duration(seconds: 12),
+        defaultRateLimitDelay: const Duration(milliseconds: 500),
+        defaultErrorDomain: SpotifyErrorDomain.playback,
+        errorDomainResolver: customResolver,
+        throwOnError: false,
+      );
+
+      final client = SpotifyWebApiHttpClient(
+        tokenProvider: provider,
+        options: options,
+      );
+
+      expect(client.options, same(options));
+      expect(client.maxRateLimitRetries, 5);
+      expect(client.maxRetryWait, const Duration(seconds: 12));
+      expect(client.defaultRateLimitDelay, const Duration(milliseconds: 500));
+      expect(client.defaultErrorDomain, SpotifyErrorDomain.playback);
+      expect(client.errorDomainResolver, same(customResolver));
+      expect(client.throwOnError, isFalse);
+
+      client.close();
     });
 
     test(
@@ -83,7 +117,7 @@ void main() {
 
         final client = SpotifyWebApiHttpClient(
           tokenProvider: provider,
-          inner: mockClient,
+          options: SpotifyWebApiClientOptions(inner: mockClient),
         );
 
         final response = await client.put(
@@ -123,7 +157,9 @@ void main() {
       });
       final client = SpotifyWebApiHttpClient(
         tokenProvider: provider,
-        inner: MockClient((_) async => http.Response('', 204)),
+        options: SpotifyWebApiClientOptions(
+          inner: MockClient((_) async => http.Response('', 204)),
+        ),
       );
 
       final response = await client.put(
@@ -161,7 +197,7 @@ void main() {
 
           final client = SpotifyWebApiHttpClient(
             tokenProvider: provider,
-            inner: mockClient,
+            options: SpotifyWebApiClientOptions(inner: mockClient),
           );
 
           final response = await client.post(
@@ -199,7 +235,7 @@ void main() {
 
         final client = SpotifyWebApiHttpClient(
           tokenProvider: provider,
-          inner: mockClient,
+          options: SpotifyWebApiClientOptions(inner: mockClient),
         );
 
         await expectLater(
@@ -239,7 +275,7 @@ void main() {
 
           final client = SpotifyWebApiHttpClient(
             tokenProvider: provider,
-            inner: mockClient,
+            options: SpotifyWebApiClientOptions(inner: mockClient),
           );
 
           await expectLater(
@@ -270,7 +306,9 @@ void main() {
 
         final client = SpotifyWebApiHttpClient(
           tokenProvider: provider,
-          inner: MockClient((_) async => http.Response('Unauthorized', 401)),
+          options: SpotifyWebApiClientOptions(
+            inner: MockClient((_) async => http.Response('Unauthorized', 401)),
+          ),
         );
 
         await expectLater(
@@ -292,7 +330,9 @@ void main() {
 
           final client = SpotifyWebApiHttpClient(
             tokenProvider: provider,
-            inner: MockClient((_) async => http.Response('{}', 200)),
+            options: SpotifyWebApiClientOptions(
+              inner: MockClient((_) async => http.Response('{}', 200)),
+            ),
           );
 
           await expectLater(
@@ -358,7 +398,7 @@ void main() {
 
           final client = SpotifyWebApiHttpClient(
             tokenProvider: authClient,
-            inner: apiHttpClient,
+            options: SpotifyWebApiClientOptions(inner: apiHttpClient),
           );
 
           final responses = await Future.wait<http.Response>(
@@ -389,15 +429,17 @@ void main() {
 
         final client = SpotifyWebApiHttpClient(
           tokenProvider: provider,
-          inner: MockClient((request) async {
-            if (request.headers['Authorization'] == 'Bearer stale_token') {
-              return http.Response(
-                '{"error":{"status":401,"message":"Token expired"}}',
-                401,
-              );
-            }
-            return http.Response('{"ok":true}', 200);
-          }),
+          options: SpotifyWebApiClientOptions(
+            inner: MockClient((request) async {
+              if (request.headers['Authorization'] == 'Bearer stale_token') {
+                return http.Response(
+                  '{"error":{"status":401,"message":"Token expired"}}',
+                  401,
+                );
+              }
+              return http.Response('{"ok":true}', 200);
+            }),
+          ),
         );
 
         final responses = await Future.wait<http.Response>(
@@ -429,30 +471,32 @@ void main() {
 
         final client = SpotifyWebApiHttpClient(
           tokenProvider: provider,
-          inner: MockClient((request) async {
-            final auth = request.headers['Authorization'];
-            if (request.url.path == '/v1/slow' &&
-                auth == 'Bearer stale_token') {
-              // Hold Request B's 401 until Request A has already refreshed
-              // and succeeded with fresh_token.
-              await slow401Gate.future;
-              return http.Response(
-                '{"error":{"status":401,"message":"Token expired"}}',
-                401,
-              );
-            }
-            if (auth == 'Bearer stale_token') {
-              return http.Response(
-                '{"error":{"status":401,"message":"Token expired"}}',
-                401,
-              );
-            }
-            if (request.url.path == '/v1/fast' &&
-                !fastRefreshedGate.isCompleted) {
-              fastRefreshedGate.complete();
-            }
-            return http.Response('{"ok":true}', 200);
-          }),
+          options: SpotifyWebApiClientOptions(
+            inner: MockClient((request) async {
+              final auth = request.headers['Authorization'];
+              if (request.url.path == '/v1/slow' &&
+                  auth == 'Bearer stale_token') {
+                // Hold Request B's 401 until Request A has already refreshed
+                // and succeeded with fresh_token.
+                await slow401Gate.future;
+                return http.Response(
+                  '{"error":{"status":401,"message":"Token expired"}}',
+                  401,
+                );
+              }
+              if (auth == 'Bearer stale_token') {
+                return http.Response(
+                  '{"error":{"status":401,"message":"Token expired"}}',
+                  401,
+                );
+              }
+              if (request.url.path == '/v1/fast' &&
+                  !fastRefreshedGate.isCompleted) {
+                fastRefreshedGate.complete();
+              }
+              return http.Response('{"ok":true}', 200);
+            }),
+          ),
         );
 
         final slowFuture = client.get(Uri.https('api.spotify.com', '/v1/slow'));
@@ -481,14 +525,17 @@ void main() {
           var attempts = 0;
           final client = SpotifyWebApiHttpClient(
             tokenProvider: provider,
-            throwOnError: false,
-            inner: MockClient((_) async {
-              attempts++;
-              return http.Response(
-                '{"error":{"status":401,"message":"The access token expired"}}',
-                401,
-              );
-            }),
+            options: SpotifyWebApiClientOptions(
+              throwOnError: false,
+              inner: MockClient((_) async {
+                attempts++;
+                return http.Response(
+                  '{"error":{"status":401,'
+                  '"message":"The access token expired"}}',
+                  401,
+                );
+              }),
+            ),
           );
 
           await expectLater(
@@ -521,13 +568,15 @@ void main() {
         var attempts = 0;
         final client = SpotifyWebApiHttpClient(
           tokenProvider: provider,
-          inner: MockClient((_) async {
-            attempts++;
-            return http.Response(
-              '{"error":{"status":401,"message":"The access token expired"}}',
-              401,
-            );
-          }),
+          options: SpotifyWebApiClientOptions(
+            inner: MockClient((_) async {
+              attempts++;
+              return http.Response(
+                '{"error":{"status":401,"message":"The access token expired"}}',
+                401,
+              );
+            }),
+          ),
         );
 
         final results = await Future.wait<Object>(<Future<Object>>[
@@ -560,20 +609,22 @@ void main() {
 
         final client = SpotifyWebApiHttpClient(
           tokenProvider: provider,
-          inner: MockClient((request) async {
-            attempts++;
-            if (attempts <= 2) {
-              return http.Response(
-                '{"error":{"status":429,"message":"Rate limited"}}',
-                429,
-                headers: <String, String>{'Retry-After': '$attempts'},
-              );
-            }
-            return http.Response('{"ok":true}', 200);
-          }),
-          delay: (duration) async {
-            delays.add(duration);
-          },
+          options: SpotifyWebApiClientOptions(
+            inner: MockClient((request) async {
+              attempts++;
+              if (attempts <= 2) {
+                return http.Response(
+                  '{"error":{"status":429,"message":"Rate limited"}}',
+                  429,
+                  headers: <String, String>{'Retry-After': '$attempts'},
+                );
+              }
+              return http.Response('{"ok":true}', 200);
+            }),
+            delay: (duration) async {
+              delays.add(duration);
+            },
+          ),
         );
 
         final response = await client.get(
@@ -599,17 +650,19 @@ void main() {
 
           final client = SpotifyWebApiHttpClient(
             tokenProvider: provider,
-            defaultRateLimitDelay: const Duration(milliseconds: 250),
-            inner: MockClient((_) async {
-              attempts++;
-              if (attempts == 1) {
-                return http.Response('Too Many Requests', 429);
-              }
-              return http.Response('{"ok":true}', 200);
-            }),
-            delay: (duration) async {
-              delays.add(duration);
-            },
+            options: SpotifyWebApiClientOptions(
+              defaultRateLimitDelay: const Duration(milliseconds: 250),
+              inner: MockClient((_) async {
+                attempts++;
+                if (attempts == 1) {
+                  return http.Response('Too Many Requests', 429);
+                }
+                return http.Response('{"ok":true}', 200);
+              }),
+              delay: (duration) async {
+                delays.add(duration);
+              },
+            ),
           );
 
           final response = await client.get(
@@ -631,18 +684,20 @@ void main() {
 
           final client = SpotifyWebApiHttpClient(
             tokenProvider: provider,
-            maxRateLimitRetries: 2,
-            inner: MockClient((_) async {
-              attempts++;
-              return http.Response(
-                '{"error":{"status":429,"message":"Slow down"}}',
-                429,
-                headers: const <String, String>{'retry-after': '1'},
-              );
-            }),
-            delay: (duration) async {
-              delays.add(duration);
-            },
+            options: SpotifyWebApiClientOptions(
+              maxRateLimitRetries: 2,
+              inner: MockClient((_) async {
+                attempts++;
+                return http.Response(
+                  '{"error":{"status":429,"message":"Slow down"}}',
+                  429,
+                  headers: const <String, String>{'retry-after': '1'},
+                );
+              }),
+              delay: (duration) async {
+                delays.add(duration);
+              },
+            ),
           );
 
           await expectLater(
@@ -675,17 +730,19 @@ void main() {
 
         final client = SpotifyWebApiHttpClient(
           tokenProvider: provider,
-          maxRetryWait: const Duration(seconds: 5),
-          inner: MockClient(
-            (_) async => http.Response(
-              '{"error":{"status":429,"message":"Too many requests"}}',
-              429,
-              headers: const <String, String>{'Retry-After': '60'},
+          options: SpotifyWebApiClientOptions(
+            maxRetryWait: const Duration(seconds: 5),
+            inner: MockClient(
+              (_) async => http.Response(
+                '{"error":{"status":429,"message":"Too many requests"}}',
+                429,
+                headers: const <String, String>{'Retry-After': '60'},
+              ),
             ),
+            delay: (duration) async {
+              delays.add(duration);
+            },
           ),
-          delay: (duration) async {
-            delays.add(duration);
-          },
         );
 
         await expectLater(
@@ -712,23 +769,25 @@ void main() {
 
         final client = SpotifyWebApiHttpClient(
           tokenProvider: provider,
-          inner: MockClient((_) async {
-            attempts++;
-            return http.Response(
-              jsonEncode(const <String, dynamic>{
-                'error': <String, dynamic>{
-                  'status': 429,
-                  'message': 'Rolling quota exhausted',
-                  'reason': 'QUOTA_EXCEEDED',
-                },
-              }),
-              429,
-              headers: const <String, String>{'Retry-After': '1'},
-            );
-          }),
-          delay: (duration) async {
-            delays.add(duration);
-          },
+          options: SpotifyWebApiClientOptions(
+            inner: MockClient((_) async {
+              attempts++;
+              return http.Response(
+                jsonEncode(const <String, dynamic>{
+                  'error': <String, dynamic>{
+                    'status': 429,
+                    'message': 'Rolling quota exhausted',
+                    'reason': 'QUOTA_EXCEEDED',
+                  },
+                }),
+                429,
+                headers: const <String, String>{'Retry-After': '1'},
+              );
+            }),
+            delay: (duration) async {
+              delays.add(duration);
+            },
+          ),
         );
 
         await expectLater(
@@ -757,27 +816,29 @@ void main() {
 
         final client = SpotifyWebApiHttpClient(
           tokenProvider: provider,
-          inner: MockClient((request) async {
-            attempts++;
-            if (attempts == 1) {
-              return http.Response(
-                '{"error":{"status":429,"message":"Burst limit"}}',
-                429,
-                headers: const <String, String>{'Retry-After': '2'},
-              );
-            }
-            if (attempts == 2) {
-              return http.Response(
-                '{"error":{"status":401,"message":"Expired during wait"}}',
-                401,
-              );
-            }
-            expect(request.headers['Authorization'], 'Bearer refreshed_tok');
-            return http.Response('{"recovered":true}', 200);
-          }),
-          delay: (duration) async {
-            delays.add(duration);
-          },
+          options: SpotifyWebApiClientOptions(
+            inner: MockClient((request) async {
+              attempts++;
+              if (attempts == 1) {
+                return http.Response(
+                  '{"error":{"status":429,"message":"Burst limit"}}',
+                  429,
+                  headers: const <String, String>{'Retry-After': '2'},
+                );
+              }
+              if (attempts == 2) {
+                return http.Response(
+                  '{"error":{"status":401,"message":"Expired during wait"}}',
+                  401,
+                );
+              }
+              expect(request.headers['Authorization'], 'Bearer refreshed_tok');
+              return http.Response('{"recovered":true}', 200);
+            }),
+            delay: (duration) async {
+              delays.add(duration);
+            },
+          ),
         );
 
         final response = await client.get(
@@ -792,7 +853,7 @@ void main() {
 
     group('HTTP error mapping & ownership', () {
       test(
-        'reuses SpotifyException.fromHttpResponse for 403 and domain errors',
+        'infers connection, playback, library, and general domains by default',
         () async {
           final provider = _FakeTokenProvider(({required forceRefresh}) async {
             return 'tok';
@@ -800,6 +861,89 @@ void main() {
 
           final client = SpotifyWebApiHttpClient(
             tokenProvider: provider,
+            options: SpotifyWebApiClientOptions(
+              inner: MockClient((request) async {
+                return http.Response(
+                  '{"error":{"status":404,"message":"Not found"}}',
+                  404,
+                );
+              }),
+            ),
+          );
+
+          await expectLater(
+            client.get(Uri.https('api.spotify.com', '/v1/me/player')),
+            throwsA(isA<SpotifyConnectionException>()),
+          );
+          await expectLater(
+            client.get(Uri.https('api.spotify.com', '/v1/me/player/devices')),
+            throwsA(isA<SpotifyConnectionException>()),
+          );
+          await expectLater(
+            client.put(Uri.https('api.spotify.com', '/v1/me/player/volume')),
+            throwsA(isA<SpotifyPlaybackException>()),
+          );
+          await expectLater(
+            client.get(Uri.https('api.spotify.com', '/v1/me/player/queue')),
+            throwsA(isA<SpotifyPlaybackException>()),
+          );
+          await expectLater(
+            client.put(Uri.https('api.spotify.com', '/v1/me/library')),
+            throwsA(isA<SpotifyLibraryException>()),
+          );
+          await expectLater(
+            client.get(Uri.https('api.spotify.com', '/v1/me/library/contains')),
+            throwsA(isA<SpotifyLibraryException>()),
+          );
+          await expectLater(
+            client.get(Uri.https('api.spotify.com', '/v1/me')),
+            throwsA(isA<SpotifyGeneralException>()),
+          );
+        },
+      );
+
+      test('respects defaultErrorDomain for unmatched paths while keeping '
+          'path-based inference for player and library routes', () async {
+        final provider = _FakeTokenProvider(({required forceRefresh}) async {
+          return 'tok';
+        });
+
+        final client = SpotifyWebApiHttpClient(
+          tokenProvider: provider,
+          options: SpotifyWebApiClientOptions(
+            defaultErrorDomain: SpotifyErrorDomain.image,
+            inner: MockClient(
+              (_) async => http.Response(
+                '{"error":{"status":404,"message":"Missing"}}',
+                404,
+              ),
+            ),
+          ),
+        );
+
+        await expectLater(
+          client.get(Uri.https('api.spotify.com', '/v1/tracks/missing')),
+          throwsA(isA<SpotifyImageException>()),
+        );
+        await expectLater(
+          client.get(Uri.https('api.spotify.com', '/v1/me/player/devices')),
+          throwsA(isA<SpotifyConnectionException>()),
+        );
+        await expectLater(
+          client.get(Uri.https('api.spotify.com', '/v1/me/library/contains')),
+          throwsA(isA<SpotifyLibraryException>()),
+        );
+      });
+
+      test('reuses SpotifyException.fromHttpResponse for 403 and custom '
+          'errorDomainResolver overrides', () async {
+        final provider = _FakeTokenProvider(({required forceRefresh}) async {
+          return 'tok';
+        });
+
+        final client = SpotifyWebApiHttpClient(
+          tokenProvider: provider,
+          options: SpotifyWebApiClientOptions(
             errorDomainResolver: (uri) => uri.path.contains('/library')
                 ? SpotifyErrorDomain.library
                 : SpotifyErrorDomain.playback,
@@ -839,32 +983,32 @@ void main() {
                 404,
               );
             }),
-          );
+          ),
+        );
 
-          await expectLater(
-            client.put(Uri.https('api.spotify.com', '/v1/me/player/play')),
-            throwsA(isA<SpotifyPremiumRequiredException>()),
-          );
-          await expectLater(
-            client.put(Uri.https('api.spotify.com', '/v1/me/player/volume')),
-            throwsA(
-              isA<SpotifyPlaybackException>().having(
-                (e) => e.code,
-                'code',
-                'VOLUME_CONTROL_DISALLOW',
-              ),
+        await expectLater(
+          client.put(Uri.https('api.spotify.com', '/v1/me/player/play')),
+          throwsA(isA<SpotifyPremiumRequiredException>()),
+        );
+        await expectLater(
+          client.put(Uri.https('api.spotify.com', '/v1/me/player/volume')),
+          throwsA(
+            isA<SpotifyPlaybackException>().having(
+              (e) => e.code,
+              'code',
+              'VOLUME_CONTROL_DISALLOW',
             ),
-          );
-          await expectLater(
-            client.put(Uri.https('api.spotify.com', '/v1/me/library')),
-            throwsA(isA<SpotifyLibraryException>()),
-          );
-          await expectLater(
-            client.get(Uri.https('api.spotify.com', '/v1/me/player/queue')),
-            throwsA(isA<SpotifyPlaybackException>()),
-          );
-        },
-      );
+          ),
+        );
+        await expectLater(
+          client.put(Uri.https('api.spotify.com', '/v1/me/library')),
+          throwsA(isA<SpotifyLibraryException>()),
+        );
+        await expectLater(
+          client.get(Uri.https('api.spotify.com', '/v1/me/player/devices')),
+          throwsA(isA<SpotifyPlaybackException>()),
+        );
+      });
 
       test(
         'returns raw non-429 error response when throwOnError is false',
@@ -875,8 +1019,10 @@ void main() {
 
           final client = SpotifyWebApiHttpClient(
             tokenProvider: provider,
-            throwOnError: false,
-            inner: MockClient((_) async => http.Response('Not found', 404)),
+            options: SpotifyWebApiClientOptions(
+              throwOnError: false,
+              inner: MockClient((_) async => http.Response('Not found', 404)),
+            ),
           );
 
           final response = await client.get(
@@ -897,7 +1043,7 @@ void main() {
 
         SpotifyWebApiHttpClient(
           tokenProvider: provider,
-          inner: tracking,
+          options: SpotifyWebApiClientOptions(inner: tracking),
         ).close();
 
         expect(tracking.closed, isFalse);
@@ -910,6 +1056,276 @@ void main() {
 
         final client = SpotifyWebApiHttpClient(tokenProvider: provider);
         expect(client.close, returnsNormally);
+      });
+    });
+
+    group('AbortableRequest cancellation', () {
+      test('preserves AbortableRequest and abortTrigger on initial send, 401 '
+          'refresh retry, and 429 backoff retry', () async {
+        final abortCompleter = Completer<void>();
+        final provider = _FakeTokenProvider(({required forceRefresh}) async {
+          return forceRefresh ? 'fresh_tok' : 'stale_tok';
+        });
+
+        final seenRequests = <http.BaseRequest>[];
+        final delays = <Duration>[];
+        var attempts = 0;
+
+        final inner = MockClient.streaming((request, bodyStream) async {
+          seenRequests.add(request);
+          await bodyStream.drain<void>();
+          attempts++;
+          if (attempts == 1) {
+            return http.StreamedResponse(
+              http.ByteStream.fromBytes(
+                utf8.encode('{"error":{"status":401,"message":"Expired"}}'),
+              ),
+              401,
+            );
+          }
+          if (attempts == 2) {
+            return http.StreamedResponse(
+              http.ByteStream.fromBytes(
+                utf8.encode('{"error":{"status":429,"message":"Limited"}}'),
+              ),
+              429,
+              headers: const <String, String>{'Retry-After': '1'},
+            );
+          }
+          return http.StreamedResponse(
+            http.ByteStream.fromBytes(utf8.encode('{"ok":true}')),
+            200,
+          );
+        });
+
+        final client = SpotifyWebApiHttpClient(
+          tokenProvider: provider,
+          options: SpotifyWebApiClientOptions(
+            inner: inner,
+            delay: (duration) async => delays.add(duration),
+          ),
+        );
+
+        final request = http.AbortableRequest(
+          'GET',
+          Uri.https('api.spotify.com', '/v1/me'),
+          abortTrigger: abortCompleter.future,
+        );
+        final response = await client.send(request);
+        expect(response.statusCode, 200);
+        await response.stream.drain<void>();
+
+        expect(seenRequests, hasLength(3));
+        for (final seen in seenRequests) {
+          expect(seen, isA<http.AbortableRequest>());
+          expect(
+            (seen as http.AbortableRequest).abortTrigger,
+            same(abortCompleter.future),
+          );
+        }
+        expect(delays, const <Duration>[Duration(seconds: 1)]);
+      });
+
+      test(
+        'throws RequestAbortedException without calling tokenProvider or inner '
+        'when abortTrigger is already completed',
+        () async {
+          final abortCompleter = Completer<void>()..complete();
+          final provider = _FakeTokenProvider(({required forceRefresh}) async {
+            return 'tok';
+          });
+          var innerCalls = 0;
+
+          final client = SpotifyWebApiHttpClient(
+            tokenProvider: provider,
+            options: SpotifyWebApiClientOptions(
+              inner: MockClient((_) async {
+                innerCalls++;
+                return http.Response('{}', 200);
+              }),
+            ),
+          );
+
+          final uri = Uri.https('api.spotify.com', '/v1/me');
+          await expectLater(
+            client.send(
+              http.AbortableRequest(
+                'GET',
+                uri,
+                abortTrigger: abortCompleter.future,
+              ),
+            ),
+            throwsA(
+              isA<http.RequestAbortedException>().having(
+                (e) => e.uri,
+                'uri',
+                uri,
+              ),
+            ),
+          );
+
+          expect(provider.forceRefreshCalls, isEmpty);
+          expect(innerCalls, 0);
+        },
+      );
+
+      test(
+        'aborts immediately during 429 backoff without waiting or retrying',
+        () async {
+          final abortCompleter = Completer<void>();
+          final backoffStarted = Completer<void>();
+          final neverEndingBackoff = Completer<void>();
+          final provider = _FakeTokenProvider(({required forceRefresh}) async {
+            return 'tok';
+          });
+
+          var attempts = 0;
+          final client = SpotifyWebApiHttpClient(
+            tokenProvider: provider,
+            options: SpotifyWebApiClientOptions(
+              inner: MockClient((_) async {
+                attempts++;
+                return http.Response(
+                  '{"error":{"status":429,"message":"Rate limited"}}',
+                  429,
+                  headers: const <String, String>{'Retry-After': '10'},
+                );
+              }),
+              delay: (_) {
+                backoffStarted.complete();
+                return neverEndingBackoff.future;
+              },
+            ),
+          );
+
+          final uri = Uri.https('api.spotify.com', '/v1/me/player/devices');
+          final sendFuture = client.send(
+            http.AbortableRequest(
+              'GET',
+              uri,
+              abortTrigger: abortCompleter.future,
+            ),
+          );
+
+          await backoffStarted.future;
+          abortCompleter.complete();
+
+          await expectLater(
+            sendFuture,
+            throwsA(
+              isA<http.RequestAbortedException>().having(
+                (e) => e.uri,
+                'uri',
+                uri,
+              ),
+            ),
+          );
+          expect(attempts, 1);
+        },
+      );
+
+      test(
+        'aborts immediately during 401 refresh without cancelling a concurrent '
+        'coalesced request',
+        () async {
+          final abortCompleter = Completer<void>();
+          final refreshStarted = Completer<void>();
+          final releaseRefresh = Completer<String>();
+          var refreshCalls = 0;
+
+          final provider = _FakeTokenProvider(({required forceRefresh}) {
+            if (forceRefresh) {
+              refreshCalls++;
+              refreshStarted.complete();
+              return releaseRefresh.future;
+            }
+            return Future<String>.syncValue('stale_tok');
+          });
+
+          var attemptsForAborted = 0;
+          final client = SpotifyWebApiHttpClient(
+            tokenProvider: provider,
+            options: SpotifyWebApiClientOptions(
+              inner: MockClient((request) async {
+                if (request.url.path == '/v1/aborted') {
+                  attemptsForAborted++;
+                }
+                if (request.headers['Authorization'] == 'Bearer stale_tok') {
+                  return http.Response(
+                    '{"error":{"status":401,"message":"Expired"}}',
+                    401,
+                  );
+                }
+                return http.Response('{"ok":true}', 200);
+              }),
+            ),
+          );
+
+          final abortedUri = Uri.https('api.spotify.com', '/v1/aborted');
+          final abortedFuture = client.send(
+            http.AbortableRequest(
+              'GET',
+              abortedUri,
+              abortTrigger: abortCompleter.future,
+            ),
+          );
+          final siblingFuture = client.get(
+            Uri.https('api.spotify.com', '/v1/sibling'),
+          );
+
+          await refreshStarted.future;
+          abortCompleter.complete();
+
+          await expectLater(
+            abortedFuture,
+            throwsA(
+              isA<http.RequestAbortedException>().having(
+                (e) => e.uri,
+                'uri',
+                abortedUri,
+              ),
+            ),
+          );
+
+          releaseRefresh.complete('fresh_tok');
+          final siblingResponse = await siblingFuture;
+          expect(siblingResponse.statusCode, 200);
+          expect(refreshCalls, 1);
+          expect(attemptsForAborted, 1);
+        },
+      );
+
+      test('forwards abortTrigger from generated PlayerApi calls', () async {
+        final abortCompleter = Completer<void>();
+        final provider = _FakeTokenProvider(({required forceRefresh}) async {
+          return 'tok';
+        });
+
+        http.BaseRequest? seenRequest;
+        final inner = MockClient.streaming((request, bodyStream) async {
+          seenRequest = request;
+          await bodyStream.drain<void>();
+          return http.StreamedResponse(
+            http.ByteStream.fromBytes(utf8.encode('{"devices":[]}')),
+            200,
+          );
+        });
+
+        final client = SpotifyWebApiHttpClient(
+          tokenProvider: provider,
+          options: SpotifyWebApiClientOptions(inner: inner),
+        );
+        final player = PlayerApi(client);
+
+        final response = await player.getAUsersAvailableDevices(
+          abortTrigger: abortCompleter.future,
+        );
+        expect(response?.devices, isEmpty);
+        expect(seenRequest, isA<http.AbortableRequest>());
+        expect(
+          (seenRequest! as http.AbortableRequest).abortTrigger,
+          same(abortCompleter.future),
+        );
       });
     });
   });

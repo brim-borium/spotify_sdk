@@ -5,6 +5,8 @@
 import 'dart:convert' as convert;
 
 import 'package:http/http.dart' as http;
+import 'package:spotify_sdk_web_api/src/http/spotify_web_api_http_client.dart'
+    show SpotifyWebApiHttpClient;
 
 import '../http_request_options.dart';
 import 'models/get_multiple_shows_response200.dart'
@@ -17,7 +19,8 @@ import 'models/paging_show_episodes.dart' as models show PagingShowEpisodes;
 import 'models/show_object.dart' as models show ShowObject;
 
 class ShowsClient {
-  ShowsClient(this._transport, {required this.baseUrl, this.prepareRequest});
+  ShowsClient(this._transport, {Uri? baseUrl, this.prepareRequest})
+    : baseUrl = baseUrl ?? SpotifyWebApiHttpClient.defaultBaseUri;
 
   final http.Client _transport;
 

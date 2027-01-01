@@ -5,6 +5,8 @@
 import 'dart:convert' as convert;
 
 import 'package:http/http.dart' as http;
+import 'package:spotify_sdk_web_api/src/http/spotify_web_api_http_client.dart'
+    show SpotifyWebApiHttpClient;
 
 import '../http_request_options.dart';
 import 'models/search_include_external.dart'
@@ -14,7 +16,8 @@ import 'models/search_response200.dart' as models show SearchResponse200;
 import 'models/search_type_item.dart' as models show SearchTypeItem;
 
 class SearchClient {
-  SearchClient(this._transport, {required this.baseUrl, this.prepareRequest});
+  SearchClient(this._transport, {Uri? baseUrl, this.prepareRequest})
+    : baseUrl = baseUrl ?? SpotifyWebApiHttpClient.defaultBaseUri;
 
   final http.Client _transport;
 
