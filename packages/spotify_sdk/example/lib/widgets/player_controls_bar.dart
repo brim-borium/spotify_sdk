@@ -57,7 +57,7 @@ class _PlayerControlsBarState extends State<PlayerControlsBar> {
                 children: [
                   const CardHeader(
                     icon: Icons.tune_rounded,
-                    iconColor: SpotifyTheme.pastelMint,
+                    iconColor: SpotifyTheme.signalGreen,
                     title: 'Playback Controls & Options',
                   ),
 
@@ -75,16 +75,16 @@ class _PlayerControlsBarState extends State<PlayerControlsBar> {
                           icon: Icon(
                             Icons.shuffle_rounded,
                             color: isShuffling
-                                ? SpotifyTheme.pastelMint
+                                ? SpotifyTheme.signalGreen
                                 : SpotifyTheme.textDarkSecondary,
                           ),
                           label: Text(
-                            isShuffling ? 'Shuffle: ON' : 'Shuffle: OFF',
+                            isShuffling ? 'Shuffle: On' : 'Shuffle: Off',
                           ),
                           style: OutlinedButton.styleFrom(
                             side: BorderSide(
                               color: isShuffling
-                                  ? SpotifyTheme.pastelMint
+                                  ? SpotifyTheme.signalGreen
                                   : SpotifyTheme.borderLight,
                             ),
                           ),
@@ -104,16 +104,21 @@ class _PlayerControlsBarState extends State<PlayerControlsBar> {
                                       ? Icons.repeat_one_rounded
                                       : Icons.repeat_on_rounded),
                             color: repeatMode != SpotifyRepeatMode.off
-                                ? SpotifyTheme.pastelLavender
+                                ? SpotifyTheme.webApiIndigo
                                 : SpotifyTheme.textDarkSecondary,
                           ),
                           label: Text(
-                            'Repeat: ${repeatMode.name.toUpperCase()}',
+                            'Repeat: '
+                            '${switch (repeatMode) {
+                              SpotifyRepeatMode.off => 'Off',
+                              SpotifyRepeatMode.context => 'Context',
+                              SpotifyRepeatMode.track => 'Track',
+                            }}',
                           ),
                           style: OutlinedButton.styleFrom(
                             side: BorderSide(
                               color: repeatMode != SpotifyRepeatMode.off
-                                  ? SpotifyTheme.pastelLavender
+                                  ? SpotifyTheme.webApiIndigo
                                   : SpotifyTheme.borderLight,
                             ),
                           ),
@@ -136,7 +141,7 @@ class _PlayerControlsBarState extends State<PlayerControlsBar> {
                   Slider(
                     value: sliderValue,
                     max: duration > 0 ? duration : 1.0,
-                    activeColor: SpotifyTheme.pastelMint,
+                    activeColor: SpotifyTheme.signalGreen,
                     inactiveColor: SpotifyTheme.backgroundLight,
                     onChangeStart:
                         (widget.controller.isConnected && duration > 0)
@@ -256,7 +261,7 @@ class _PlayerControlsBarState extends State<PlayerControlsBar> {
       onSelected: widget.controller.isConnected
           ? (_) => unawaited(widget.controller.setPodcastPlaybackSpeed(speed))
           : null,
-      selectedColor: SpotifyTheme.pastelLavender.withValues(alpha: 0.3),
+      selectedColor: SpotifyTheme.webApiIndigo.withValues(alpha: 0.3),
       backgroundColor: SpotifyTheme.backgroundLight,
     );
   }

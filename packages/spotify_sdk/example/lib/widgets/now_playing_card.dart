@@ -59,15 +59,13 @@ class _NowPlayingCardState extends State<NowPlayingCard> {
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: SpotifyTheme.pastelLavender.withValues(
-                          alpha: 0.2,
-                        ),
+                        color: SpotifyTheme.webApiIndigo.withValues(alpha: 0.2),
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
                         Icons.music_off_rounded,
                         size: 40,
-                        color: SpotifyTheme.pastelLavender,
+                        color: SpotifyTheme.webApiIndigo,
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -145,12 +143,11 @@ class _NowPlayingCardState extends State<NowPlayingCard> {
                             ),
                             const SizedBox(width: 8),
                             Text(
-                              playerState.isPaused ? 'PAUSED' : 'NOW PLAYING',
+                              playerState.isPaused ? 'Paused' : 'Now playing',
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 1.2,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ],
@@ -162,15 +159,15 @@ class _NowPlayingCardState extends State<NowPlayingCard> {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.3),
+                              color: Colors.white.withValues(alpha: 0.25),
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: const Text(
-                              'PODCAST',
+                              'Podcast',
                               style: TextStyle(
                                 color: Colors.white,
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
@@ -216,7 +213,7 @@ class _NowPlayingCardState extends State<NowPlayingCard> {
                                         height: 24,
                                         child: CircularProgressIndicator(
                                           strokeWidth: 2,
-                                          color: SpotifyTheme.pastelMint,
+                                          color: SpotifyTheme.signalGreen,
                                         ),
                                       ),
                                     );
@@ -247,7 +244,7 @@ class _NowPlayingCardState extends State<NowPlayingCard> {
                                     style: const TextStyle(
                                       fontSize: 14,
                                       fontWeight: FontWeight.w600,
-                                      color: SpotifyTheme.pastelMint,
+                                      color: SpotifyTheme.signalGreen,
                                     ),
                                   ),
                                   const SizedBox(height: 2),
@@ -274,7 +271,7 @@ class _NowPlayingCardState extends State<NowPlayingCard> {
                             LinearProgressIndicator(
                               value: progress,
                               backgroundColor: SpotifyTheme.backgroundLight,
-                              color: SpotifyTheme.pastelMint,
+                              color: SpotifyTheme.signalGreen,
                               minHeight: 6,
                               borderRadius: BorderRadius.circular(3),
                             ),
@@ -284,7 +281,7 @@ class _NowPlayingCardState extends State<NowPlayingCard> {
                               children: [
                                 Text(
                                   _formatDuration(position),
-                                  style: const TextStyle(
+                                  style: SpotifyTheme.tabularStyle.copyWith(
                                     fontSize: 11,
                                     color: SpotifyTheme.textDarkSecondary,
                                     fontWeight: FontWeight.w500,
@@ -292,7 +289,7 @@ class _NowPlayingCardState extends State<NowPlayingCard> {
                                 ),
                                 Text(
                                   _formatDuration(duration),
-                                  style: const TextStyle(
+                                  style: SpotifyTheme.tabularStyle.copyWith(
                                     fontSize: 11,
                                     color: SpotifyTheme.textDarkSecondary,
                                     fontWeight: FontWeight.w500,
@@ -330,7 +327,7 @@ class _NowPlayingCardState extends State<NowPlayingCard> {
                                     : Icons.pause_circle_filled_rounded,
                               ),
                               iconSize: 52,
-                              color: SpotifyTheme.pastelMint,
+                              color: SpotifyTheme.signalGreen,
                             ),
                             IconButton(
                               onPressed: () => unawaited(controller.skipNext()),

@@ -85,7 +85,7 @@ class _LibraryCardState extends State<LibraryCard> {
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                     borderSide: const BorderSide(
-                      color: SpotifyTheme.pastelMint,
+                      color: SpotifyTheme.signalGreen,
                     ),
                   ),
                   prefixIcon: const Icon(
@@ -173,7 +173,7 @@ class _LibraryCardState extends State<LibraryCard> {
                             ? Icons.check_circle_rounded
                             : Icons.info_outline_rounded,
                         color: libraryState.isSaved
-                            ? SpotifyTheme.pastelMint
+                            ? SpotifyTheme.signalGreen
                             : SpotifyTheme.textDarkSecondary,
                         size: 18,
                       ),

@@ -27,22 +27,22 @@ class ConnectionStatusCard extends StatelessWidget {
 
         final (badgeLabel, badgeColor) = switch (state) {
           SpotifyConnectionState.connected => (
-            'CONNECTED',
-            SpotifyTheme.successPastel,
+            'Connected',
+            SpotifyTheme.signalGreen,
           ),
           SpotifyConnectionState.connecting => (
-            'CONNECTING',
-            SpotifyTheme.pastelBlue,
+            'Connecting',
+            SpotifyTheme.infoSky,
           ),
           SpotifyConnectionState.reconnecting => (
             status != null && status.reconnectAttempt > 0
-                ? 'RECONNECTING (#${status.reconnectAttempt})'
-                : 'RECONNECTING',
-            SpotifyTheme.pastelYellow,
+                ? 'Reconnecting (#${status.reconnectAttempt})'
+                : 'Reconnecting',
+            SpotifyTheme.warningAmber,
           ),
           SpotifyConnectionState.disconnected => (
-            'DISCONNECTED',
-            SpotifyTheme.errorPastel,
+            'Disconnected',
+            SpotifyTheme.alertRed,
           ),
         };
 
@@ -64,7 +64,7 @@ class ConnectionStatusCard extends StatelessWidget {
                       children: [
                         Icon(
                           Icons.settings_remote_rounded,
-                          color: SpotifyTheme.pastelBlue,
+                          color: SpotifyTheme.infoSky,
                           size: 20,
                         ),
                         SizedBox(width: 8),
@@ -133,21 +133,21 @@ class ConnectionStatusCard extends StatelessWidget {
                         : Icons.lock_outline_rounded,
                     size: 14,
                     color: hasPkceSession
-                        ? SpotifyTheme.successPastel
+                        ? SpotifyTheme.signalGreen
                         : SpotifyTheme.textDarkSecondary,
                   ),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       hasPkceSession
-                          ? 'PKCE Auth: AUTHORIZED'
-                          : 'PKCE Auth: NOT AUTHORIZED (required for '
-                                'Connect/Volume/Queue)',
+                          ? 'PKCE auth: Authorized'
+                          : 'PKCE auth: Not authorized (required for '
+                                'Connect, volume, queue & Web API)',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                         color: hasPkceSession
-                            ? SpotifyTheme.successPastel
+                            ? SpotifyTheme.signalGreen
                             : SpotifyTheme.textDarkSecondary,
                       ),
                     ),
@@ -180,7 +180,7 @@ class ConnectionStatusCard extends StatelessWidget {
                         icon: const Icon(Icons.cast_connected_rounded),
                         label: const Text('Connect Remote'),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: SpotifyTheme.pastelMint,
+                          backgroundColor: SpotifyTheme.signalGreen,
                         ),
                       ),
                     )
@@ -192,14 +192,12 @@ class ConnectionStatusCard extends StatelessWidget {
                             : () => unawaited(controller.disconnect()),
                         icon: const Icon(
                           Icons.power_settings_new_rounded,
-                          color: SpotifyTheme.errorPastel,
+                          color: SpotifyTheme.alertRed,
                         ),
                         label: const Text('Disconnect'),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: SpotifyTheme.errorPastel,
-                          side: const BorderSide(
-                            color: SpotifyTheme.errorPastel,
-                          ),
+                          foregroundColor: SpotifyTheme.alertRed,
+                          side: const BorderSide(color: SpotifyTheme.alertRed),
                         ),
                       ),
                     ),
@@ -212,7 +210,7 @@ class ConnectionStatusCard extends StatelessWidget {
                                 unawaited(controller.checkIsSpotifyInstalled()),
                       icon: const Icon(
                         Icons.phone_android_rounded,
-                        color: SpotifyTheme.pastelMint,
+                        color: SpotifyTheme.signalGreen,
                       ),
                       label: const Text('Check Installed'),
                     ),
@@ -240,7 +238,7 @@ class ConnectionStatusCard extends StatelessWidget {
                       : () => unawaited(controller.authorize()),
                   icon: const Icon(
                     Icons.key_rounded,
-                    color: SpotifyTheme.pastelLavender,
+                    color: SpotifyTheme.webApiIndigo,
                   ),
                   label: const Text('Authorize PKCE'),
                 ),
@@ -259,7 +257,7 @@ class ConnectionStatusCard extends StatelessWidget {
                             ),
                       icon: const Icon(
                         Icons.refresh_rounded,
-                        color: SpotifyTheme.pastelBlue,
+                        color: SpotifyTheme.infoSky,
                       ),
                       label: const Text('Refresh Token'),
                     ),
@@ -287,7 +285,7 @@ class ConnectionStatusCard extends StatelessWidget {
                             ),
                       icon: const Icon(
                         Icons.logout_rounded,
-                        color: SpotifyTheme.errorPastel,
+                        color: SpotifyTheme.alertRed,
                       ),
                       label: const Text('Clear Auth'),
                     ),
@@ -329,7 +327,7 @@ class ConnectionStatusCard extends StatelessWidget {
                               : () => unawaited(controller.getSwapToken()),
                           icon: const Icon(
                             Icons.swap_horiz_rounded,
-                            color: SpotifyTheme.pastelBlue,
+                            color: SpotifyTheme.infoSky,
                           ),
                           label: const Text('Get Swap Token'),
                         ),
@@ -384,9 +382,9 @@ class ConnectionStatusCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: SpotifyTheme.pastelYellow.withValues(alpha: 0.15),
+                    color: SpotifyTheme.warningAmber.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: SpotifyTheme.pastelYellow),
+                    border: Border.all(color: SpotifyTheme.warningAmber),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -442,7 +440,7 @@ class ConnectionStatusCard extends StatelessWidget {
                           const Icon(
                             Icons.lock_open_rounded,
                             size: 14,
-                            color: SpotifyTheme.pastelMint,
+                            color: SpotifyTheme.signalGreen,
                           ),
                           const SizedBox(width: 6),
                           const Text(
@@ -460,7 +458,7 @@ class ConnectionStatusCard extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w700,
-                                color: SpotifyTheme.successPastel,
+                                color: SpotifyTheme.signalGreen,
                               ),
                             ),
                         ],
