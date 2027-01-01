@@ -8,14 +8,15 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-PACKAGES=(
-  "packages/spotify_sdk_auth"
-  "packages/spotify_sdk_platform_interface"
-  "packages/spotify_sdk_web"
-  "packages/spotify_sdk_android"
-  "packages/spotify_sdk_ios"
-  "packages/spotify_sdk"
-)
+PACKAGES=()
+while IFS= read -r pkg; do
+  [ -n "$pkg" ] && PACKAGES+=("$pkg")
+done < <("$SCRIPT_DIR/list_publishable_packages.sh")
+
+if [ "${#PACKAGES[@]}" -eq 0 ]; then
+  echo "Error: No publishable packages discovered under packages/." >&2
+  exit 1
+fi
 
 BACKUP_DIR="$(mktemp -d)"
 if [ -f "$REPO_ROOT/pubspec.lock" ]; then
@@ -74,11 +75,11 @@ for pkg in "${PACKAGES[@]}"; do
   fi
 
   PROXY_PORT="$(cat "$PORT_FILE")"
-  if [ "$pkg_name" = "spotify_sdk_auth" ]; then
-    (cd "$REPO_ROOT/$pkg" && PUB_HOSTED_URL="http://127.0.0.1:${PROXY_PORT}" dart pub publish --dry-run)
-  else
+  if grep -Eq '^[[:space:]]*sdk:[[:space:]]*flutter[[:space:]]*$' "$REPO_ROOT/$pkg/pubspec.yaml"; then
     (cd "$REPO_ROOT/$pkg" && PUB_HOSTED_URL="http://127.0.0.1:${PROXY_PORT}" flutter pub publish --dry-run)
+  else
+    (cd "$REPO_ROOT/$pkg" && PUB_HOSTED_URL="http://127.0.0.1:${PROXY_PORT}" dart pub publish --dry-run)
   fi
 done
 
-echo "All 6 publishable packages passed publish dry-run validation."
+echo "All ${#PACKAGES[@]} publishable packages passed publish dry-run validation."

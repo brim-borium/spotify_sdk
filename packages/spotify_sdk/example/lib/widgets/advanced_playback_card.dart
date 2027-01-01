@@ -49,7 +49,7 @@ class _AdvancedPlaybackCardState extends State<AdvancedPlaybackCard> {
             children: [
               const CardHeader(
                 icon: Icons.tune_rounded,
-                iconColor: SpotifyTheme.pastelLavender,
+                iconColor: SpotifyTheme.webApiIndigo,
                 title: 'Advanced Playback Controls',
               ),
               const SizedBox(height: 14),
@@ -101,7 +101,7 @@ class _AdvancedPlaybackCardState extends State<AdvancedPlaybackCard> {
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
-                      backgroundColor: SpotifyTheme.pastelLavender,
+                      backgroundColor: SpotifyTheme.webApiIndigo,
                     ),
                     onPressed: widget.controller.isConnected
                         ? () {

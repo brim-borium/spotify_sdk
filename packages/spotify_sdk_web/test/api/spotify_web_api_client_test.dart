@@ -1,3 +1,6 @@
+// Legacy SpotifyWebApiClient compatibility test suite retained until v6.0.0.
+// ignore_for_file: deprecated_member_use_from_same_package
+
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -219,6 +222,7 @@ void main() {
       () async {
         final rateLimitClient = SpotifyWebApiClient(
           tokenProvider: authClient,
+          retryDelay: (_) async {},
           httpClient: MockClient(
             (request) async => http.Response(
               jsonEncode({
@@ -361,6 +365,28 @@ void main() {
       // Owned client closes cleanly without throwing.
       SpotifyWebApiClient().close();
       expect(injectedClient, isNotNull);
+    });
+
+    test('reuses injected connectApiClient transport when provided', () async {
+      final seenPaths = <String>[];
+      final connectClient = SpotifyConnectApiClient(
+        tokenProvider: authClient,
+        httpClient: MockClient((request) async {
+          seenPaths.add('${request.method} ${request.url.path}');
+          return http.Response('', 204);
+        }),
+      );
+
+      final delegated = SpotifyWebApiClient(connectApiClient: connectClient);
+      await delegated.pause(deviceId: 'dev_shared');
+      await delegated.addToLibrary(spotifyUri: 'spotify:track:shared');
+      delegated.close();
+
+      expect(seenPaths, const <String>[
+        'PUT /v1/me/player/pause',
+        'PUT /v1/me/library',
+      ]);
+      connectClient.close();
     });
   });
 }

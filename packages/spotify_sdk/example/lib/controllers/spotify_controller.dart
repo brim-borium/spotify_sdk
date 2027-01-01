@@ -4,15 +4,34 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:logger/logger.dart';
 import 'package:spotify_sdk/spotify_sdk.dart';
+import 'package:spotify_sdk_example/controllers/web_api_controller.dart';
 import 'package:spotify_sdk_example/models/status_log_entry.dart';
+import 'package:spotify_sdk_web_api/spotify_sdk_web_api.dart';
 
-/// State Controller that wraps [SpotifySdk] calls and stream providers.
+/// State Controller that wraps [SpotifySdk] calls, stream providers, and
+/// composes [WebApiController] sharing [SpotifySdk.accessTokenProvider].
 class SpotifyController extends ChangeNotifier {
   /// Creates a [SpotifyController].
-  new() {
+  ///
+  /// Supply [webApiController] or [webApiClient] to inject a custom Web API
+  /// controller or [SpotifyPersonalWebApi] (for example in unit tests).
+  new({WebApiController? webApiController, SpotifyPersonalWebApi? webApiClient})
+    : _ownsWebApiController = webApiController == null {
+    webApi =
+        webApiController ??
+        WebApiController(
+          api: webApiClient,
+          onLog: log,
+          onSpotifyError: _logSpotifyException,
+        );
     _initConnectionLogging();
     _initPlayerStateListening();
   }
+
+  /// Dedicated controller for the Personal-tier `spotify_sdk_web_api`
+  /// playground.
+  late final WebApiController webApi;
+  final bool _ownsWebApiController;
 
   final Logger _logger = Logger(
     printer: PrettyPrinter(methodCount: 0, errorMethodCount: 2),
@@ -21,7 +40,8 @@ class SpotifyController extends ChangeNotifier {
   static const String _defaultScopes =
       'app-remote-control, streaming, user-read-email, user-read-private, '
       'user-read-playback-state, user-modify-playback-state, '
-      'user-read-currently-playing, user-library-read, user-library-modify, '
+      'user-read-currently-playing, user-read-recently-played, user-top-read, '
+      'user-library-read, user-library-modify, '
       'playlist-read-private, playlist-modify-public';
 
   // State Properties
@@ -374,7 +394,7 @@ class SpotifyController extends ChangeNotifier {
           : '';
       log(
         'Quota exceeded while $actionName$wait',
-        detail: e.message,
+        detail: '${e.message} — ${e.guidance}',
         severity: LogSeverity.error,
       );
     } else if (e is SpotifyRateLimitException) {
@@ -601,6 +621,7 @@ class SpotifyController extends ChangeNotifier {
       _hasFetchedDevices = false;
       _volume = null;
       _playbackQueue = null;
+      webApi.clear();
       _lastErrorBanner = null;
       log(
         'Cleared PKCE auth session',
@@ -1194,6 +1215,9 @@ class SpotifyController extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
+    if (_ownsWebApiController) {
+      webApi.dispose();
+    }
     unawaited(_connectionSubscription?.cancel());
     unawaited(_playerStateSubscription?.cancel());
     super.dispose();

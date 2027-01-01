@@ -1,88 +1,104 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Design system and theme definitions for Spotify SDK Example App.
-/// Uses a modern Light Identity with soft pastel accents.
+/// Design system and theme definitions for the Spotify SDK Example workbench.
+///
+/// Uses a high-contrast studio-light palette where color encodes SDK
+/// architecture: [signalGreen] (`#16A34A`) for playback / local IPC,
+/// [webApiIndigo] (`#4F46E5`) for PKCE OAuth and `spotify_sdk_web_api`.
 abstract class SpotifyTheme {
-  // Pastel Palette Colors
-  /// Primary pastel mint green
-  static const Color pastelMint = Color(0xFF52C498);
+  // Studio Workbench Palette
+  /// Primary signal green (playback, active player & local IPC).
+  static const Color signalGreen = Color(0xFF16A34A);
 
-  /// Secondary pastel lavender
-  static const Color pastelLavender = Color(0xFFC39AE7);
+  /// Secondary indigo accent (PKCE OAuth & `spotify_sdk_web_api`).
+  static const Color webApiIndigo = Color(0xFF4F46E5);
 
-  /// Pastel coral accent
-  static const Color pastelCoral = Color(0xFFFFA099);
+  /// Rose accent for saved/liked heart indicators.
+  static const Color accentRose = Color(0xFFE11D48);
 
-  /// Soft sky blue accent
-  static const Color pastelBlue = Color(0xFF8EC5FC);
+  /// Sky-blue accent for diagnostics & refresh actions.
+  static const Color infoSky = Color(0xFF0284C7);
 
-  /// Warm pastel yellow accent
-  static const Color pastelYellow = Color(0xFFFFE082);
+  /// Amber warning accent.
+  static const Color warningAmber = Color(0xFFD97706);
 
-  /// Light background color
-  static const Color backgroundLight = Color(0xFFF7F9FC);
+  /// Alert red for errors and destructive actions.
+  static const Color alertRed = Color(0xFFDC2626);
 
-  /// Surface card background
+  /// Cool studio-paper scaffold canvas.
+  static const Color backgroundLight = Color(0xFFF4F6F5);
+
+  /// Subtle recessed control surface (segmented strips, inset wells).
+  static const Color surfaceRecessed = Color(0xFFECF0EE);
+
+  /// Elevated card surface.
   static const Color surfaceWhite = Color(0xFFFFFFFF);
 
-  /// Subtle border / divider color
-  static const Color borderLight = Color(0xFFE2E8F0);
+  /// Crisp hairline border / divider color.
+  static const Color borderLight = Color(0xFFE2E7E4);
 
-  /// Dark text primary
-  static const Color textDarkPrimary = Color(0xFF1E293B);
+  /// Primary ink.
+  static const Color textDarkPrimary = Color(0xFF111815);
 
-  /// Dark text secondary
-  static const Color textDarkSecondary = Color(0xFF64748B);
+  /// Secondary ink.
+  static const Color textDarkSecondary = Color(0xFF52605A);
 
-  /// Light pastel red for errors
-  static const Color errorPastel = Color(0xFFF87171);
-
-  /// Light pastel green for success
-  static const Color successPastel = Color(0xFF34D399);
-
-  /// Linear gradient for the hero banner card
+  /// Deep studio slate-emerald header gradient for the Now Playing stage.
   static const LinearGradient heroGradient = LinearGradient(
-    colors: [Color(0xFFE0C3FC), Color(0xFF8EC5FC)],
+    colors: [Color(0xFF14251E), Color(0xFF1E3A2F)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
-  /// Returns the configured light pastel [ThemeData].
+  /// Maximum readable content width on wide Web/Desktop viewports.
+  static const double maxContentWidth = 960;
+
+  /// Breakpoint switching between mobile bottom bar and desktop rail.
+  static const double desktopBreakpoint = 840;
+
+  /// Tabular-figures style for durations, percentages, and pagination counts.
+  static const TextStyle tabularStyle = TextStyle(
+    fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+  );
+
+  /// Returns the configured light studio [ThemeData].
   static ThemeData get lightTheme {
     return ThemeData(
       useMaterial3: true,
       scaffoldBackgroundColor: backgroundLight,
       colorScheme: const ColorScheme.light(
-        primary: pastelMint,
-        secondary: pastelLavender,
-        error: errorPastel,
+        primary: signalGreen,
+        secondary: webApiIndigo,
+        error: alertRed,
       ),
       appBarTheme: const AppBarTheme(
-        backgroundColor: backgroundLight,
+        backgroundColor: surfaceWhite,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         iconTheme: IconThemeData(color: textDarkPrimary),
         titleTextStyle: TextStyle(
           color: textDarkPrimary,
-          fontSize: 20,
-          fontWeight: FontWeight.bold,
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.2,
         ),
       ),
       cardTheme: CardThemeData(
         color: surfaceWhite,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(16),
           side: const BorderSide(color: borderLight),
         ),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: backgroundLight,
-        selectedColor: pastelMint.withValues(alpha: 0.2),
-        secondarySelectedColor: pastelLavender.withValues(alpha: 0.2),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        backgroundColor: surfaceWhite,
+        selectedColor: webApiIndigo.withValues(alpha: 0.12),
+        secondarySelectedColor: signalGreen.withValues(alpha: 0.14),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(10),
           side: const BorderSide(color: borderLight),
         ),
         labelStyle: const TextStyle(
@@ -93,36 +109,66 @@ abstract class SpotifyTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: pastelMint,
+          backgroundColor: signalGreen,
           foregroundColor: Colors.white,
           elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: textDarkPrimary,
           side: const BorderSide(color: borderLight),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
           ),
+          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         ),
       ),
       sliderTheme: SliderThemeData(
-        activeTrackColor: pastelMint,
+        activeTrackColor: signalGreen,
         inactiveTrackColor: borderLight,
-        thumbColor: pastelMint,
-        overlayColor: pastelMint.withValues(alpha: 0.2),
+        thumbColor: signalGreen,
+        overlayColor: signalGreen.withValues(alpha: 0.18),
         trackHeight: 4,
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: surfaceWhite,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: signalGreen.withValues(alpha: 0.14),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return TextStyle(
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: selected ? textDarkPrimary : textDarkSecondary,
+          );
+        }),
+      ),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: surfaceWhite,
+        indicatorColor: signalGreen.withValues(alpha: 0.14),
+        selectedIconTheme: const IconThemeData(color: signalGreen),
+        unselectedIconTheme: const IconThemeData(color: textDarkSecondary),
+        selectedLabelTextStyle: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: textDarkPrimary,
+        ),
+        unselectedLabelTextStyle: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+          color: textDarkSecondary,
+        ),
       ),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
         backgroundColor: surfaceWhite,
-        selectedItemColor: pastelMint,
+        selectedItemColor: signalGreen,
         unselectedItemColor: textDarkSecondary,
         type: BottomNavigationBarType.fixed,
         elevation: 8,

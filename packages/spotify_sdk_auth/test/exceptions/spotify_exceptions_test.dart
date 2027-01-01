@@ -112,11 +112,21 @@ void main() {
         headers: {'Retry-After': '2.5'},
       );
       expect(quota, isA<SpotifyQuotaExceededException>());
-      expect(
-        (quota as SpotifyQuotaExceededException).retryAfter,
-        equals(const Duration(milliseconds: 2500)),
-      );
-      expect(quota.toString(), contains('[retryAfter: 2s]'));
+      final quotaEx = quota as SpotifyQuotaExceededException;
+      expect(quotaEx.retryAfter, equals(const Duration(milliseconds: 2500)));
+      expect(quotaEx.message, equals('Quota exceeded'));
+      expect(quotaEx.guidance, contains('Wait 2s before retrying'));
+      expect(quotaEx.guidance, contains('tight retry loops'));
+      expect(quotaEx.toString(), contains('[retryAfter: 2s]'));
+
+      final quotaNoRetryAfter = SpotifyException.fromHttpResponse(
+        statusCode: 429,
+        body: jsonEncode({
+          'error': {'message': 'Quota exceeded', 'reason': 'QUOTA_EXCEEDED'},
+        }),
+      ) as SpotifyQuotaExceededException;
+      expect(quotaNoRetryAfter.message, equals('Quota exceeded'));
+      expect(quotaNoRetryAfter.guidance, contains('Pause polling'));
 
       final rateLimit = SpotifyException.fromHttpResponse(
         statusCode: 429,

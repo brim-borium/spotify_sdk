@@ -1,0 +1,130 @@
+name: OpenAPI Spec Sync
+
+on:
+  schedule:
+    # Weekly Monday at 06:00 UTC to detect Spotify Web API OpenAPI drift
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: openapi-sync
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  sync-openapi:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Setup Workspace
+        uses: ./.github/actions/setup-workspace
+        with:
+          setup-java: 'true'
+          setup-gradle: 'true'
+
+      - name: Fetch Official Spotify OpenAPI Specs
+        run: melos run fetch:web_api_specs
+
+      - name: Regenerate Web API Clients & Models
+        run: melos run generate:web_api
+
+      - name: Detect Schema or Codegen Drift
+        id: drift
+        run: |
+          TRACKED_PATHS=(
+            packages/spotify_sdk_web_api/openapi
+            packages/spotify_sdk_web_api/lib/src/generated
+            packages/spotify_sdk_web_api/lib/player.dart
+            packages/spotify_sdk_web_api/lib/library.dart
+          )
+          if [ -n "$(git status --porcelain -- "${TRACKED_PATHS[@]}")" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git status --short -- "${TRACKED_PATHS[@]}"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No Spotify OpenAPI schema drift detected."
+          fi
+
+      - name: Format Check
+        if: steps.drift.outputs.changed == 'true'
+        run: melos run format
+
+      - name: Static Analysis
+        if: steps.drift.outputs.changed == 'true'
+        run: melos run analyze
+
+      - name: Verify WASM Compilation
+        if: steps.drift.outputs.changed == 'true'
+        run: |
+          cd packages/spotify_sdk_web_api
+          dart compile wasm example/spotify_sdk_web_api_example.dart -o /tmp/spotify_sdk_web_api_example.wasm
+          rm -f /tmp/spotify_sdk_web_api_example.wasm /tmp/spotify_sdk_web_api_example.mjs
+
+      - name: Run Full Test Suite
+        if: steps.drift.outputs.changed == 'true'
+        run: melos run test:all
+
+      - name: Open or Update Drift Pull Request
+        if: steps.drift.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BRANCH="chore/openapi-sync"
+          REMOTE_URL="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B "$BRANCH"
+          git add \
+            packages/spotify_sdk_web_api/openapi \
+            packages/spotify_sdk_web_api/lib/src/generated \
+            packages/spotify_sdk_web_api/lib/player.dart \
+            packages/spotify_sdk_web_api/lib/library.dart
+          git commit -m "chore(web-api): sync Spotify OpenAPI 3.0 specifications and generated clients"
+
+          REMOTE_SHA="$(git ls-remote --heads "$REMOTE_URL" "$BRANCH" | awk '{print $1}')"
+          git push --force-with-lease="refs/heads/${BRANCH}:${REMOTE_SHA}" "$REMOTE_URL" "HEAD:refs/heads/${BRANCH}"
+
+          EXISTING_PR="$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')"
+          PR_BODY="$(cat <<'EOF'
+          ## Summary
+
+          Automated weekly sync of Spotify's official Personal and Business OpenAPI 3.0 YAML specifications and regenerated `spotify_sdk_web_api` clients/models.
+
+          ## Checks Run
+
+          - `melos run fetch:web_api_specs`
+          - `melos run generate:web_api`
+          - `melos run format`
+          - `melos run analyze`
+          - `dart compile wasm example/spotify_sdk_web_api_example.dart`
+          - `melos run test:all`
+
+          ## Merge Danger
+
+          **Door:** Two-way (generated code + OpenAPI YAML snapshots; review diff for breaking signature changes before merging).
+
+          **Blast Radius:** Medium
+          EOF
+          )"
+
+          if [ -n "$EXISTING_PR" ]; then
+            gh pr edit "$EXISTING_PR" --body "$PR_BODY"
+            echo "Updated existing PR #$EXISTING_PR"
+          else
+            gh pr create \
+              --base main \
+              --head "$BRANCH" \
+              --title "chore(web-api): sync Spotify OpenAPI 3.0 specs and generated clients" \
+              --body "$PR_BODY" \
+              --label "codegen"
+          fi

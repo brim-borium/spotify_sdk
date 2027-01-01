@@ -1,6 +1,6 @@
 # spotify_sdk_web
 
-Endorsed Web implementation of [`spotify_sdk`](https://pub.dev/packages/spotify_sdk) ([GitHub](https://github.com/brim-borium/spotify_sdk)), powered by [`spotify_sdk_auth`](https://pub.dev/packages/spotify_sdk_auth) for serverless OAuth 2.0 PKCE authentication and automatic token refresh.
+Endorsed Web implementation of [`spotify_sdk`](https://pub.dev/packages/spotify_sdk) ([GitHub](https://github.com/brim-borium/spotify_sdk)). Uses [`spotify_sdk_auth`](https://pub.dev/packages/spotify_sdk_auth) for serverless PKCE auth, [`spotify_sdk_web_api`](https://pub.dev/packages/spotify_sdk_web_api) (`player.dart` and `library.dart`) for REST calls, and the local Web Playback SDK for active browser controls.
 
 ## Usage
 

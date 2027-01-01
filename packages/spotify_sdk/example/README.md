@@ -1,15 +1,31 @@
 # `spotify_sdk` example app
 
-Interactive Flutter demo app for `spotify_sdk` v5.0.0 across Android, iOS, and Web.
+Interactive Flutter demo app for `spotify_sdk` and `spotify_sdk_web_api` across
+Android, iOS, and Web.
 
 ## What is included
 
-- Serverless PKCE auth with `configureAuth`, `CallbackSpotifyTokenStore`, `authorize`, `getValidAccessToken(forceRefresh: true)`, and `clearAuth`.
-- App Remote connection with opt-in `ReconnectPolicy`, runtime toggling via `configureReconnectPolicy`, and live `SpotifyConnectionState` badges (`connecting`, `connected`, `reconnecting`, `disconnected`).
-- Playback and library controls (play, pause, resume, queue, skip, seek, shuffle, repeat, podcast speed, and library save/remove).
-- Spotify Connect controls (`getAvailableDevices`, `transferPlayback`, `getVolume`, `setVolume`, `getQueue`, and Web `setName`).
-- Native mobile `ContentApi` browsing across all `SpotifyContentType` feeds with breadcrumb back navigation and item playback.
-- Typed `SpotifyException` logging with an in-app error banner and live log console.
+The example is organized into three responsive workspaces (bottom navigation bar
+on mobile, navigation rail on wide Web/Desktop viewports) with live session
+status pills and a persistent mini-player bar:
+
+1. **Playback**: live `NowPlaying` stage, transport controls, Spotify Connect
+   (`getAvailableDevices`, `transferPlayback`, `getVolume`, `setVolume`,
+   `getQueue`, and Web `setName`), custom URI playback, library checks, and
+   native mobile `ContentApi` browsing.
+2. **Web API (`SpotifyPersonalWebApi`)**: dedicated Personal-tier playground
+   sharing `SpotifySdk.accessTokenProvider` with zero duplicate OAuth prompts:
+   - **Search**: multi-type catalog search (`Tracks`, `Albums`, `Artists`,
+     `Playlists`) with Play, Queue, and library heart toggles.
+   - **Playlists**: offset-paginated `api.paginate(...)` playlists with
+     drill-down into playlist items (`GET /v1/playlists/{id}/items`).
+   - **Top & Recent**: `getUsersTopArtistsAndTracks` across time ranges and
+     cursor-paginated `getRecentlyPlayed` (`api.paginateCursor(...)`).
+   - **Saved Library**: offset-paginated `getUsersSavedTracks` and unified
+     `/v1/me/library` save/remove toggles.
+3. **Session**: clear separation of the local Playback session vs. PKCE OAuth
+   session (`configureAuth`, `authorize`, `getValidAccessToken`, `clearAuth`,
+   opt-in `ReconnectPolicy`), capabilities, crossfade, and live SDK log console.
 
 ## Setup
 

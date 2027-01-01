@@ -14,7 +14,7 @@ flowchart TD
     Start -->|"Play audio directly in browser (Web)"| WebPlayer["Call SpotifySdk.connectToSpotifyRemote() on Web"]
     Start -->|"Confidential backend server holding a Client Secret"| Swap["Call SpotifySdk.getSwapToken()"]
 
-    PKCE --> PKCEOut["Returns refreshable SpotifyToken (PKCE S256)<br/>Auto-refreshed by getValidAccessToken()"]
+    PKCE --> PKCEOut["Returns refreshable SpotifyToken (PKCE S256)<br/>Pass SpotifySdk.accessTokenProvider to SpotifyPersonalWebApi / SpotifyWebApiHttpClient"]
     Remote --> RemoteOut["Connects local App Remote IPC<br/>(no Web API token issued)"]
     WebPlayer --> WebOut["Runs PKCE authorize() if needed<br/>Starts Spotify Web Playback SDK"]
     Swap --> SwapOut["Returns raw authorization code<br/>for server-side token swap"]
@@ -119,12 +119,16 @@ stateDiagram-v2
 
 ## 4. Feature-to-Session Matrix
 
+All Connect and Web REST calls go through `spotify_sdk_web_api` with automatic `401` refresh and `429` backoff.
+
 | Feature | Android / iOS | Web |
 |---|---|---|
-| `play`, `pause`, `resume`, `skip*`, `seek*`, `queue`, `toggle*`, `setShuffle`, `setRepeatMode` | App Remote IPC (`connectToSpotifyRemote`) | Web Playback SDK (`connectToSpotifyRemote`) |
-| `addToLibrary`, `removeFromLibrary`, `getLibraryState`, `getCapabilities`, `getImage` | App Remote IPC (`connectToSpotifyRemote`) | PKCE OAuth + Web Playback SDK |
+| `pause`, `resume`, `skipNext`, `skipPrevious`, `seek*`, `setVolume` (local) | App Remote IPC (`connectToSpotifyRemote`) / Connect REST (`setVolume`) | Local JS SDK (`Spotify.Player`) when active; Connect REST fallback when remote |
+| `play`, `queue`, `skipToIndex`, `toggle*`, `setShuffle`, `setRepeatMode` | App Remote IPC (`connectToSpotifyRemote`) | `PlayerApi` (`spotify_sdk_web_api`) |
+| `addToLibrary`, `removeFromLibrary`, `getLibraryState`, `getCapabilities`, `getImage` | App Remote IPC (`connectToSpotifyRemote`) | PKCE OAuth + `LibraryApi` (`/v1/me/library*`) & Web Playback SDK |
 | `getCrossFadeState` | App Remote IPC (`connectToSpotifyRemote`) | Returns `null` (not exposed by Web Playback SDK / Web API) |
 | `getRecommendedContentItems`, `getChildrenOfContentItem`, `playContentItem` | App Remote IPC (`connectToSpotifyRemote`) | Throws `SpotifyUnimplementedException` |
-| `getAvailableDevices`, `transferPlayback`, `getVolume`, `setVolume`, `getQueue` | **PKCE OAuth** (`authorize`) via Spotify Connect REST | Local JS + Connect REST (`authorize` / `connectToSpotifyRemote`) |
+| `getAvailableDevices`, `transferPlayback`, `getVolume`, `setVolume`, `getQueue` | PKCE OAuth (`authorize`) via `SpotifyConnectApiClient` | Local JS (`getVolume`/`setVolume`) + Connect REST (`authorize` / `connectToSpotifyRemote`) |
+| Full Spotify Web API (catalog, playlists, search, user profile) | `SpotifySdk.accessTokenProvider` -> `SpotifyPersonalWebApi` / `SpotifyWebApiHttpClient` | Same (`spotify_sdk_web_api`, WASM-ready) |
 | `setVolume` on active mobile phone | Returns `SpotifyPlaybackException(code: 'VOLUME_CONTROL_DISALLOW')` (`supportsVolume == false`); works on Connect speakers/desktops | Local browser player volume (`0.0..1.0`) |
 | `setName` | Throws `SpotifyUnimplementedException` | Web Playback SDK (`connectToSpotifyRemote`) |

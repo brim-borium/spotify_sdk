@@ -60,7 +60,7 @@ class _CustomPlaybackCardState extends State<CustomPlaybackCard> {
             children: [
               const CardHeader(
                 icon: Icons.play_circle_outline_rounded,
-                iconColor: SpotifyTheme.pastelMint,
+                iconColor: SpotifyTheme.signalGreen,
                 title: 'Play & Queue Custom Spotify URIs',
               ),
               const SizedBox(height: 14),
@@ -74,7 +74,7 @@ class _CustomPlaybackCardState extends State<CustomPlaybackCard> {
                     avatar: const Icon(
                       Icons.music_note,
                       size: 14,
-                      color: SpotifyTheme.pastelMint,
+                      color: SpotifyTheme.signalGreen,
                     ),
                     label: Text(preset['label']!),
                     backgroundColor: SpotifyTheme.backgroundLight,
@@ -106,7 +106,7 @@ class _CustomPlaybackCardState extends State<CustomPlaybackCard> {
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                     borderSide: const BorderSide(
-                      color: SpotifyTheme.pastelMint,
+                      color: SpotifyTheme.signalGreen,
                     ),
                   ),
                   prefixIcon: const Icon(
@@ -136,7 +136,7 @@ class _CustomPlaybackCardState extends State<CustomPlaybackCard> {
                       icon: const Icon(Icons.play_arrow_rounded),
                       label: const Text('Play URI'),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: SpotifyTheme.pastelMint,
+                        backgroundColor: SpotifyTheme.signalGreen,
                       ),
                     ),
                   ),
@@ -155,7 +155,7 @@ class _CustomPlaybackCardState extends State<CustomPlaybackCard> {
                           : null,
                       icon: const Icon(
                         Icons.queue_music_rounded,
-                        color: SpotifyTheme.pastelLavender,
+                        color: SpotifyTheme.webApiIndigo,
                       ),
                       label: const Text('Add to Queue'),
                     ),

@@ -55,7 +55,7 @@ class LogConsoleSheet extends StatelessWidget {
                         children: [
                           const Icon(
                             Icons.terminal_rounded,
-                            color: SpotifyTheme.pastelMint,
+                            color: SpotifyTheme.signalGreen,
                           ),
                           const SizedBox(width: 8),
                           const Flexible(
@@ -76,7 +76,7 @@ class LogConsoleSheet extends StatelessWidget {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: SpotifyTheme.pastelMint.withValues(
+                              color: SpotifyTheme.signalGreen.withValues(
                                 alpha: 0.2,
                               ),
                               borderRadius: BorderRadius.circular(10),
@@ -86,7 +86,7 @@ class LogConsoleSheet extends StatelessWidget {
                               style: const TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
-                                color: SpotifyTheme.pastelMint,
+                                color: SpotifyTheme.signalGreen,
                               ),
                             ),
                           ),
@@ -171,16 +171,16 @@ class LogConsoleSheet extends StatelessWidget {
 
     switch (entry.severity) {
       case LogSeverity.success:
-        badgeColor = SpotifyTheme.successPastel;
+        badgeColor = SpotifyTheme.signalGreen;
         iconData = Icons.check_circle_outline_rounded;
       case LogSeverity.warning:
-        badgeColor = SpotifyTheme.pastelYellow;
+        badgeColor = SpotifyTheme.warningAmber;
         iconData = Icons.warning_amber_rounded;
       case LogSeverity.error:
-        badgeColor = SpotifyTheme.errorPastel;
+        badgeColor = SpotifyTheme.alertRed;
         iconData = Icons.error_outline_rounded;
       case LogSeverity.info:
-        badgeColor = SpotifyTheme.pastelBlue;
+        badgeColor = SpotifyTheme.infoSky;
         iconData = Icons.info_outline_rounded;
     }
 
@@ -234,7 +234,7 @@ class LogConsoleSheet extends StatelessWidget {
                   fontSize: 11,
                   fontFamily: 'monospace',
                   color: entry.severity == LogSeverity.error
-                      ? SpotifyTheme.errorPastel
+                      ? SpotifyTheme.alertRed
                       : SpotifyTheme.textDarkSecondary,
                 ),
               ),

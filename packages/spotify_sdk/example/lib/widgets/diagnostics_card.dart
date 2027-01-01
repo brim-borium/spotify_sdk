@@ -33,7 +33,7 @@ class DiagnosticsCard extends StatelessWidget {
             children: [
               const CardHeader(
                 icon: Icons.assessment_rounded,
-                iconColor: SpotifyTheme.pastelBlue,
+                iconColor: SpotifyTheme.infoSky,
                 title: 'Diagnostics & Capabilities',
               ),
               const SizedBox(height: 14),
@@ -81,7 +81,7 @@ class DiagnosticsCard extends StatelessWidget {
                           'Crossfade: '
                           '${crossfade.isEnabled ? "Enabled" : "Disabled"}'
                           ' (${crossfade.duration}ms)',
-                          style: const TextStyle(
+                          style: SpotifyTheme.tabularStyle.copyWith(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
                             color: SpotifyTheme.textDarkPrimary,

@@ -1,28 +1,53 @@
-import 'dart:convert';
-
 import 'package:http/http.dart' as http;
-import 'package:spotify_sdk_auth/spotify_sdk_auth.dart';
 import 'package:spotify_sdk_platform_interface/models/playback_queue.dart';
 import 'package:spotify_sdk_platform_interface/models/spotify_device.dart';
+import 'package:spotify_sdk_platform_interface/models/track.dart';
+import 'package:spotify_sdk_web_api/player.dart';
 
 /// Shared pure-Dart client for Spotify Connect & Player Web API endpoints
 /// (`GET /v1/me/player/devices`, `PUT /v1/me/player`,
 /// `PUT /v1/me/player/volume`, and `GET /v1/me/player/queue`).
 ///
-/// Reused across Android, iOS, and Web using any [SpotifyAccessTokenProvider]
-/// (such as the serverless PKCE session from `spotify_sdk_auth`).
+/// Powered by `spotify_sdk_web_api`'s modular [PlayerApi] and
+/// [SpotifyWebApiHttpClient], giving Android, iOS, and Web Connect calls
+/// automatic single-flight `401` token refresh retry, HTTP `429` `Retry-After`
+/// backoff, and immediate `QUOTA_EXCEEDED` error surfacing.
 class SpotifyConnectApiClient {
   /// Creates a [SpotifyConnectApiClient].
-  new({required this.tokenProvider, http.Client? httpClient})
-    : _httpClient = httpClient ?? http.Client(),
-      _ownsHttpClient = httpClient == null;
+  ///
+  /// Supply [httpClient] to inject a custom underlying [http.Client] (for
+  /// example in unit tests), or supply a preconfigured [webApiHttpClient] /
+  /// [playerApi] to share transport across clients.
+  new({
+    required this.tokenProvider,
+    http.Client? httpClient,
+    SpotifyWebApiHttpClient? webApiHttpClient,
+    PlayerApi? playerApi,
+    Future<void> Function(Duration duration)? retryDelay,
+  }) : _ownsWebApiHttpClient = webApiHttpClient == null {
+    _webApiHttpClient =
+        webApiHttpClient ??
+        SpotifyWebApiHttpClient(
+          tokenProvider: tokenProvider,
+          options: SpotifyWebApiClientOptions(
+            inner: httpClient,
+            delay: retryDelay,
+          ),
+        );
+    _playerApi = playerApi ?? PlayerApi(_webApiHttpClient);
+  }
 
   /// Token provider supplying valid Spotify OAuth bearer tokens.
   final SpotifyAccessTokenProvider tokenProvider;
-  final http.Client _httpClient;
-  final bool _ownsHttpClient;
+  late final SpotifyWebApiHttpClient _webApiHttpClient;
+  late final PlayerApi _playerApi;
+  final bool _ownsWebApiHttpClient;
 
-  static const String _apiHost = 'api.spotify.com';
+  /// The authenticated [SpotifyWebApiHttpClient] backing Connect requests.
+  SpotifyWebApiHttpClient get httpClient => _webApiHttpClient;
+
+  /// The modular [PlayerApi] backing Connect playback endpoints.
+  PlayerApi get playerApi => _playerApi;
 
   /// Validates that [volume] is a finite value in `[0.0, 1.0]`.
   ///
@@ -39,6 +64,16 @@ class SpotifyConnectApiClient {
   /// Sends an authenticated Spotify Web API request using [tokenProvider],
   /// mapping HTTP `>= 400` responses and transport exceptions to typed
   /// [SpotifyException] instances.
+  ///
+  /// Deprecated: use [SpotifyWebApiHttpClient] from
+  /// `package:spotify_sdk_web_api/transport.dart` directly instead.
+  // Deprecation introduced for the v5.1.0 minor release (tracked for v6.0.0
+  // removal in #328) while workspace version is still at 5.0.0-rc.0.
+  // ignore: remove_deprecations_in_breaking_versions
+  @Deprecated(
+    'Use SpotifyWebApiHttpClient from package:spotify_sdk_web_api/transport.dart '
+    'instead. Will be removed in v6.0.0.',
+  )
   Future<http.Response> sendAuthorizedRequest({
     required Future<http.Response> Function(Map<String, String> headers) send,
     required SpotifyErrorDomain domain,
@@ -72,37 +107,30 @@ class SpotifyConnectApiClient {
   ///
   /// Requires the `user-read-playback-state` OAuth scope.
   Future<List<SpotifyDevice>> getAvailableDevices() async {
-    final url = Uri.https(_apiHost, '/v1/me/player/devices');
-    final response = await sendAuthorizedRequest(
-      send: (headers) => _httpClient.get(url, headers: headers),
-      domain: SpotifyErrorDomain.connection,
-      onError: (e) => SpotifyConnectionException(
-        'Get available devices failed: $e',
-        code: 'getAvailableDevicesError',
-        cause: e,
-      ),
-    );
-
-    if (response.statusCode == 204 || response.body.trim().isEmpty) {
-      return const [];
-    }
-
     try {
-      final dynamic decoded = jsonDecode(response.body);
-      if (decoded is! Map<String, dynamic>) {
-        throw const FormatException('Expected JSON object from devices API.');
-      }
-      final dynamic rawDevices = decoded['devices'];
-      if (rawDevices is! List) {
+      final response = await _playerApi.getAUsersAvailableDevices();
+      if (response == null) {
         return const [];
       }
-      return rawDevices
-          .whereType<Map<String, dynamic>>()
-          .map(SpotifyDevice.fromJson)
+      return response.devices
+          .map(
+            (device) => SpotifyDevice(
+              id: device.id,
+              isActive: device.isActive ?? false,
+              isPrivateSession: device.isPrivateSession ?? false,
+              isRestricted: device.isRestricted ?? false,
+              name: device.name ?? '',
+              type: device.type ?? '',
+              volumePercent: device.volumePercent,
+              supportsVolume: device.supportsVolume ?? false,
+            ),
+          )
           .toList();
+    } on SpotifyException {
+      rethrow;
     } on Exception catch (e) {
       throw SpotifyConnectionException(
-        'Failed to parse available devices: $e',
+        'Get available devices failed: $e',
         code: 'getAvailableDevicesError',
         cause: e,
       );
@@ -125,23 +153,22 @@ class SpotifyConnectApiClient {
       );
     }
 
-    final url = Uri.https(_apiHost, '/v1/me/player');
-    await sendAuthorizedRequest(
-      send: (headers) => _httpClient.put(
-        url,
-        headers: headers,
-        body: jsonEncode({
-          'device_ids': [trimmedId],
-          'play': play,
-        }),
-      ),
-      domain: SpotifyErrorDomain.connection,
-      onError: (e) => SpotifyConnectionException(
+    try {
+      await _playerApi.transferAUsersPlayback(
+        body: TransferAUsersPlaybackRequest(
+          deviceIds: <String>[trimmedId],
+          play: play,
+        ),
+      );
+    } on SpotifyException {
+      rethrow;
+    } on Exception catch (e) {
+      throw SpotifyConnectionException(
         'Transfer playback failed: $e',
         code: 'transferPlaybackError',
         cause: e,
-      ),
-    );
+      );
+    }
   }
 
   /// Gets the current volume (`0.0`..`1.0`) of the active Spotify Connect
@@ -171,21 +198,23 @@ class SpotifyConnectApiClient {
     validateVolume(volume);
 
     final volumePercent = (volume * 100).round().clamp(0, 100);
-    final queryParams = <String, String>{
-      'volume_percent': '$volumePercent',
-      if (deviceId != null && deviceId.trim().isNotEmpty)
-        'device_id': deviceId.trim(),
-    };
-    final url = Uri.https(_apiHost, '/v1/me/player/volume', queryParams);
-    await sendAuthorizedRequest(
-      send: (headers) => _httpClient.put(url, headers: headers),
-      domain: SpotifyErrorDomain.playback,
-      onError: (e) => SpotifyPlaybackException(
+    final trimmedId = deviceId?.trim();
+    try {
+      await _playerApi.setVolumeForUsersPlayback(
+        volumePercent: volumePercent,
+        deviceId: (trimmedId != null && trimmedId.isNotEmpty)
+            ? trimmedId
+            : null,
+      );
+    } on SpotifyException {
+      rethrow;
+    } on Exception catch (e) {
+      throw SpotifyPlaybackException(
         'Set volume failed: $e',
         code: 'setVolumeError',
         cause: e,
-      ),
-    );
+      );
+    }
   }
 
   /// Fetches the user's current playback queue via `GET /v1/me/player/queue`.
@@ -193,31 +222,30 @@ class SpotifyConnectApiClient {
   /// Requires the `user-read-currently-playing` or `user-read-playback-state`
   /// OAuth scope.
   Future<PlaybackQueue> getQueue() async {
-    final url = Uri.https(_apiHost, '/v1/me/player/queue');
-    final response = await sendAuthorizedRequest(
-      send: (headers) => _httpClient.get(url, headers: headers),
-      domain: SpotifyErrorDomain.playback,
-      onError: (e) => SpotifyPlaybackException(
-        'Get queue failed: $e',
-        code: 'getQueueError',
-        cause: e,
-      ),
-    );
-
-    if (response.statusCode == 204 || response.body.trim().isEmpty) {
-      return const PlaybackQueue();
-    }
-
     try {
-      final dynamic decoded = jsonDecode(response.body);
-      if (decoded is! Map<String, dynamic>) {
-        throw const FormatException('Expected JSON object from queue API.');
+      final queueObject = await _playerApi.getQueue();
+      if (queueObject == null) {
+        return const PlaybackQueue();
       }
-
-      return PlaybackQueue.fromJson(decoded);
+      final currentlyPlaying = queueObject.currentlyPlaying == null
+          ? null
+          : Track.fromJson(
+              Map<String, dynamic>.from(queueObject.currentlyPlaying!.toJson()),
+            );
+      final queueTracks = (queueObject.queue ?? const <QueueObjectQueueItem>[])
+          .map(
+            (item) => Track.fromJson(Map<String, dynamic>.from(item.toJson())),
+          )
+          .toList();
+      return PlaybackQueue(
+        currentlyPlaying: currentlyPlaying,
+        queue: queueTracks,
+      );
+    } on SpotifyException {
+      rethrow;
     } on Exception catch (e) {
       throw SpotifyPlaybackException(
-        'Failed to parse playback queue: $e',
+        'Get queue failed: $e',
         code: 'getQueueError',
         cause: e,
       );
@@ -226,8 +254,8 @@ class SpotifyConnectApiClient {
 
   /// Releases the underlying HTTP client if owned by this instance.
   void close() {
-    if (_ownsHttpClient) {
-      _httpClient.close();
+    if (_ownsWebApiHttpClient) {
+      _webApiHttpClient.close();
     }
   }
 }

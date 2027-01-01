@@ -18,6 +18,21 @@ class _FixedTokenProvider implements SpotifyAccessTokenProvider {
   }
 }
 
+class _RefreshingTokenProvider implements SpotifyAccessTokenProvider {
+  new({required this.onRefresh});
+
+  final String Function() onRefresh;
+  String _token = 'initial_token';
+
+  @override
+  Future<String> getValidAccessToken({bool forceRefresh = false}) async {
+    if (forceRefresh) {
+      _token = onRefresh();
+    }
+    return _token;
+  }
+}
+
 void main() {
   group('New domain models JSON serialization', () {
     test('SpotifyDevice roundtrips JSON with snake_case keys', () {
@@ -331,10 +346,27 @@ void main() {
                 'uri': 'spotify:track:cur',
                 'duration_ms': 210000,
                 'album': {
+                  'album_type': 'album',
+                  'total_tracks': 10,
+                  'external_urls': {
+                    'spotify': 'https://open.spotify.com/album/cur',
+                  },
+                  'href': 'https://api.spotify.com/v1/albums/cur',
+                  'id': 'cur',
                   'name': 'Current Album',
+                  'release_date': '2026-01-01',
+                  'release_date_precision': 'day',
+                  'type': 'album',
                   'uri': 'spotify:album:cur',
+                  'artists': [
+                    {'name': 'Artist A', 'uri': 'spotify:artist:a'},
+                  ],
                   'images': [
-                    {'url': 'https://i.scdn.co/image/cur'},
+                    {
+                      'url': 'https://i.scdn.co/image/cur',
+                      'height': 640,
+                      'width': 640,
+                    },
                   ],
                 },
                 'artists': [
@@ -346,16 +378,48 @@ void main() {
               'queue': [
                 {
                   'type': 'episode',
+                  'id': 'ep1',
                   'name': 'Episode 1',
                   'uri': 'spotify:episode:ep1',
+                  'href': 'https://api.spotify.com/v1/episodes/ep1',
+                  'description': 'Episode description',
+                  'html_description': '<p>Episode description</p>',
                   'duration_ms': 1800000,
+                  'explicit': false,
+                  'external_urls': {
+                    'spotify': 'https://open.spotify.com/episode/ep1',
+                  },
+                  'is_externally_hosted': false,
+                  'is_playable': true,
+                  'languages': ['en'],
+                  'release_date': '2026-01-01',
+                  'release_date_precision': 'day',
                   'images': [
-                    {'url': 'https://i.scdn.co/image/ep1'},
+                    {
+                      'url': 'https://i.scdn.co/image/ep1',
+                      'height': 640,
+                      'width': 640,
+                    },
                   ],
                   'show': {
+                    'id': 'pod1',
+                    'type': 'show',
                     'name': 'Tech Podcast',
                     'uri': 'spotify:show:pod1',
+                    'href': 'https://api.spotify.com/v1/shows/pod1',
+                    'description': 'Show description',
+                    'html_description': '<p>Show description</p>',
+                    'explicit': false,
+                    'external_urls': {
+                      'spotify': 'https://open.spotify.com/show/pod1',
+                    },
+                    'is_externally_hosted': false,
+                    'languages': ['en'],
+                    'media_type': 'audio',
                     'publisher': 'Podcast Studio',
+                    'total_episodes': 10,
+                    'copyrights': <Map<String, dynamic>>[],
+                    'images': <Map<String, dynamic>>[],
                   },
                 },
               ],
@@ -413,6 +477,7 @@ void main() {
 
       final rateLimitClient = SpotifyConnectApiClient(
         tokenProvider: tokenProvider,
+        retryDelay: (_) async {},
         httpClient: MockClient(
           (_) async => http.Response(
             jsonEncode({
@@ -434,6 +499,183 @@ void main() {
         ),
       );
     });
+
+    test(
+      'retries once on HTTP 401 refresh and backs off on transient 429',
+      () async {
+        var refreshCalls = 0;
+        final provider = _RefreshingTokenProvider(
+          onRefresh: () {
+            refreshCalls++;
+            return 'refreshed_token';
+          },
+        );
+        final delays = <Duration>[];
+        var attempts = 0;
+
+        final client = SpotifyConnectApiClient(
+          tokenProvider: provider,
+          retryDelay: (d) async => delays.add(d),
+          httpClient: MockClient((request) async {
+            attempts++;
+            if (attempts == 1) {
+              expect(request.headers['Authorization'], 'Bearer initial_token');
+              return http.Response(
+                '{"error":{"status":401,"message":"Token expired"}}',
+                401,
+              );
+            }
+            if (attempts == 2) {
+              expect(
+                request.headers['Authorization'],
+                'Bearer refreshed_token',
+              );
+              return http.Response(
+                '{"error":{"status":429,"message":"Rate limited"}}',
+                429,
+                headers: const {'Retry-After': '2'},
+              );
+            }
+            return http.Response(
+              jsonEncode({'devices': <Map<String, dynamic>>[]}),
+              200,
+            );
+          }),
+        );
+
+        final devices = await client.getAvailableDevices();
+        expect(devices, isEmpty);
+        expect(refreshCalls, 1);
+        expect(attempts, 3);
+        expect(delays, const [Duration(seconds: 2)]);
+      },
+    );
+
+    test('getQueue returns empty PlaybackQueue on 204 and empty 200', () async {
+      final client204 = SpotifyConnectApiClient(
+        tokenProvider: tokenProvider,
+        httpClient: MockClient((_) async => http.Response('', 204)),
+      );
+      final queue204 = await client204.getQueue();
+      expect(queue204.currentlyPlaying, isNull);
+      expect(queue204.queue, isEmpty);
+
+      final clientEmpty200 = SpotifyConnectApiClient(
+        tokenProvider: tokenProvider,
+        httpClient: MockClient((_) async => http.Response('   ', 200)),
+      );
+      final queueEmpty200 = await clientEmpty200.getQueue();
+      expect(queueEmpty200.currentlyPlaying, isNull);
+      expect(queueEmpty200.queue, isEmpty);
+      expect(await clientEmpty200.getAvailableDevices(), isEmpty);
+    });
+
+    test('getQueue parses local tracks and sparse episode payloads', () async {
+      final client = SpotifyConnectApiClient(
+        tokenProvider: tokenProvider,
+        httpClient: MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'currently_playing': {
+                'type': 'track',
+                'is_local': true,
+                'name': 'Local Demo',
+                'uri': 'spotify:local:Artist:Album:Local+Demo:180',
+                'duration_ms': 180000,
+                'album': {
+                  'name': 'Local Album',
+                  'uri': null,
+                  'images': <dynamic>[],
+                },
+                'artists': [
+                  {'name': 'Local Artist', 'uri': null},
+                ],
+              },
+              'queue': [
+                {
+                  'type': 'episode',
+                  'name': 'Sparse Episode',
+                  'uri': 'spotify:episode:sparse1',
+                  'duration_ms': 600000,
+                  'show': {
+                    'name': 'Sparse Show',
+                    'uri': 'spotify:show:sparse1',
+                    'publisher': 'Indie Publisher',
+                  },
+                },
+              ],
+            }),
+            200,
+          ),
+        ),
+      );
+
+      final queue = await client.getQueue();
+      expect(queue.currentlyPlaying?.name, equals('Local Demo'));
+      expect(queue.currentlyPlaying?.album.name, equals('Local Album'));
+      expect(queue.currentlyPlaying?.artist.name, equals('Local Artist'));
+      expect(queue.queue, hasLength(1));
+      expect(queue.queue.single.name, equals('Sparse Episode'));
+      expect(queue.queue.single.isEpisode, isTrue);
+      expect(queue.queue.single.album.name, equals('Sparse Show'));
+      expect(queue.queue.single.artist.name, equals('Indie Publisher'));
+    });
+
+    test(
+      'deprecated sendAuthorizedRequest injects bearer auth and maps errors',
+      () async {
+        final client = SpotifyConnectApiClient(tokenProvider: tokenProvider);
+
+        Map<String, String>? seenHeaders;
+        // Legacy compatibility test retained until v6.0.0 removal (#328).
+        // ignore: deprecated_member_use_from_same_package
+        final ok = await client.sendAuthorizedRequest(
+          send: (headers) async {
+            seenHeaders = headers;
+            return http.Response('{"ok":true}', 200);
+          },
+          domain: SpotifyErrorDomain.playback,
+          onError: (e) => SpotifyPlaybackException('failed', cause: e),
+        );
+        expect(ok.statusCode, 200);
+        expect(seenHeaders?['Authorization'], 'Bearer pkce_bearer_token');
+        expect(seenHeaders?['Content-Type'], 'application/json');
+
+        await expectLater(
+          // Legacy compatibility test retained until v6.0.0 removal (#328).
+          // ignore: deprecated_member_use_from_same_package
+          () => client.sendAuthorizedRequest(
+            send: (_) async => http.Response(
+              '{"error":{"status":404,"message":"Device not found"}}',
+              404,
+            ),
+            domain: SpotifyErrorDomain.connection,
+            onError: (e) => SpotifyConnectionException('failed', cause: e),
+          ),
+          throwsA(isA<SpotifyConnectionException>()),
+        );
+
+        final rootCause = http.ClientException('network down');
+        await expectLater(
+          // Legacy compatibility test retained until v6.0.0 removal (#328).
+          // ignore: deprecated_member_use_from_same_package
+          () => client.sendAuthorizedRequest(
+            send: (_) async => throw rootCause,
+            domain: SpotifyErrorDomain.playback,
+            onError: (e) => SpotifyPlaybackException(
+              'custom wrapped',
+              code: 'customErr',
+              cause: e,
+            ),
+          ),
+          throwsA(
+            isA<SpotifyPlaybackException>()
+                .having((e) => e.code, 'code', 'customErr')
+                .having((e) => e.cause, 'cause', same(rootCause)),
+          ),
+        );
+      },
+    );
 
     test('preserves underlying transport exception as cause', () async {
       final rootCause = http.ClientException('socket closed');
