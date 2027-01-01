@@ -8,7 +8,7 @@ import 'package:spotify_sdk_web_api/src/pagination/spotify_cursor_page.dart'
 import 'package:spotify_sdk_web_api/src/pagination/spotify_paging_object.dart'
     show SpotifyCursorPagingObject;
 
-import '../../albums/models/currently_playing_context_object_item.dart';
+import '../../albums/models/playlist_track_object_track.dart';
 import 'cursor_object.dart';
 
 part 'cursor_paging_simplified_artist_object.g.dart';

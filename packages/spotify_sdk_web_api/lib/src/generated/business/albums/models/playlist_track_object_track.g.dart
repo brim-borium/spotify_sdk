@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 
-part of 'currently_playing_context_object_item.dart';
+part of 'playlist_track_object_track.dart';
 
 // **************************************************************************
 // JsonSerializableGenerator
@@ -12,12 +12,17 @@ ArtistObject _$ArtistObjectFromJson(Map<String, dynamic> json) => ArtistObject(
       : ExternalUrlObject.fromJson(
           json['external_urls'] as Map<String, dynamic>,
         ),
+  followers: json['followers'] == null
+      ? null
+      : FollowersObject.fromJson(json['followers'] as Map<String, dynamic>),
+  genres: (json['genres'] as List<dynamic>?)?.map((e) => e as String).toList(),
   href: json['href'] as String?,
   id: json['id'] as String?,
   images: (json['images'] as List<dynamic>?)
       ?.map((e) => ImageObject.fromJson(e as Map<String, dynamic>))
       .toList(),
   name: json['name'] as String?,
+  popularity: ArtistObject._read_popularity(json['popularity']),
   type: ArtistObject._read_type(json['type']),
   uri: json['uri'] as String?,
   additionalProperties:
@@ -31,10 +36,13 @@ ArtistObject _$ArtistObjectFromJson(Map<String, dynamic> json) => ArtistObject(
 Map<String, dynamic> _$ArtistObjectToJson(ArtistObject instance) =>
     <String, dynamic>{
       'external_urls': ?instance.externalUrls?.toJson(),
+      'followers': ?instance.followers?.toJson(),
+      'genres': ?instance.genres,
       'href': ?instance.href,
       'id': ?instance.id,
       'images': ?instance.images?.map((e) => e.toJson()).toList(),
       'name': ?instance.name,
+      'popularity': ?ArtistObject._write_popularity(instance.popularity),
       'type': ?ArtistObject._write_type(instance.type),
       'uri': ?instance.uri,
     };
@@ -63,12 +71,17 @@ TrackObject _$TrackObjectFromJson(Map<String, dynamic> json) => TrackObject(
   href: json['href'] as String?,
   id: json['id'] as String?,
   isPlayable: json['is_playable'] as bool?,
+  linkedFrom: json['linked_from'] == null
+      ? null
+      : LinkedTrackObject.fromJson(json['linked_from'] as Map<String, dynamic>),
   restrictions: json['restrictions'] == null
       ? null
       : TrackRestrictionObject.fromJson(
           json['restrictions'] as Map<String, dynamic>,
         ),
   name: json['name'] as String?,
+  popularity: TrackObject._read_popularity(json['popularity']),
+  previewUrl: json['preview_url'] as String?,
   trackNumber: TrackObject._read_trackNumber(json['track_number']),
   type: TrackObject._read_type(json['type']),
   uri: json['uri'] as String?,
@@ -94,8 +107,11 @@ Map<String, dynamic> _$TrackObjectToJson(TrackObject instance) =>
       'href': ?instance.href,
       'id': ?instance.id,
       'is_playable': ?instance.isPlayable,
+      'linked_from': ?instance.linkedFrom?.toJson(),
       'restrictions': ?instance.restrictions?.toJson(),
       'name': ?instance.name,
+      'popularity': ?TrackObject._write_popularity(instance.popularity),
+      'preview_url': ?instance.previewUrl,
       'track_number': ?TrackObject._write_trackNumber(instance.trackNumber),
       'type': ?TrackObject._write_type(instance.type),
       'uri': ?instance.uri,
@@ -128,12 +144,17 @@ PlaylistCatalogTrackObject _$PlaylistCatalogTrackObjectFromJson(
   href: json['href'] as String?,
   id: json['id'] as String?,
   isPlayable: json['is_playable'] as bool?,
+  linkedFrom: json['linked_from'] == null
+      ? null
+      : LinkedTrackObject.fromJson(json['linked_from'] as Map<String, dynamic>),
   restrictions: json['restrictions'] == null
       ? null
       : TrackRestrictionObject.fromJson(
           json['restrictions'] as Map<String, dynamic>,
         ),
   name: json['name'] as String?,
+  popularity: PlaylistCatalogTrackObject._read_popularity(json['popularity']),
+  previewUrl: json['preview_url'] as String?,
   trackNumber: PlaylistCatalogTrackObject._read_trackNumber(
     json['track_number'],
   ),
@@ -166,8 +187,13 @@ Map<String, dynamic> _$PlaylistCatalogTrackObjectToJson(
   'href': ?instance.href,
   'id': ?instance.id,
   'is_playable': ?instance.isPlayable,
+  'linked_from': ?instance.linkedFrom?.toJson(),
   'restrictions': ?instance.restrictions?.toJson(),
   'name': ?instance.name,
+  'popularity': ?PlaylistCatalogTrackObject._write_popularity(
+    instance.popularity,
+  ),
+  'preview_url': ?instance.previewUrl,
   'track_number': ?PlaylistCatalogTrackObject._write_trackNumber(
     instance.trackNumber,
   ),
@@ -209,6 +235,8 @@ LocalTrackObject _$LocalTrackObjectFromJson(Map<String, dynamic> json) {
     id: json['id'] as String?,
     name: json['name'] as String?,
     isLocal: LocalTrackObject._read_isLocal(json['is_local']),
+    popularity: LocalTrackObject._read_popularity(json['popularity']),
+    previewUrl: json['preview_url'] as String?,
     trackNumber: LocalTrackObject._read_trackNumber(json['track_number']),
     type: LocalTrackObject._read_type(json['type']),
     uri: json['uri'] as String?,
@@ -236,216 +264,153 @@ Map<String, dynamic> _$LocalTrackObjectToJson(
   'id': ?instance.id,
   'name': ?instance.name,
   'is_local': ?LocalTrackObject._write_isLocal(instance.isLocal),
+  'popularity': ?LocalTrackObject._write_popularity(instance.popularity),
+  'preview_url': ?instance.previewUrl,
   'track_number': ?LocalTrackObject._write_trackNumber(instance.trackNumber),
   'type': ?LocalTrackObject._write_type(instance.type),
   'uri': ?instance.uri,
 };
 
-SimplifiedShowObject _$SimplifiedShowObjectFromJson(Map<String, dynamic> json) {
-  $checkKeys(
-    json,
-    requiredKeys: const [
-      'copyrights',
-      'description',
-      'html_description',
-      'explicit',
-      'external_urls',
-      'href',
-      'id',
-      'images',
-      'is_externally_hosted',
-      'languages',
-      'media_type',
-      'name',
-      'publisher',
-      'uri',
-      'total_episodes',
-    ],
-    disallowNullValues: const [
-      'copyrights',
-      'description',
-      'html_description',
-      'explicit',
-      'external_urls',
-      'href',
-      'id',
-      'images',
-      'is_externally_hosted',
-      'languages',
-      'media_type',
-      'name',
-      'publisher',
-      'uri',
-      'total_episodes',
-    ],
-  );
-  return SimplifiedShowObject(
-    availableMarkets: (json['available_markets'] as List<dynamic>?)
-        ?.map((e) => e as String)
-        .toList(),
-    copyrights: (json['copyrights'] as List<dynamic>)
-        .map((e) => CopyrightObject.fromJson(e as Map<String, dynamic>))
-        .toList(),
-    description: json['description'] as String,
-    htmlDescription: json['html_description'] as String,
-    explicit: json['explicit'] as bool,
-    externalUrls: ExternalUrlObject.fromJson(
-      json['external_urls'] as Map<String, dynamic>,
-    ),
-    href: json['href'] as String,
-    id: json['id'] as String,
-    images: (json['images'] as List<dynamic>)
-        .map((e) => ImageObject.fromJson(e as Map<String, dynamic>))
-        .toList(),
-    isExternallyHosted: json['is_externally_hosted'] as bool,
-    languages: (json['languages'] as List<dynamic>)
-        .map((e) => e as String)
-        .toList(),
-    mediaType: json['media_type'] as String,
-    name: json['name'] as String,
-    publisher: json['publisher'] as String,
-    uri: json['uri'] as String,
-    totalEpisodes: SimplifiedShowObject._read_totalEpisodes(
-      json['total_episodes'],
-    ),
-    additionalProperties:
-        SimplifiedShowObject._extras(json, 'additionalProperties') == null
-        ? const {}
-        : SimplifiedShowObject._readExtras(
-            SimplifiedShowObject._extras(json, 'additionalProperties'),
-          ),
-  );
-}
+SimplifiedShowObject _$SimplifiedShowObjectFromJson(
+  Map<String, dynamic> json,
+) => SimplifiedShowObject(
+  availableMarkets: (json['available_markets'] as List<dynamic>?)
+      ?.map((e) => e as String)
+      .toList(),
+  copyrights: (json['copyrights'] as List<dynamic>?)
+      ?.map((e) => CopyrightObject.fromJson(e as Map<String, dynamic>))
+      .toList(),
+  description: json['description'] as String?,
+  htmlDescription: json['html_description'] as String?,
+  explicit: json['explicit'] as bool?,
+  externalUrls: json['external_urls'] == null
+      ? null
+      : ExternalUrlObject.fromJson(
+          json['external_urls'] as Map<String, dynamic>,
+        ),
+  href: json['href'] as String?,
+  id: json['id'] as String?,
+  images: (json['images'] as List<dynamic>?)
+      ?.map((e) => ImageObject.fromJson(e as Map<String, dynamic>))
+      .toList(),
+  isExternallyHosted: json['is_externally_hosted'] as bool?,
+  languages: (json['languages'] as List<dynamic>?)
+      ?.map((e) => e as String)
+      .toList(),
+  mediaType: json['media_type'] as String?,
+  name: json['name'] as String?,
+  publisher: json['publisher'] as String?,
+  type: SimplifiedShowObject._read_type(json['type']),
+  uri: json['uri'] as String?,
+  totalEpisodes: SimplifiedShowObject._read_totalEpisodes(
+    json['total_episodes'],
+  ),
+  additionalProperties:
+      SimplifiedShowObject._extras(json, 'additionalProperties') == null
+      ? const {}
+      : SimplifiedShowObject._readExtras(
+          SimplifiedShowObject._extras(json, 'additionalProperties'),
+        ),
+);
 
 Map<String, dynamic> _$SimplifiedShowObjectToJson(
   SimplifiedShowObject instance,
 ) => <String, dynamic>{
   'available_markets': ?instance.availableMarkets,
-  'copyrights': instance.copyrights.map((e) => e.toJson()).toList(),
-  'description': instance.description,
-  'html_description': instance.htmlDescription,
-  'explicit': instance.explicit,
-  'external_urls': instance.externalUrls.toJson(),
-  'href': instance.href,
-  'id': instance.id,
-  'images': instance.images.map((e) => e.toJson()).toList(),
-  'is_externally_hosted': instance.isExternallyHosted,
-  'languages': instance.languages,
-  'media_type': instance.mediaType,
-  'name': instance.name,
-  'publisher': instance.publisher,
-  'uri': instance.uri,
+  'copyrights': ?instance.copyrights?.map((e) => e.toJson()).toList(),
+  'description': ?instance.description,
+  'html_description': ?instance.htmlDescription,
+  'explicit': ?instance.explicit,
+  'external_urls': ?instance.externalUrls?.toJson(),
+  'href': ?instance.href,
+  'id': ?instance.id,
+  'images': ?instance.images?.map((e) => e.toJson()).toList(),
+  'is_externally_hosted': ?instance.isExternallyHosted,
+  'languages': ?instance.languages,
+  'media_type': ?instance.mediaType,
+  'name': ?instance.name,
+  'publisher': ?instance.publisher,
+  'type': ?SimplifiedShowObject._write_type(instance.type),
+  'uri': ?instance.uri,
   'total_episodes': ?SimplifiedShowObject._write_totalEpisodes(
     instance.totalEpisodes,
   ),
 };
 
-EpisodeObject _$EpisodeObjectFromJson(Map<String, dynamic> json) {
-  $checkKeys(
-    json,
-    requiredKeys: const [
-      'description',
-      'html_description',
-      'duration_ms',
-      'explicit',
-      'external_urls',
-      'href',
-      'id',
-      'images',
-      'is_externally_hosted',
-      'is_playable',
-      'languages',
-      'name',
-      'release_date',
-      'release_date_precision',
-      'uri',
-      'show',
-    ],
-    disallowNullValues: const [
-      'description',
-      'html_description',
-      'duration_ms',
-      'explicit',
-      'external_urls',
-      'href',
-      'id',
-      'images',
-      'is_externally_hosted',
-      'is_playable',
-      'languages',
-      'name',
-      'release_date',
-      'release_date_precision',
-      'uri',
-      'show',
-    ],
-  );
-  return EpisodeObject(
-    description: json['description'] as String,
-    htmlDescription: json['html_description'] as String,
-    durationMs: EpisodeObject._read_durationMs(json['duration_ms']),
-    explicit: json['explicit'] as bool,
-    externalUrls: ExternalUrlObject.fromJson(
-      json['external_urls'] as Map<String, dynamic>,
-    ),
-    href: json['href'] as String,
-    id: json['id'] as String,
-    images: (json['images'] as List<dynamic>)
-        .map((e) => ImageObject.fromJson(e as Map<String, dynamic>))
-        .toList(),
-    isExternallyHosted: json['is_externally_hosted'] as bool,
-    isPlayable: json['is_playable'] as bool,
-    languages: (json['languages'] as List<dynamic>)
-        .map((e) => e as String)
-        .toList(),
-    name: json['name'] as String,
-    releaseDate: json['release_date'] as String,
-    releaseDatePrecision: EpisodeObject._read_releaseDatePrecision(
-      json['release_date_precision'],
-    ),
-    resumePoint: json['resume_point'] == null
-        ? null
-        : ResumePointObject.fromJson(
-            json['resume_point'] as Map<String, dynamic>,
-          ),
-    uri: json['uri'] as String,
-    restrictions: json['restrictions'] == null
-        ? null
-        : EpisodeRestrictionObject.fromJson(
-            json['restrictions'] as Map<String, dynamic>,
-          ),
-    show2: SimplifiedShowObject.fromJson(json['show'] as Map<String, dynamic>),
-    additionalProperties:
-        EpisodeObject._extras(json, 'additionalProperties') == null
-        ? const {}
-        : EpisodeObject._readExtras(
-            EpisodeObject._extras(json, 'additionalProperties'),
-          ),
-  );
-}
+EpisodeObject _$EpisodeObjectFromJson(Map<String, dynamic> json) =>
+    EpisodeObject(
+      audioPreviewUrl: json['audio_preview_url'] as String?,
+      description: json['description'] as String?,
+      htmlDescription: json['html_description'] as String?,
+      durationMs: EpisodeObject._read_durationMs(json['duration_ms']),
+      explicit: json['explicit'] as bool?,
+      externalUrls: json['external_urls'] == null
+          ? null
+          : ExternalUrlObject.fromJson(
+              json['external_urls'] as Map<String, dynamic>,
+            ),
+      href: json['href'] as String?,
+      id: json['id'] as String?,
+      images: (json['images'] as List<dynamic>?)
+          ?.map((e) => ImageObject.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      isExternallyHosted: json['is_externally_hosted'] as bool?,
+      isPlayable: json['is_playable'] as bool?,
+      language: json['language'] as String?,
+      languages: (json['languages'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList(),
+      name: json['name'] as String?,
+      releaseDate: json['release_date'] as String?,
+      releaseDatePrecision: EpisodeObject._read_releaseDatePrecision(
+        json['release_date_precision'],
+      ),
+      resumePoint: json['resume_point'] == null
+          ? null
+          : ResumePointObject.fromJson(
+              json['resume_point'] as Map<String, dynamic>,
+            ),
+      uri: json['uri'] as String?,
+      restrictions: json['restrictions'] == null
+          ? null
+          : EpisodeRestrictionObject.fromJson(
+              json['restrictions'] as Map<String, dynamic>,
+            ),
+      show2: json['show'] == null
+          ? null
+          : SimplifiedShowObject.fromJson(json['show'] as Map<String, dynamic>),
+      additionalProperties:
+          EpisodeObject._extras(json, 'additionalProperties') == null
+          ? const {}
+          : EpisodeObject._readExtras(
+              EpisodeObject._extras(json, 'additionalProperties'),
+            ),
+    );
 
 Map<String, dynamic> _$EpisodeObjectToJson(EpisodeObject instance) =>
     <String, dynamic>{
-      'description': instance.description,
-      'html_description': instance.htmlDescription,
+      'audio_preview_url': ?instance.audioPreviewUrl,
+      'description': ?instance.description,
+      'html_description': ?instance.htmlDescription,
       'duration_ms': ?EpisodeObject._write_durationMs(instance.durationMs),
-      'explicit': instance.explicit,
-      'external_urls': instance.externalUrls.toJson(),
-      'href': instance.href,
-      'id': instance.id,
-      'images': instance.images.map((e) => e.toJson()).toList(),
-      'is_externally_hosted': instance.isExternallyHosted,
-      'is_playable': instance.isPlayable,
-      'languages': instance.languages,
-      'name': instance.name,
-      'release_date': instance.releaseDate,
+      'explicit': ?instance.explicit,
+      'external_urls': ?instance.externalUrls?.toJson(),
+      'href': ?instance.href,
+      'id': ?instance.id,
+      'images': ?instance.images?.map((e) => e.toJson()).toList(),
+      'is_externally_hosted': ?instance.isExternallyHosted,
+      'is_playable': ?instance.isPlayable,
+      'language': ?instance.language,
+      'languages': ?instance.languages,
+      'name': ?instance.name,
+      'release_date': ?instance.releaseDate,
       'release_date_precision': ?EpisodeObject._write_releaseDatePrecision(
         instance.releaseDatePrecision,
       ),
       'resume_point': ?instance.resumePoint?.toJson(),
-      'uri': instance.uri,
+      'uri': ?instance.uri,
       'restrictions': ?instance.restrictions?.toJson(),
-      'show': instance.show2.toJson(),
+      'show': ?instance.show2?.toJson(),
     };
 
 SimplifiedPlaylistObject _$SimplifiedPlaylistObjectFromJson(
@@ -512,38 +477,22 @@ AlbumObject _$AlbumObjectFromJson(Map<String, dynamic> json) {
   $checkKeys(
     json,
     requiredKeys: const [
-      'album_type',
-      'total_tracks',
-      'external_urls',
-      'href',
-      'id',
-      'images',
-      'name',
-      'release_date',
-      'release_date_precision',
-      'uri',
       'artists',
       'tracks',
       'copyrights',
       'external_ids',
+      'genres',
       'label',
+      'popularity',
     ],
     disallowNullValues: const [
-      'album_type',
-      'total_tracks',
-      'external_urls',
-      'href',
-      'id',
-      'images',
-      'name',
-      'release_date',
-      'release_date_precision',
-      'uri',
       'artists',
       'tracks',
       'copyrights',
       'external_ids',
+      'genres',
       'label',
+      'popularity',
     ],
   );
   return AlbumObject(
@@ -552,16 +501,18 @@ AlbumObject _$AlbumObjectFromJson(Map<String, dynamic> json) {
     availableMarkets: (json['available_markets'] as List<dynamic>?)
         ?.map((e) => e as String)
         .toList(),
-    externalUrls: ExternalUrlObject.fromJson(
-      json['external_urls'] as Map<String, dynamic>,
-    ),
-    href: json['href'] as String,
-    id: json['id'] as String,
-    images: (json['images'] as List<dynamic>)
-        .map((e) => ImageObject.fromJson(e as Map<String, dynamic>))
+    externalUrls: json['external_urls'] == null
+        ? null
+        : ExternalUrlObject.fromJson(
+            json['external_urls'] as Map<String, dynamic>,
+          ),
+    href: json['href'] as String?,
+    id: json['id'] as String?,
+    images: (json['images'] as List<dynamic>?)
+        ?.map((e) => ImageObject.fromJson(e as Map<String, dynamic>))
         .toList(),
-    name: json['name'] as String,
-    releaseDate: json['release_date'] as String,
+    name: json['name'] as String?,
+    releaseDate: json['release_date'] as String?,
     releaseDatePrecision: AlbumObject._read_releaseDatePrecision(
       json['release_date_precision'],
     ),
@@ -570,7 +521,8 @@ AlbumObject _$AlbumObjectFromJson(Map<String, dynamic> json) {
         : AlbumRestrictionObject.fromJson(
             json['restrictions'] as Map<String, dynamic>,
           ),
-    uri: json['uri'] as String,
+    type: AlbumObject._read_type(json['type']),
+    uri: json['uri'] as String?,
     artists: (json['artists'] as List<dynamic>)
         .map((e) => SimplifiedArtistObject.fromJson(e as Map<String, dynamic>))
         .toList(),
@@ -583,7 +535,9 @@ AlbumObject _$AlbumObjectFromJson(Map<String, dynamic> json) {
     externalIds: ExternalIdObject.fromJson(
       json['external_ids'] as Map<String, dynamic>,
     ),
+    genres: (json['genres'] as List<dynamic>).map((e) => e as String).toList(),
     label: json['label'] as String,
+    popularity: AlbumObject._read_popularity(json['popularity']),
     additionalProperties:
         AlbumObject._extras(json, 'additionalProperties') == null
         ? const {}
@@ -598,131 +552,101 @@ Map<String, dynamic> _$AlbumObjectToJson(AlbumObject instance) =>
       'album_type': ?AlbumObject._write_albumType(instance.albumType),
       'total_tracks': ?AlbumObject._write_totalTracks(instance.totalTracks),
       'available_markets': ?instance.availableMarkets,
-      'external_urls': instance.externalUrls.toJson(),
-      'href': instance.href,
-      'id': instance.id,
-      'images': instance.images.map((e) => e.toJson()).toList(),
-      'name': instance.name,
-      'release_date': instance.releaseDate,
+      'external_urls': ?instance.externalUrls?.toJson(),
+      'href': ?instance.href,
+      'id': ?instance.id,
+      'images': ?instance.images?.map((e) => e.toJson()).toList(),
+      'name': ?instance.name,
+      'release_date': ?instance.releaseDate,
       'release_date_precision': ?AlbumObject._write_releaseDatePrecision(
         instance.releaseDatePrecision,
       ),
       'restrictions': ?instance.restrictions?.toJson(),
-      'uri': instance.uri,
+      'type': ?AlbumObject._write_type(instance.type),
+      'uri': ?instance.uri,
       'artists': instance.artists.map((e) => e.toJson()).toList(),
       'tracks': instance.tracks.toJson(),
       'copyrights': instance.copyrights.map((e) => e.toJson()).toList(),
       'external_ids': instance.externalIds.toJson(),
+      'genres': instance.genres,
       'label': instance.label,
+      'popularity': ?AlbumObject._write_popularity(instance.popularity),
     };
 
 SimplifiedEpisodeObject _$SimplifiedEpisodeObjectFromJson(
   Map<String, dynamic> json,
-) {
-  $checkKeys(
-    json,
-    requiredKeys: const [
-      'description',
-      'html_description',
-      'duration_ms',
-      'explicit',
-      'external_urls',
-      'href',
-      'id',
-      'images',
-      'is_externally_hosted',
-      'is_playable',
-      'languages',
-      'name',
-      'release_date',
-      'release_date_precision',
-      'uri',
-    ],
-    disallowNullValues: const [
-      'description',
-      'html_description',
-      'duration_ms',
-      'explicit',
-      'external_urls',
-      'href',
-      'id',
-      'images',
-      'is_externally_hosted',
-      'is_playable',
-      'languages',
-      'name',
-      'release_date',
-      'release_date_precision',
-      'uri',
-    ],
-  );
-  return SimplifiedEpisodeObject(
-    description: json['description'] as String,
-    htmlDescription: json['html_description'] as String,
-    durationMs: SimplifiedEpisodeObject._read_durationMs(json['duration_ms']),
-    explicit: json['explicit'] as bool,
-    externalUrls: ExternalUrlObject.fromJson(
-      json['external_urls'] as Map<String, dynamic>,
-    ),
-    href: json['href'] as String,
-    id: json['id'] as String,
-    images: (json['images'] as List<dynamic>)
-        .map((e) => ImageObject.fromJson(e as Map<String, dynamic>))
-        .toList(),
-    isExternallyHosted: json['is_externally_hosted'] as bool,
-    isPlayable: json['is_playable'] as bool,
-    languages: (json['languages'] as List<dynamic>)
-        .map((e) => e as String)
-        .toList(),
-    name: json['name'] as String,
-    releaseDate: json['release_date'] as String,
-    releaseDatePrecision: SimplifiedEpisodeObject._read_releaseDatePrecision(
-      json['release_date_precision'],
-    ),
-    resumePoint: json['resume_point'] == null
-        ? null
-        : ResumePointObject.fromJson(
-            json['resume_point'] as Map<String, dynamic>,
-          ),
-    uri: json['uri'] as String,
-    restrictions: json['restrictions'] == null
-        ? null
-        : EpisodeRestrictionObject.fromJson(
-            json['restrictions'] as Map<String, dynamic>,
-          ),
-    additionalProperties:
-        SimplifiedEpisodeObject._extras(json, 'additionalProperties') == null
-        ? const {}
-        : SimplifiedEpisodeObject._readExtras(
-            SimplifiedEpisodeObject._extras(json, 'additionalProperties'),
-          ),
-  );
-}
+) => SimplifiedEpisodeObject(
+  audioPreviewUrl: json['audio_preview_url'] as String?,
+  description: json['description'] as String?,
+  htmlDescription: json['html_description'] as String?,
+  durationMs: SimplifiedEpisodeObject._read_durationMs(json['duration_ms']),
+  explicit: json['explicit'] as bool?,
+  externalUrls: json['external_urls'] == null
+      ? null
+      : ExternalUrlObject.fromJson(
+          json['external_urls'] as Map<String, dynamic>,
+        ),
+  href: json['href'] as String?,
+  id: json['id'] as String?,
+  images: (json['images'] as List<dynamic>?)
+      ?.map((e) => ImageObject.fromJson(e as Map<String, dynamic>))
+      .toList(),
+  isExternallyHosted: json['is_externally_hosted'] as bool?,
+  isPlayable: json['is_playable'] as bool?,
+  language: json['language'] as String?,
+  languages: (json['languages'] as List<dynamic>?)
+      ?.map((e) => e as String)
+      .toList(),
+  name: json['name'] as String?,
+  releaseDate: json['release_date'] as String?,
+  releaseDatePrecision: SimplifiedEpisodeObject._read_releaseDatePrecision(
+    json['release_date_precision'],
+  ),
+  resumePoint: json['resume_point'] == null
+      ? null
+      : ResumePointObject.fromJson(
+          json['resume_point'] as Map<String, dynamic>,
+        ),
+  uri: json['uri'] as String?,
+  restrictions: json['restrictions'] == null
+      ? null
+      : EpisodeRestrictionObject.fromJson(
+          json['restrictions'] as Map<String, dynamic>,
+        ),
+  additionalProperties:
+      SimplifiedEpisodeObject._extras(json, 'additionalProperties') == null
+      ? const {}
+      : SimplifiedEpisodeObject._readExtras(
+          SimplifiedEpisodeObject._extras(json, 'additionalProperties'),
+        ),
+);
 
 Map<String, dynamic> _$SimplifiedEpisodeObjectToJson(
   SimplifiedEpisodeObject instance,
 ) => <String, dynamic>{
-  'description': instance.description,
-  'html_description': instance.htmlDescription,
+  'audio_preview_url': ?instance.audioPreviewUrl,
+  'description': ?instance.description,
+  'html_description': ?instance.htmlDescription,
   'duration_ms': ?SimplifiedEpisodeObject._write_durationMs(
     instance.durationMs,
   ),
-  'explicit': instance.explicit,
-  'external_urls': instance.externalUrls.toJson(),
-  'href': instance.href,
-  'id': instance.id,
-  'images': instance.images.map((e) => e.toJson()).toList(),
-  'is_externally_hosted': instance.isExternallyHosted,
-  'is_playable': instance.isPlayable,
-  'languages': instance.languages,
-  'name': instance.name,
-  'release_date': instance.releaseDate,
+  'explicit': ?instance.explicit,
+  'external_urls': ?instance.externalUrls?.toJson(),
+  'href': ?instance.href,
+  'id': ?instance.id,
+  'images': ?instance.images?.map((e) => e.toJson()).toList(),
+  'is_externally_hosted': ?instance.isExternallyHosted,
+  'is_playable': ?instance.isPlayable,
+  'language': ?instance.language,
+  'languages': ?instance.languages,
+  'name': ?instance.name,
+  'release_date': ?instance.releaseDate,
   'release_date_precision':
       ?SimplifiedEpisodeObject._write_releaseDatePrecision(
         instance.releaseDatePrecision,
       ),
   'resume_point': ?instance.resumePoint?.toJson(),
-  'uri': instance.uri,
+  'uri': ?instance.uri,
   'restrictions': ?instance.restrictions?.toJson(),
 };
 

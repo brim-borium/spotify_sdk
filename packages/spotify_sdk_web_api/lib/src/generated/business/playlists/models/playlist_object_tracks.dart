@@ -18,7 +18,7 @@ part 'playlist_object_tracks.g.dart';
 )
 @Deprecated('Deprecated in the API specification.')
 class PlaylistObjectTracks
-    implements SpotifyOffsetPagingObject<PlaylistTrackObject> {
+    implements SpotifyOffsetPagingObject<PlaylistTrackObject?> {
   const PlaylistObjectTracks({
     /// A link to the Web API endpoint returning the full result of the request
     required this.href,
@@ -84,7 +84,7 @@ class PlaylistObjectTracks
   final int total;
 
   @JsonKey(required: true, disallowNullValue: true)
-  final List<PlaylistTrackObject> items;
+  final List<PlaylistTrackObject?> items;
 
   static const _knownKeys = <String>{
     "href",
@@ -130,7 +130,7 @@ class PlaylistObjectTracks
   };
 
   @override
-  PlaylistTrackObject parseItem(Map<String, dynamic> json) =>
+  PlaylistTrackObject? parseItem(Map<String, dynamic> json) =>
       PlaylistTrackObject.fromJson(json);
 }
 

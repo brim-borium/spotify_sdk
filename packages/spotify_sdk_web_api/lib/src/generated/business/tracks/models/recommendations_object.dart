@@ -4,7 +4,7 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
-import '../../albums/models/currently_playing_context_object_item.dart';
+import '../../albums/models/playlist_track_object_track.dart';
 import 'recommendation_seed_object.dart';
 
 part 'recommendations_object.g.dart';

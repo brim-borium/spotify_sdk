@@ -4,7 +4,7 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
-import 'currently_playing_context_object_item.dart';
+import 'playlist_track_object_track.dart';
 
 part 'saved_album_object.g.dart';
 

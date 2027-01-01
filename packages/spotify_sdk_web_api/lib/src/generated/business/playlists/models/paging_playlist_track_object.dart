@@ -16,7 +16,7 @@ part 'paging_playlist_track_object.g.dart';
   disallowUnrecognizedKeys: false,
 )
 class PagingPlaylistTrackObject
-    implements SpotifyOffsetPagingObject<PlaylistTrackObject> {
+    implements SpotifyOffsetPagingObject<PlaylistTrackObject?> {
   const PagingPlaylistTrackObject({
     /// A link to the Web API endpoint returning the full result of the request
     required this.href,
@@ -82,7 +82,7 @@ class PagingPlaylistTrackObject
   final int total;
 
   @JsonKey(required: true, disallowNullValue: true)
-  final List<PlaylistTrackObject> items;
+  final List<PlaylistTrackObject?> items;
 
   static const _knownKeys = <String>{
     "href",
@@ -128,7 +128,7 @@ class PagingPlaylistTrackObject
   };
 
   @override
-  PlaylistTrackObject parseItem(Map<String, dynamic> json) =>
+  PlaylistTrackObject? parseItem(Map<String, dynamic> json) =>
       PlaylistTrackObject.fromJson(json);
 }
 

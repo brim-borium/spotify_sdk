@@ -24,55 +24,55 @@ class ShowObject {
     @Deprecated('Deprecated in the API specification.') this.availableMarkets,
 
     /// The copyright statements of the show.
-    required this.copyrights,
+    this.copyrights,
 
     /// A description of the show. HTML tags are stripped away from this field, use `html_description` field in case HTML tags are needed.
-    required this.description,
+    this.description,
 
     /// A description of the show. This field may contain HTML tags.
-    required this.htmlDescription,
+    this.htmlDescription,
 
     /// Whether or not the show has explicit content (true = yes it does; false = no it does not OR unknown).
-    required this.explicit,
+    this.explicit,
 
     /// External URLs for this show.
-    required this.externalUrls,
+    this.externalUrls,
 
     /// A link to the Web API endpoint providing full details of the show.
-    required this.href,
+    this.href,
 
     /// The [Spotify ID](/documentation/web-api/concepts/spotify-uris-ids) for the show.
-    required this.id,
+    this.id,
 
     /// The cover art for the show in various sizes, widest first.
-    required this.images,
+    this.images,
 
     /// True if all of the shows episodes are hosted outside of Spotify's CDN. This field might be `null` in some cases.
-    required this.isExternallyHosted,
+    this.isExternallyHosted,
 
     /// A list of the languages used in the show, identified by their [ISO 639](https://en.wikipedia.org/wiki/ISO_639) code.
-    required this.languages,
+    this.languages,
 
     /// The media type of the show.
-    required this.mediaType,
+    this.mediaType,
 
     /// The name of the episode.
-    required this.name,
+    this.name,
 
     /// The publisher of the show.
-    @Deprecated('Deprecated in the API specification.') required this.publisher,
+    @Deprecated('Deprecated in the API specification.') this.publisher,
 
     /// The object type.
-    required this.type,
+    this.type,
 
     /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the show.
-    required this.uri,
+    this.uri,
 
     /// The total number of episodes in the show.
-    required this.totalEpisodes,
+    this.totalEpisodes,
 
     /// The episodes of the show.
-    required this.episodes,
+    this.episodes,
     this.additionalProperties = const {},
   });
 
@@ -86,88 +86,82 @@ class ShowObject {
   final List<String>? availableMarkets;
 
   /// The copyright statements of the show.
-  @JsonKey(required: true, disallowNullValue: true)
-  final List<CopyrightObject> copyrights;
+  @JsonKey(includeIfNull: false)
+  final List<CopyrightObject>? copyrights;
 
   /// A description of the show. HTML tags are stripped away from this field, use `html_description` field in case HTML tags are needed.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String description;
+  @JsonKey(includeIfNull: false)
+  final String? description;
 
   /// A description of the show. This field may contain HTML tags.
-  @JsonKey(name: "html_description", required: true, disallowNullValue: true)
-  final String htmlDescription;
+  @JsonKey(name: "html_description", includeIfNull: false)
+  final String? htmlDescription;
 
   /// Whether or not the show has explicit content (true = yes it does; false = no it does not OR unknown).
-  @JsonKey(required: true, disallowNullValue: true)
-  final bool explicit;
+  @JsonKey(includeIfNull: false)
+  final bool? explicit;
 
   /// External URLs for this show.
-  @JsonKey(name: "external_urls", required: true, disallowNullValue: true)
-  final ExternalUrlObject externalUrls;
+  @JsonKey(name: "external_urls", includeIfNull: false)
+  final ExternalUrlObject? externalUrls;
 
   /// A link to the Web API endpoint providing full details of the show.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String href;
+  @JsonKey(includeIfNull: false)
+  final String? href;
 
   /// The [Spotify ID](/documentation/web-api/concepts/spotify-uris-ids) for the show.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String id;
+  @JsonKey(includeIfNull: false)
+  final String? id;
 
   /// The cover art for the show in various sizes, widest first.
-  @JsonKey(required: true, disallowNullValue: true)
-  final List<ImageObject> images;
+  @JsonKey(includeIfNull: false)
+  final List<ImageObject>? images;
 
   /// True if all of the shows episodes are hosted outside of Spotify's CDN. This field might be `null` in some cases.
-  @JsonKey(
-    name: "is_externally_hosted",
-    required: true,
-    disallowNullValue: true,
-  )
-  final bool isExternallyHosted;
+  @JsonKey(name: "is_externally_hosted", includeIfNull: false)
+  final bool? isExternallyHosted;
 
   /// A list of the languages used in the show, identified by their [ISO 639](https://en.wikipedia.org/wiki/ISO_639) code.
-  @JsonKey(required: true, disallowNullValue: true)
-  final List<String> languages;
+  @JsonKey(includeIfNull: false)
+  final List<String>? languages;
 
   /// The media type of the show.
-  @JsonKey(name: "media_type", required: true, disallowNullValue: true)
-  final String mediaType;
+  @JsonKey(name: "media_type", includeIfNull: false)
+  final String? mediaType;
 
   /// The name of the episode.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String name;
+  @JsonKey(includeIfNull: false)
+  final String? name;
 
   /// The publisher of the show.
-  @JsonKey(required: true, disallowNullValue: true)
+  @JsonKey(includeIfNull: false)
   @Deprecated('Deprecated in the API specification.')
-  final String publisher;
+  final String? publisher;
 
   /// The object type.
   @JsonKey(
-    required: true,
-    disallowNullValue: true,
+    includeIfNull: false,
     fromJson: ShowObject._read_type,
     toJson: ShowObject._write_type,
   )
-  final SimplifiedShowObjectType type;
+  final SimplifiedShowObjectType? type;
 
   /// The [Spotify URI](/documentation/web-api/concepts/spotify-uris-ids) for the show.
-  @JsonKey(required: true, disallowNullValue: true)
-  final String uri;
+  @JsonKey(includeIfNull: false)
+  final String? uri;
 
   /// The total number of episodes in the show.
   @JsonKey(
     name: "total_episodes",
-    required: true,
-    disallowNullValue: true,
+    includeIfNull: false,
     fromJson: ShowObject._read_totalEpisodes,
     toJson: ShowObject._write_totalEpisodes,
   )
-  final int totalEpisodes;
+  final int? totalEpisodes;
 
   /// The episodes of the show.
-  @JsonKey(required: true, disallowNullValue: true)
-  final ShowObjectEpisodes episodes;
+  @JsonKey(includeIfNull: false)
+  final ShowObjectEpisodes? episodes;
 
   static const _knownKeys = <String>{
     "available_markets",
@@ -197,14 +191,16 @@ class ShowObject {
   )
   final Map<String, Object?> additionalProperties;
 
-  static SimplifiedShowObjectType _read_type(Object? value) =>
-      SimplifiedShowObjectType.fromJson(value);
+  static SimplifiedShowObjectType? _read_type(Object? value) =>
+      value == null ? null : SimplifiedShowObjectType.fromJson(value);
 
-  static Object? _write_type(SimplifiedShowObjectType value) => value.toJson();
+  static Object? _write_type(SimplifiedShowObjectType? value) =>
+      value?.toJson();
 
-  static int _read_totalEpisodes(Object? value) => _readJsonInteger(value);
+  static int? _read_totalEpisodes(Object? value) =>
+      value == null ? null : _readJsonInteger(value);
 
-  static Object? _write_totalEpisodes(int value) => value;
+  static Object? _write_totalEpisodes(int? value) => value;
 
   static Object? _extras(Map<Object?, Object?> map, String _) => {
     for (final entry in map.entries)

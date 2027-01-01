@@ -57,7 +57,7 @@ String postProcessPagingModelCode(String content) {
   }
   final className = classMatch.group(1)!;
 
-  final offsetItemsMatch = RegExp(r'final\s+List<([A-Za-z_]\w*)>\s+items;')
+  final offsetItemsMatch = RegExp(r'final\s+List<([A-Za-z_]\w*\??)>\s+items;')
       .firstMatch(content);
   final isOffsetPaging =
       offsetItemsMatch != null &&
@@ -70,6 +70,9 @@ String postProcessPagingModelCode(String content) {
 
   if (isOffsetPaging) {
     final itemType = offsetItemsMatch.group(1)!;
+    final baseItemType = itemType.endsWith('?')
+        ? itemType.substring(0, itemType.length - 1)
+        : itemType;
     var updated = _injectImports(content, const <String>[
       "import '$_pagingObjectImportUri' show SpotifyOffsetPagingObject;",
     ]);
@@ -83,7 +86,7 @@ String postProcessPagingModelCode(String content) {
       members:
           '  @override\n'
           '  $itemType parseItem(Map<String, dynamic> json) =>\n'
-          '      $itemType.fromJson(json);',
+          '      $baseItemType.fromJson(json);',
     );
   }
 

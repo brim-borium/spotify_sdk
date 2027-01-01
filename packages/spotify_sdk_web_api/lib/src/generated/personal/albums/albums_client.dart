@@ -9,9 +9,6 @@ import 'package:spotify_sdk_web_api/src/http/spotify_web_api_http_client.dart'
     show SpotifyWebApiHttpClient;
 
 import '../http_request_options.dart';
-import 'models/currently_playing_context_object_item.dart'
-    as models
-    show AlbumObject;
 import 'models/get_multiple_albums_response200.dart'
     as models
     show GetMultipleAlbumsResponse200;
@@ -21,6 +18,7 @@ import 'models/paging_saved_album_object.dart'
 import 'models/paging_simplified_track_object.dart'
     as models
     show PagingSimplifiedTrackObject;
+import 'models/playlist_track_object_item.dart' as models show AlbumObject;
 
 class AlbumsClient {
   AlbumsClient(this._transport, {Uri? baseUrl, this.prepareRequest})

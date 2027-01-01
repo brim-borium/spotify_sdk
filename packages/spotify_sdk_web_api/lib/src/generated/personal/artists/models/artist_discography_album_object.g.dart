@@ -11,36 +11,8 @@ ArtistDiscographyAlbumObject _$ArtistDiscographyAlbumObjectFromJson(
 ) {
   $checkKeys(
     json,
-    requiredKeys: const [
-      'album_type',
-      'total_tracks',
-      'external_urls',
-      'href',
-      'id',
-      'images',
-      'name',
-      'release_date',
-      'release_date_precision',
-      'type',
-      'uri',
-      'artists',
-      'album_group',
-    ],
-    disallowNullValues: const [
-      'album_type',
-      'total_tracks',
-      'external_urls',
-      'href',
-      'id',
-      'images',
-      'name',
-      'release_date',
-      'release_date_precision',
-      'type',
-      'uri',
-      'artists',
-      'album_group',
-    ],
+    requiredKeys: const ['album_group'],
+    disallowNullValues: const ['album_group'],
   );
   return ArtistDiscographyAlbumObject(
     albumType: ArtistDiscographyAlbumObject._read_albumType(json['album_type']),
@@ -50,16 +22,18 @@ ArtistDiscographyAlbumObject _$ArtistDiscographyAlbumObjectFromJson(
     availableMarkets: (json['available_markets'] as List<dynamic>?)
         ?.map((e) => e as String)
         .toList(),
-    externalUrls: ExternalUrlObject.fromJson(
-      json['external_urls'] as Map<String, dynamic>,
-    ),
-    href: json['href'] as String,
-    id: json['id'] as String,
-    images: (json['images'] as List<dynamic>)
-        .map((e) => ImageObject.fromJson(e as Map<String, dynamic>))
+    externalUrls: json['external_urls'] == null
+        ? null
+        : ExternalUrlObject.fromJson(
+            json['external_urls'] as Map<String, dynamic>,
+          ),
+    href: json['href'] as String?,
+    id: json['id'] as String?,
+    images: (json['images'] as List<dynamic>?)
+        ?.map((e) => ImageObject.fromJson(e as Map<String, dynamic>))
         .toList(),
-    name: json['name'] as String,
-    releaseDate: json['release_date'] as String,
+    name: json['name'] as String?,
+    releaseDate: json['release_date'] as String?,
     releaseDatePrecision:
         ArtistDiscographyAlbumObject._read_releaseDatePrecision(
           json['release_date_precision'],
@@ -70,9 +44,9 @@ ArtistDiscographyAlbumObject _$ArtistDiscographyAlbumObjectFromJson(
             json['restrictions'] as Map<String, dynamic>,
           ),
     type: ArtistDiscographyAlbumObject._read_type(json['type']),
-    uri: json['uri'] as String,
-    artists: (json['artists'] as List<dynamic>)
-        .map((e) => SimplifiedArtistObject.fromJson(e as Map<String, dynamic>))
+    uri: json['uri'] as String?,
+    artists: (json['artists'] as List<dynamic>?)
+        ?.map((e) => SimplifiedArtistObject.fromJson(e as Map<String, dynamic>))
         .toList(),
     albumGroup: ArtistDiscographyAlbumObject._read_albumGroup(
       json['album_group'],
@@ -97,20 +71,20 @@ Map<String, dynamic> _$ArtistDiscographyAlbumObjectToJson(
     instance.totalTracks,
   ),
   'available_markets': ?instance.availableMarkets,
-  'external_urls': instance.externalUrls.toJson(),
-  'href': instance.href,
-  'id': instance.id,
-  'images': instance.images.map((e) => e.toJson()).toList(),
-  'name': instance.name,
-  'release_date': instance.releaseDate,
+  'external_urls': ?instance.externalUrls?.toJson(),
+  'href': ?instance.href,
+  'id': ?instance.id,
+  'images': ?instance.images?.map((e) => e.toJson()).toList(),
+  'name': ?instance.name,
+  'release_date': ?instance.releaseDate,
   'release_date_precision':
       ?ArtistDiscographyAlbumObject._write_releaseDatePrecision(
         instance.releaseDatePrecision,
       ),
   'restrictions': ?instance.restrictions?.toJson(),
   'type': ?ArtistDiscographyAlbumObject._write_type(instance.type),
-  'uri': instance.uri,
-  'artists': instance.artists.map((e) => e.toJson()).toList(),
+  'uri': ?instance.uri,
+  'artists': ?instance.artists?.map((e) => e.toJson()).toList(),
   'album_group': ?ArtistDiscographyAlbumObject._write_albumGroup(
     instance.albumGroup,
   ),

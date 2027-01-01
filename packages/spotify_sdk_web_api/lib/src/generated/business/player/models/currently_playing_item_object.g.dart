@@ -15,9 +15,11 @@ CurrentlyPlayingItemObject _$CurrentlyPlayingItemObjectFromJson(
   timestamp: CurrentlyPlayingItemObject._read_timestamp(json['timestamp']),
   progressMs: CurrentlyPlayingItemObject._read_progressMs(json['progress_ms']),
   isPlaying: json['is_playing'] as bool?,
-  item: !json.containsKey('item')
+  item: json['item'] == null
       ? null
-      : CurrentlyPlayingItemObject._read_item(json['item']),
+      : CurrentlyPlayingContextObjectItem.fromJson(
+          json['item'] as Map<String, dynamic>,
+        ),
   currentlyPlayingType: json['currently_playing_type'] as String?,
   actions: json['actions'] == null
       ? null
@@ -41,8 +43,7 @@ Map<String, dynamic> _$CurrentlyPlayingItemObjectToJson(
     instance.progressMs,
   ),
   'is_playing': ?instance.isPlaying,
-  if (instance.item case final $value?)
-    'item': CurrentlyPlayingItemObject._write_item($value),
+  'item': ?instance.item?.toJson(),
   'currently_playing_type': ?instance.currentlyPlayingType,
   'actions': ?instance.actions?.toJson(),
 };
