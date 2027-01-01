@@ -39,7 +39,7 @@ class SessionTab extends StatelessWidget {
               ),
               SizedBox(height: 8),
               _LegendRow(
-                color: SpotifyTheme.pastelMint,
+                color: SpotifyTheme.signalGreen,
                 title: 'Playback session (App Remote / Web Player)',
                 detail:
                     'Controls local playback, live player state streams, and '
@@ -47,7 +47,7 @@ class SessionTab extends StatelessWidget {
               ),
               SizedBox(height: 6),
               _LegendRow(
-                color: SpotifyTheme.pastelLavender,
+                color: SpotifyTheme.webApiIndigo,
                 title: 'PKCE OAuth session (Connect & spotify_sdk_web_api)',
                 detail:
                     'Issues refreshable tokens via SpotifySdk.authorize() and '

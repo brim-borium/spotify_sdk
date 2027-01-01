@@ -63,7 +63,7 @@ class _ConnectControlsCardState extends State<ConnectControlsCard> {
             children: [
               const CardHeader(
                 icon: Icons.speaker_group_rounded,
-                iconColor: SpotifyTheme.pastelMint,
+                iconColor: SpotifyTheme.signalGreen,
                 title: 'Volume, Connect Devices & Queue',
               ),
               if (needsPkceAuth) ...[
@@ -81,7 +81,7 @@ class _ConnectControlsCardState extends State<ConnectControlsCard> {
                       const Icon(
                         Icons.key_rounded,
                         size: 16,
-                        color: SpotifyTheme.pastelLavender,
+                        color: SpotifyTheme.webApiIndigo,
                       ),
                       const SizedBox(width: 8),
                       const Expanded(
@@ -123,7 +123,7 @@ class _ConnectControlsCardState extends State<ConnectControlsCard> {
                     child: Text(
                       'Volume (${(effectiveVolume * 100).round()}%)',
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: SpotifyTheme.tabularStyle.copyWith(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                         color: SpotifyTheme.textDarkSecondary,
@@ -236,7 +236,7 @@ class _ConnectControlsCardState extends State<ConnectControlsCard> {
                             ? Icons.cast_connected_rounded
                             : Icons.cast_rounded,
                         color: device.isActive
-                            ? SpotifyTheme.pastelMint
+                            ? SpotifyTheme.signalGreen
                             : SpotifyTheme.textDarkSecondary,
                       ),
                       title: Text(device.name),
@@ -245,6 +245,7 @@ class _ConnectControlsCardState extends State<ConnectControlsCard> {
                         '${device.volumePercent ?? 'N/A'}'
                         '${device.volumePercent != null ? '%' : ''}'
                         '${device.supportsVolume ? '' : ' • Volume locked'}',
+                        style: SpotifyTheme.tabularStyle,
                       ),
                       trailing: device.isActive
                           ? const Chip(

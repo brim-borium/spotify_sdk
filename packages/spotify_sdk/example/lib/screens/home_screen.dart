@@ -10,36 +10,67 @@ import 'package:spotify_sdk_example/theme/spotify_theme.dart';
 import 'package:spotify_sdk_example/widgets/log_console_sheet.dart';
 import 'package:spotify_sdk_example/widgets/mini_player_bar.dart';
 
+/// Top-level workspace destinations in [HomeScreen].
+enum WorkbenchTab {
+  /// Local App Remote / Web Playback SDK & Spotify Connect controls.
+  playback(
+    'Playback',
+    Icons.play_circle_outline_rounded,
+    Icons.play_circle_rounded,
+  ),
+
+  /// Personal-tier `spotify_sdk_web_api` playground.
+  webApi('Web API', Icons.hub_outlined, Icons.hub_rounded),
+
+  /// Session management (Remote IPC vs. PKCE OAuth) and SDK diagnostics.
+  session('Session', Icons.tune_outlined, Icons.tune_rounded);
+
+  new(this.label, this.icon, this.selectedIcon);
+
+  /// Destination label shared across `NavigationBar` and `NavigationRail`.
+  final String label;
+
+  /// Unselected destination icon.
+  final IconData icon;
+
+  /// Selected destination icon.
+  final IconData selectedIcon;
+}
+
 /// Main responsive workbench shell organizing the example into three focused
 /// workspaces: Playback, Web API (`SpotifyPersonalWebApi`), and Session.
 class HomeScreen extends StatefulWidget {
   /// Creates a [HomeScreen].
-  const new({required this.controller, this.initialTabIndex = 0, super.key});
+  const new({
+    required this.controller,
+    this.initialTab = WorkbenchTab.playback,
+    super.key,
+  });
 
   /// Spotify controller reference.
   final SpotifyController controller;
 
-  /// Initial selected workspace tab (`0` Playback, `1` Web API, `2` Session).
-  final int initialTabIndex;
+  /// Initial selected workspace tab.
+  final WorkbenchTab initialTab;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  late int _selectedIndex;
+  late WorkbenchTab _selectedTab;
 
   @override
   void initState() {
     super.initState();
-    _selectedIndex = widget.initialTabIndex.clamp(0, 2);
+    _selectedTab = widget.initialTab;
   }
 
-  void _selectTab(int index) {
-    if (_selectedIndex == index) {
+  void _selectTab(WorkbenchTab tab) {
+    if (_selectedTab == tab) {
       return;
     }
-    setState(() => _selectedIndex = index);
+    setState(() => _selectedTab = tab);
   }
 
   @override
@@ -65,7 +96,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (!controller.isEnvConfigured)
                   const _TopBanner(
                     icon: Icons.warning_amber_rounded,
-                    color: SpotifyTheme.pastelYellow,
+                    color: SpotifyTheme.warningAmber,
                     message:
                         'Missing .env configuration. Copy .env.sample to .env '
                         'and set CLIENT_ID and REDIRECT_URL.',
@@ -73,13 +104,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (controller.redirectUrlMismatchWarning != null)
                   _TopBanner(
                     icon: Icons.warning_amber_rounded,
-                    color: SpotifyTheme.pastelYellow,
+                    color: SpotifyTheme.warningAmber,
                     message: controller.redirectUrlMismatchWarning!,
                   ),
                 if (controller.lastErrorBanner != null)
                   _TopBanner(
                     icon: Icons.error_outline_rounded,
-                    color: SpotifyTheme.errorPastel,
+                    color: SpotifyTheme.alertRed,
                     message: controller.lastErrorBanner!,
                     onDismiss: controller.dismissErrorBanner,
                   ),
@@ -90,7 +121,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         maxWidth: SpotifyTheme.maxContentWidth,
                       ),
                       child: IndexedStack(
-                        index: _selectedIndex,
+                        index: _selectedTab.index,
                         children: [
                           PlayerTab(controller: controller),
                           WebApiTab(controller: controller),
@@ -100,10 +131,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                 ),
-                if (_selectedIndex != 0)
+                if (_selectedTab != WorkbenchTab.playback)
                   MiniPlayerBar(
                     controller: controller,
-                    onOpenPlayback: () => _selectTab(0),
+                    onOpenPlayback: () => _selectTab(WorkbenchTab.playback),
                   ),
               ],
             );
@@ -119,12 +150,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     Container(
                       padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
-                        color: SpotifyTheme.pastelMint.withValues(alpha: 0.14),
+                        color: SpotifyTheme.signalGreen.withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: const Icon(
                         Icons.graphic_eq_rounded,
-                        color: SpotifyTheme.pastelMint,
+                        color: SpotifyTheme.signalGreen,
                         size: 18,
                       ),
                     ),
@@ -141,15 +172,15 @@ class _HomeScreenState extends State<HomeScreen> {
                   _StatusPill(
                     label: 'Remote',
                     active: isConnected,
-                    activeColor: SpotifyTheme.pastelMint,
-                    onTap: () => _selectTab(2),
+                    activeColor: SpotifyTheme.signalGreen,
+                    onTap: () => _selectTab(WorkbenchTab.session),
                   ),
                   const SizedBox(width: 6),
                   _StatusPill(
                     label: 'PKCE',
                     active: controller.hasPkceSession,
-                    activeColor: SpotifyTheme.pastelLavender,
-                    onTap: () => _selectTab(2),
+                    activeColor: SpotifyTheme.webApiIndigo,
+                    onTap: () => _selectTab(WorkbenchTab.session),
                   ),
                   const SizedBox(width: 4),
                   IconButton(
@@ -179,7 +210,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     IconButton(
                       icon: const Icon(
                         Icons.power_settings_new_rounded,
-                        color: SpotifyTheme.errorPastel,
+                        color: SpotifyTheme.alertRed,
                       ),
                       tooltip: 'Disconnect remote',
                       onPressed: controller.isLoading
@@ -190,7 +221,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     IconButton(
                       icon: const Icon(
                         Icons.cast_connected_rounded,
-                        color: SpotifyTheme.pastelMint,
+                        color: SpotifyTheme.signalGreen,
                       ),
                       tooltip: 'Connect remote',
                       onPressed: controller.isLoading
@@ -205,28 +236,20 @@ class _HomeScreenState extends State<HomeScreen> {
                   ? Row(
                       children: [
                         NavigationRail(
-                          selectedIndex: _selectedIndex,
+                          selectedIndex: _selectedTab.index,
                           extended: extendRail,
                           labelType: extendRail
                               ? NavigationRailLabelType.none
                               : NavigationRailLabelType.all,
-                          onDestinationSelected: _selectTab,
-                          destinations: const [
-                            NavigationRailDestination(
-                              icon: Icon(Icons.play_circle_outline_rounded),
-                              selectedIcon: Icon(Icons.play_circle_rounded),
-                              label: Text('Playback'),
-                            ),
-                            NavigationRailDestination(
-                              icon: Icon(Icons.hub_outlined),
-                              selectedIcon: Icon(Icons.hub_rounded),
-                              label: Text('Web API'),
-                            ),
-                            NavigationRailDestination(
-                              icon: Icon(Icons.tune_outlined),
-                              selectedIcon: Icon(Icons.tune_rounded),
-                              label: Text('Session'),
-                            ),
+                          onDestinationSelected: (index) =>
+                              _selectTab(WorkbenchTab.values[index]),
+                          destinations: [
+                            for (final tab in WorkbenchTab.values)
+                              NavigationRailDestination(
+                                icon: Icon(tab.icon),
+                                selectedIcon: Icon(tab.selectedIcon),
+                                label: Text(tab.label),
+                              ),
                           ],
                         ),
                         const VerticalDivider(
@@ -246,24 +269,16 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                       child: NavigationBar(
-                        selectedIndex: _selectedIndex,
-                        onDestinationSelected: _selectTab,
-                        destinations: const [
-                          NavigationDestination(
-                            icon: Icon(Icons.play_circle_outline_rounded),
-                            selectedIcon: Icon(Icons.play_circle_rounded),
-                            label: 'Playback',
-                          ),
-                          NavigationDestination(
-                            icon: Icon(Icons.hub_outlined),
-                            selectedIcon: Icon(Icons.hub_rounded),
-                            label: 'Web API',
-                          ),
-                          NavigationDestination(
-                            icon: Icon(Icons.tune_outlined),
-                            selectedIcon: Icon(Icons.tune_rounded),
-                            label: 'Session',
-                          ),
+                        selectedIndex: _selectedTab.index,
+                        onDestinationSelected: (index) =>
+                            _selectTab(WorkbenchTab.values[index]),
+                        destinations: [
+                          for (final tab in WorkbenchTab.values)
+                            NavigationDestination(
+                              icon: Icon(tab.icon),
+                              selectedIcon: Icon(tab.selectedIcon),
+                              label: tab.label,
+                            ),
                         ],
                       ),
                     ),

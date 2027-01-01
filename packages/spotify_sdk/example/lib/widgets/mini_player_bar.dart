@@ -52,7 +52,7 @@ class MiniPlayerBar extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: state.isPaused
                           ? SpotifyTheme.textDarkSecondary
-                          : SpotifyTheme.pastelMint,
+                          : SpotifyTheme.signalGreen,
                       shape: BoxShape.circle,
                     ),
                   ),
@@ -90,7 +90,7 @@ class MiniPlayerBar extends StatelessWidget {
                       state.isPaused
                           ? Icons.play_arrow_rounded
                           : Icons.pause_rounded,
-                      color: SpotifyTheme.pastelMint,
+                      color: SpotifyTheme.signalGreen,
                     ),
                     tooltip: state.isPaused ? 'Resume' : 'Pause',
                     onPressed: () => unawaited(

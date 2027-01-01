@@ -104,7 +104,7 @@ void main() {
         ),
       );
 
-      expect(find.text('DISCONNECTED'), findsOneWidget);
+      expect(find.text('Disconnected'), findsOneWidget);
 
       controller.setStatus(
         const ConnectionStatus(
@@ -116,7 +116,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('CONNECTING'), findsOneWidget);
+      expect(find.text('Connecting'), findsOneWidget);
 
       controller.setStatus(
         const ConnectionStatus(
@@ -129,13 +129,13 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('RECONNECTING (#2)'), findsOneWidget);
+      expect(find.text('Reconnecting (#2)'), findsOneWidget);
 
       controller.setStatus(
         const ConnectionStatus('Connected', '', '', connected: true),
       );
       await tester.pump();
-      expect(find.text('CONNECTED'), findsOneWidget);
+      expect(find.text('Connected'), findsOneWidget);
     },
   );
 
@@ -267,7 +267,7 @@ void main() {
       ),
     );
 
-    expect(find.textContaining('PKCE Auth: NOT AUTHORIZED'), findsOneWidget);
+    expect(find.textContaining('PKCE auth: Not authorized'), findsOneWidget);
     final clearBtnDisabled = tester.widget<OutlinedButton>(
       find.ancestor(
         of: find.text('Clear Auth'),
@@ -286,10 +286,10 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('PKCE Auth: AUTHORIZED'), findsOneWidget);
+    expect(find.text('PKCE auth: Authorized'), findsOneWidget);
     await tester.tap(find.text('Clear Auth'));
     await tester.pump();
     expect(controller.clearedAuth, isTrue);
-    expect(find.textContaining('PKCE Auth: NOT AUTHORIZED'), findsOneWidget);
+    expect(find.textContaining('PKCE auth: Not authorized'), findsOneWidget);
   });
 }

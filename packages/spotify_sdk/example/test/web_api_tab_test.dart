@@ -2,22 +2,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:spotify_sdk/spotify_sdk.dart';
 import 'package:spotify_sdk_example/controllers/spotify_controller.dart';
+import 'package:spotify_sdk_example/controllers/web_api_controller.dart';
 import 'package:spotify_sdk_example/screens/home_screen.dart';
 import 'package:spotify_sdk_example/screens/web_api_tab.dart';
 import 'package:spotify_sdk_example/theme/spotify_theme.dart';
 import 'package:spotify_sdk_web_api/spotify_sdk_web_api.dart';
 
-class _FakeWorkbenchController extends SpotifyController {
-  new({
-    this.pkceAuthorized = true,
-    this.remoteConnected = false,
-    PlayerState? playerState,
-  }) : _fakePlayerState = playerState;
-
-  final bool pkceAuthorized;
-  final bool remoteConnected;
-  final PlayerState? _fakePlayerState;
-
+class _FakeWebApiController extends WebApiController {
   PrivateUserObject? _profile;
   SearchTypeItem _searchType = SearchTypeItem.track;
   SearchResponse200? _searchResponse;
@@ -31,6 +22,8 @@ class _FakeWorkbenchController extends SpotifyController {
   SimplifiedPlaylistObject? _selectedPlaylist;
   final List<PlaylistTrackObject> _selectedItems = [];
   bool _hasLoadedSelectedItems = false;
+  bool _selectedItemsFailed = false;
+  bool failNextOpenPlaylist = false;
 
   final List<GetUsersTopArtistsAndTracksResponse200ItemsItem> _topItems = [];
   bool _hasLoadedTopItems = false;
@@ -43,140 +36,115 @@ class _FakeWorkbenchController extends SpotifyController {
   bool _hasLoadedSavedTracks = false;
   final Map<String, bool> _savedByUri = {};
 
-  bool authorizeCalled = false;
-  String? playedUri;
-  String? queuedUri;
   String? toggledLibraryUri;
   bool loadedOlderRecentlyPlayed = false;
 
   @override
-  bool get isEnvConfigured => true;
+  PrivateUserObject? get profile => _profile;
 
   @override
-  bool get hasPkceSession => pkceAuthorized;
+  SearchTypeItem get searchType => _searchType;
 
   @override
-  bool get isConnected => remoteConnected;
+  SearchResponse200? get searchResponse => _searchResponse;
 
   @override
-  SpotifyConnectionState get connectionState => remoteConnected
-      ? SpotifyConnectionState.connected
-      : SpotifyConnectionState.disconnected;
-
-  @override
-  PlayerState? get lastPlayerState => _fakePlayerState;
-
-  @override
-  PrivateUserObject? get webApiProfile => _profile;
-
-  @override
-  SearchTypeItem get webApiSearchType => _searchType;
-
-  @override
-  SearchResponse200? get webApiSearchResponse => _searchResponse;
-
-  @override
-  List<TrackObject> get webApiSearchTracks =>
+  List<TrackObject> get searchTracks =>
       _searchResponse?.tracks?.items ?? const <TrackObject>[];
 
   @override
-  List<SimplifiedAlbumObject> get webApiSearchAlbums =>
+  List<SimplifiedAlbumObject> get searchAlbums =>
       _searchResponse?.albums?.items ?? const <SimplifiedAlbumObject>[];
 
   @override
-  List<ArtistObject> get webApiSearchArtists =>
+  List<ArtistObject> get searchArtists =>
       _searchResponse?.artists?.items ?? const <ArtistObject>[];
 
   @override
-  List<SimplifiedPlaylistObject> get webApiSearchPlaylists =>
+  List<SimplifiedPlaylistObject> get searchPlaylists =>
       _searchResponse?.playlists?.items ?? const <SimplifiedPlaylistObject>[];
 
   @override
-  String? get lastWebApiSearchQuery => _lastSearchQuery;
+  String? get lastSearchQuery => _lastSearchQuery;
 
   @override
-  List<SimplifiedPlaylistObject> get webApiPlaylists =>
-      List.unmodifiable(_playlists);
+  List<SimplifiedPlaylistObject> get playlists => List.unmodifiable(_playlists);
 
   @override
-  int? get webApiPlaylistsTotal => _playlistsTotal;
+  int? get playlistsTotal => _playlistsTotal;
 
   @override
-  bool get hasMoreWebApiPlaylists => _hasMorePlaylists;
+  bool get hasMorePlaylists => _hasMorePlaylists;
 
   @override
-  bool get hasLoadedWebApiPlaylists => _hasLoadedPlaylists;
+  bool get hasLoadedPlaylists => _hasLoadedPlaylists;
 
   @override
-  SimplifiedPlaylistObject? get selectedWebApiPlaylist => _selectedPlaylist;
+  SimplifiedPlaylistObject? get selectedPlaylist => _selectedPlaylist;
 
   @override
-  List<PlaylistTrackObject> get selectedWebApiPlaylistItems =>
+  List<PlaylistTrackObject> get selectedPlaylistItems =>
       List.unmodifiable(_selectedItems);
 
   @override
-  int? get selectedWebApiPlaylistItemsTotal => _selectedItems.length;
+  int? get selectedPlaylistItemsTotal => _selectedItems.length;
 
   @override
-  bool get hasMoreSelectedWebApiPlaylistItems => false;
+  bool get hasMoreSelectedPlaylistItems => false;
 
   @override
-  bool get hasLoadedSelectedWebApiPlaylistItems => _hasLoadedSelectedItems;
+  bool get hasLoadedSelectedPlaylistItems => _hasLoadedSelectedItems;
 
   @override
-  List<GetUsersTopArtistsAndTracksResponse200ItemsItem> get webApiTopItems =>
+  bool get selectedPlaylistItemsFailed => _selectedItemsFailed;
+
+  @override
+  List<GetUsersTopArtistsAndTracksResponse200ItemsItem> get topItems =>
       List.unmodifiable(_topItems);
 
   @override
-  int? get webApiTopItemsTotal => _topItems.length;
+  int? get topItemsTotal => _topItems.length;
 
   @override
-  bool get hasMoreWebApiTopItems => false;
+  bool get hasMoreTopItems => false;
 
   @override
-  bool get hasLoadedWebApiTopItems => _hasLoadedTopItems;
+  bool get hasLoadedTopItems => _hasLoadedTopItems;
 
   @override
-  List<PlayHistoryObject> get webApiRecentlyPlayed =>
+  List<PlayHistoryObject> get recentlyPlayed =>
       List.unmodifiable(_recentlyPlayed);
 
   @override
-  bool get hasMoreWebApiRecentlyPlayed => _hasMoreRecentlyPlayed;
+  bool get hasMoreRecentlyPlayed => _hasMoreRecentlyPlayed;
 
   @override
-  bool get hasLoadedWebApiRecentlyPlayed => _hasLoadedRecentlyPlayed;
+  bool get hasLoadedRecentlyPlayed => _hasLoadedRecentlyPlayed;
 
   @override
-  List<SavedTrackObject> get webApiSavedTracks =>
-      List.unmodifiable(_savedTracks);
+  List<SavedTrackObject> get savedTracks => List.unmodifiable(_savedTracks);
 
   @override
-  int? get webApiSavedTracksTotal => _savedTracks.length;
+  int? get savedTracksTotal => _savedTracks.length;
 
   @override
-  bool get hasMoreWebApiSavedTracks => false;
+  bool get hasMoreSavedTracks => false;
 
   @override
-  bool get hasLoadedWebApiSavedTracks => _hasLoadedSavedTracks;
+  bool get hasLoadedSavedTracks => _hasLoadedSavedTracks;
 
   @override
-  bool? isUriSavedInWebApiLibrary(String uri) => _savedByUri[uri];
+  bool? isUriSavedInLibrary(String uri) => _savedByUri[uri];
 
   @override
-  Future<String?> authorize() async {
-    authorizeCalled = true;
-    return 'mock_token';
-  }
-
-  @override
-  Future<PrivateUserObject?> fetchWebApiProfile() async {
+  Future<PrivateUserObject?> fetchProfile() async {
     _profile = const PrivateUserObject(id: 'tobi_42', displayName: 'Tobi');
     notifyListeners();
     return _profile;
   }
 
   @override
-  Future<SearchResponse200?> searchWebApi(
+  Future<SearchResponse200?> search(
     String query, {
     SearchTypeItem? type,
     int limit = 10,
@@ -224,8 +192,8 @@ class _FakeWorkbenchController extends SpotifyController {
   }
 
   @override
-  Future<List<SimplifiedPlaylistObject>?> fetchWebApiPlaylists({
-    int limit = 5,
+  Future<List<SimplifiedPlaylistObject>?> fetchPlaylists({
+    int limit = 10,
   }) async {
     _playlists
       ..clear()
@@ -246,7 +214,7 @@ class _FakeWorkbenchController extends SpotifyController {
   }
 
   @override
-  Future<List<SimplifiedPlaylistObject>?> loadMoreWebApiPlaylists() async {
+  Future<List<SimplifiedPlaylistObject>?> loadMorePlaylists() async {
     _playlists.add(
       const SimplifiedPlaylistObject(
         id: 'pl_2',
@@ -260,11 +228,20 @@ class _FakeWorkbenchController extends SpotifyController {
   }
 
   @override
-  Future<List<PlaylistTrackObject>?> openWebApiPlaylist(
+  Future<List<PlaylistTrackObject>?> openPlaylist(
     SimplifiedPlaylistObject playlist, {
     int limit = 10,
   }) async {
     _selectedPlaylist = playlist;
+    if (failNextOpenPlaylist) {
+      failNextOpenPlaylist = false;
+      _selectedItems.clear();
+      _hasLoadedSelectedItems = false;
+      _selectedItemsFailed = true;
+      notifyListeners();
+      return null;
+    }
+    _selectedItemsFailed = false;
     _selectedItems
       ..clear()
       ..add(
@@ -285,18 +262,18 @@ class _FakeWorkbenchController extends SpotifyController {
   }
 
   @override
-  void closeWebApiPlaylist() {
+  void closePlaylist() {
     _selectedPlaylist = null;
     _selectedItems.clear();
     _hasLoadedSelectedItems = false;
+    _selectedItemsFailed = false;
     notifyListeners();
   }
 
   @override
-  Future<List<GetUsersTopArtistsAndTracksResponse200ItemsItem>?>
-  fetchWebApiTopItems({
+  Future<List<GetUsersTopArtistsAndTracksResponse200ItemsItem>?> fetchTopItems({
     GetUsersTopArtistsAndTracksType? type,
-    String? timeRange,
+    TopItemsTimeRange? timeRange,
     int limit = 10,
   }) async {
     _topItems
@@ -317,9 +294,7 @@ class _FakeWorkbenchController extends SpotifyController {
   }
 
   @override
-  Future<List<PlayHistoryObject>?> fetchWebApiRecentlyPlayed({
-    int limit = 10,
-  }) async {
+  Future<List<PlayHistoryObject>?> fetchRecentlyPlayed({int limit = 10}) async {
     _recentlyPlayed
       ..clear()
       ..add(
@@ -339,7 +314,7 @@ class _FakeWorkbenchController extends SpotifyController {
   }
 
   @override
-  Future<List<PlayHistoryObject>?> loadMoreWebApiRecentlyPlayed() async {
+  Future<List<PlayHistoryObject>?> loadMoreRecentlyPlayed() async {
     loadedOlderRecentlyPlayed = true;
     _recentlyPlayed.add(
       const PlayHistoryObject(
@@ -356,9 +331,7 @@ class _FakeWorkbenchController extends SpotifyController {
   }
 
   @override
-  Future<List<SavedTrackObject>?> fetchWebApiSavedTracks({
-    int limit = 10,
-  }) async {
+  Future<List<SavedTrackObject>?> fetchSavedTracks({int limit = 10}) async {
     _savedTracks
       ..clear()
       ..add(
@@ -378,12 +351,52 @@ class _FakeWorkbenchController extends SpotifyController {
   }
 
   @override
-  Future<bool?> toggleWebApiLibrarySaved(String uri) async {
+  Future<bool?> toggleLibrarySaved(String uri) async {
     toggledLibraryUri = uri;
     final next = !(_savedByUri[uri] ?? false);
     _savedByUri[uri] = next;
     notifyListeners();
     return next;
+  }
+}
+
+class _FakeWorkbenchController extends SpotifyController {
+  new({
+    required _FakeWebApiController super.webApiController,
+    this.pkceAuthorized = true,
+    this.remoteConnected = false,
+    PlayerState? playerState,
+  }) : _fakePlayerState = playerState;
+
+  final bool pkceAuthorized;
+  final bool remoteConnected;
+  final PlayerState? _fakePlayerState;
+
+  bool authorizeCalled = false;
+  String? playedUri;
+  String? queuedUri;
+
+  @override
+  bool get isEnvConfigured => true;
+
+  @override
+  bool get hasPkceSession => pkceAuthorized;
+
+  @override
+  bool get isConnected => remoteConnected;
+
+  @override
+  SpotifyConnectionState get connectionState => remoteConnected
+      ? SpotifyConnectionState.connected
+      : SpotifyConnectionState.disconnected;
+
+  @override
+  PlayerState? get lastPlayerState => _fakePlayerState;
+
+  @override
+  Future<String?> authorize() async {
+    authorizeCalled = true;
+    return 'mock_token';
   }
 
   @override
@@ -428,8 +441,15 @@ void main() {
   testWidgets('WebApiTab shows single PKCE auth empty state until authorized', (
     tester,
   ) async {
-    final controller = _FakeWorkbenchController(pkceAuthorized: false);
-    addTearDown(controller.dispose);
+    final webApi = _FakeWebApiController();
+    final controller = _FakeWorkbenchController(
+      webApiController: webApi,
+      pkceAuthorized: false,
+    );
+    addTearDown(() {
+      controller.dispose();
+      webApi.dispose();
+    });
 
     await tester.pumpWidget(
       MaterialApp(
@@ -445,11 +465,18 @@ void main() {
   });
 
   testWidgets(
-    'WebApiTab covers profile, multi-type search, playlists drill-down, '
-    'top items, cursor-paginated recent history, and unified library toggles',
+    'WebApiTab covers profile, multi-type search, playlists drill-down with '
+    'retry on error, top items, cursor-paginated history, and library toggles',
     (tester) async {
-      final controller = _FakeWorkbenchController(remoteConnected: true);
-      addTearDown(controller.dispose);
+      final webApi = _FakeWebApiController()..failNextOpenPlaylist = true;
+      final controller = _FakeWorkbenchController(
+        webApiController: webApi,
+        remoteConnected: true,
+      );
+      addTearDown(() {
+        controller.dispose();
+        webApi.dispose();
+      });
 
       await tester.pumpWidget(
         MaterialApp(
@@ -476,13 +503,13 @@ void main() {
 
       await tester.tap(find.byTooltip('Save to library'));
       await tester.pump();
-      expect(controller.toggledLibraryUri, 'spotify:track:tr_1');
+      expect(webApi.toggledLibraryUri, 'spotify:track:tr_1');
 
       await tester.tap(find.text('Albums'));
       await tester.pump();
       expect(find.text('Random Access Memories'), findsOneWidget);
 
-      // Playlists offset pagination + drill-down
+      // Playlists offset pagination + drill-down failure retry
       await tester.tap(find.text('Playlists').first);
       await tester.pump();
       await tester.tap(find.text('Load playlists'));
@@ -497,7 +524,12 @@ void main() {
 
       await tester.tap(find.text('Roadtrip'));
       await tester.pump();
+      expect(find.text('Retry'), findsOneWidget);
+
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
       expect(find.text('Midnight City'), findsOneWidget);
+
       await tester.tap(find.text('Back'));
       await tester.pump();
       expect(find.text('Your playlists'), findsOneWidget);
@@ -521,7 +553,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(loadOlderButton);
       await tester.pump();
-      expect(controller.loadedOlderRecentlyPlayed, isTrue);
+      expect(webApi.loadedOlderRecentlyPlayed, isTrue);
       expect(find.text('One More Time'), findsOneWidget);
 
       // Saved Library
@@ -544,11 +576,16 @@ void main() {
     'HomeScreen switches between NavigationBar on mobile and NavigationRail on '
     'desktop and displays MiniPlayerBar on non-Playback tabs',
     (tester) async {
+      final webApi = _FakeWebApiController();
       final controller = _FakeWorkbenchController(
+        webApiController: webApi,
         remoteConnected: true,
         playerState: _samplePlayerState(),
       );
-      addTearDown(controller.dispose);
+      addTearDown(() {
+        controller.dispose();
+        webApi.dispose();
+      });
 
       // Compact mobile viewport -> NavigationBar + MiniPlayerBar on Web API tab
       tester.view.physicalSize = const Size(400, 844);
@@ -558,7 +595,10 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: SpotifyTheme.lightTheme,
-          home: HomeScreen(controller: controller, initialTabIndex: 1),
+          home: HomeScreen(
+            controller: controller,
+            initialTab: WorkbenchTab.webApi,
+          ),
         ),
       );
 
@@ -566,7 +606,7 @@ void main() {
       expect(find.byType(NavigationRail), findsNothing);
       expect(find.text('Aerodynamic'), findsOneWidget);
 
-      // Tapping mini-player jumps to Playback tab (index 0)
+      // Tapping mini-player jumps to Playback tab
       await tester.tap(find.text('Aerodynamic'));
       await tester.pump();
       expect(find.text('No Track Playing'), findsNothing);

@@ -3,24 +3,27 @@ import 'package:material_ui/material_ui.dart';
 /// Design system and theme definitions for the Spotify SDK Example workbench.
 ///
 /// Uses a high-contrast studio-light palette where color encodes SDK
-/// architecture: signal green (`#16A34A`) for playback / local IPC, indigo
-/// (`#4F46E5`) for PKCE OAuth and `spotify_sdk_web_api`.
+/// architecture: [signalGreen] (`#16A34A`) for playback / local IPC,
+/// [webApiIndigo] (`#4F46E5`) for PKCE OAuth and `spotify_sdk_web_api`.
 abstract class SpotifyTheme {
   // Studio Workbench Palette
-  /// Primary signal green (playback & local App Remote / Web Playback SDK).
-  static const Color pastelMint = Color(0xFF16A34A);
+  /// Primary signal green (playback, active player & local IPC).
+  static const Color signalGreen = Color(0xFF16A34A);
 
   /// Secondary indigo accent (PKCE OAuth & `spotify_sdk_web_api`).
-  static const Color pastelLavender = Color(0xFF4F46E5);
+  static const Color webApiIndigo = Color(0xFF4F46E5);
 
-  /// Coral accent.
-  static const Color pastelCoral = Color(0xFFE11D48);
+  /// Rose accent for saved/liked heart indicators.
+  static const Color accentRose = Color(0xFFE11D48);
 
-  /// Slate-sky accent for secondary diagnostics & refresh actions.
-  static const Color pastelBlue = Color(0xFF0284C7);
+  /// Sky-blue accent for diagnostics & refresh actions.
+  static const Color infoSky = Color(0xFF0284C7);
 
   /// Amber warning accent.
-  static const Color pastelYellow = Color(0xFFD97706);
+  static const Color warningAmber = Color(0xFFD97706);
+
+  /// Alert red for errors and destructive actions.
+  static const Color alertRed = Color(0xFFDC2626);
 
   /// Cool studio-paper scaffold canvas.
   static const Color backgroundLight = Color(0xFFF4F6F5);
@@ -39,12 +42,6 @@ abstract class SpotifyTheme {
 
   /// Secondary ink.
   static const Color textDarkSecondary = Color(0xFF52605A);
-
-  /// Alert red for errors.
-  static const Color errorPastel = Color(0xFFDC2626);
-
-  /// Confirmation green for healthy states.
-  static const Color successPastel = Color(0xFF16A34A);
 
   /// Deep studio slate-emerald header gradient for the Now Playing stage.
   static const LinearGradient heroGradient = LinearGradient(
@@ -70,9 +67,9 @@ abstract class SpotifyTheme {
       useMaterial3: true,
       scaffoldBackgroundColor: backgroundLight,
       colorScheme: const ColorScheme.light(
-        primary: pastelMint,
-        secondary: pastelLavender,
-        error: errorPastel,
+        primary: signalGreen,
+        secondary: webApiIndigo,
+        error: alertRed,
       ),
       appBarTheme: const AppBarTheme(
         backgroundColor: surfaceWhite,
@@ -97,8 +94,8 @@ abstract class SpotifyTheme {
       ),
       chipTheme: ChipThemeData(
         backgroundColor: surfaceWhite,
-        selectedColor: pastelLavender.withValues(alpha: 0.12),
-        secondarySelectedColor: pastelMint.withValues(alpha: 0.14),
+        selectedColor: webApiIndigo.withValues(alpha: 0.12),
+        secondarySelectedColor: signalGreen.withValues(alpha: 0.14),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10),
@@ -112,7 +109,7 @@ abstract class SpotifyTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: pastelMint,
+          backgroundColor: signalGreen,
           foregroundColor: Colors.white,
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
@@ -134,16 +131,16 @@ abstract class SpotifyTheme {
         ),
       ),
       sliderTheme: SliderThemeData(
-        activeTrackColor: pastelMint,
+        activeTrackColor: signalGreen,
         inactiveTrackColor: borderLight,
-        thumbColor: pastelMint,
-        overlayColor: pastelMint.withValues(alpha: 0.18),
+        thumbColor: signalGreen,
+        overlayColor: signalGreen.withValues(alpha: 0.18),
         trackHeight: 4,
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: surfaceWhite,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: pastelMint.withValues(alpha: 0.14),
+        indicatorColor: signalGreen.withValues(alpha: 0.14),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return TextStyle(
@@ -155,8 +152,8 @@ abstract class SpotifyTheme {
       ),
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: surfaceWhite,
-        indicatorColor: pastelMint.withValues(alpha: 0.14),
-        selectedIconTheme: const IconThemeData(color: pastelMint),
+        indicatorColor: signalGreen.withValues(alpha: 0.14),
+        selectedIconTheme: const IconThemeData(color: signalGreen),
         unselectedIconTheme: const IconThemeData(color: textDarkSecondary),
         selectedLabelTextStyle: const TextStyle(
           fontSize: 13,
@@ -171,7 +168,7 @@ abstract class SpotifyTheme {
       ),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
         backgroundColor: surfaceWhite,
-        selectedItemColor: pastelMint,
+        selectedItemColor: signalGreen,
         unselectedItemColor: textDarkSecondary,
         type: BottomNavigationBarType.fixed,
         elevation: 8,

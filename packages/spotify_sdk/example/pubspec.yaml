@@ -22,6 +22,7 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  http: ^1.7.0
   very_good_analysis: ^11.1.0
 
 # For information on the generic Dart part of this file, see the

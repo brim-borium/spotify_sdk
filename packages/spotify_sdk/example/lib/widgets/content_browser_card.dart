@@ -42,7 +42,7 @@ class _ContentBrowserCardState extends State<ContentBrowserCard> {
                 children: [
                   const Icon(
                     Icons.explore_rounded,
-                    color: SpotifyTheme.pastelLavender,
+                    color: SpotifyTheme.webApiIndigo,
                     size: 20,
                   ),
                   const SizedBox(width: 8),
