@@ -2,7 +2,6 @@
 
 <p align="center">
   <a href="https://pub.dev/packages/spotify_sdk"><img src="https://img.shields.io/pub/v/spotify_sdk.svg" alt="pub.dev"></a>
-  <a href="https://github.com/brim-borium/spotify_sdk/actions/workflows/pull_request.yml"><img src="https://github.com/brim-borium/spotify_sdk/actions/workflows/pull_request.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/brim-borium/spotify_sdk"><img src="https://img.shields.io/github/stars/brim-borium/spotify_sdk?color=deeppink" alt="GitHub stars"></a>
   <a href="https://github.com/brim-borium/spotify_sdk/blob/main/LICENSE"><img src="https://img.shields.io/github/license/brim-borium/spotify_sdk?color=blue" alt="Apache-2.0 License"></a>
 </p>
