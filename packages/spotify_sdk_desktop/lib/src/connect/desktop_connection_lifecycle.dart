@@ -424,20 +424,7 @@ class DesktopConnectionLifecycle {
         handlePermanentError(error);
         return;
       }
-      if (_policy.maxRetries > 0 && attempt < _policy.maxRetries) {
-        _scheduleReconnect(error);
-      } else {
-        _emit(
-          ConnectionStatus(
-            error.message,
-            error.code,
-            error.details?.toString(),
-            connected: false,
-            state: SpotifyConnectionState.disconnected,
-            reconnectAttempt: attempt,
-          ),
-        );
-      }
+      _handleReconnectFailure(error, attempt: attempt);
     } on Exception catch (e) {
       if (_disposed || generation != _generation) {
         return;
@@ -448,20 +435,24 @@ class DesktopConnectionLifecycle {
         code: 'errorConnection',
         cause: e,
       );
-      if (_policy.maxRetries > 0 && attempt < _policy.maxRetries) {
-        _scheduleReconnect(mapped);
-      } else {
-        _emit(
-          ConnectionStatus(
-            mapped.message,
-            mapped.code,
-            mapped.details?.toString(),
-            connected: false,
-            state: SpotifyConnectionState.disconnected,
-            reconnectAttempt: attempt,
-          ),
-        );
-      }
+      _handleReconnectFailure(mapped, attempt: attempt);
+    }
+  }
+
+  void _handleReconnectFailure(SpotifyException error, {required int attempt}) {
+    if (_policy.maxRetries > 0 && attempt < _policy.maxRetries) {
+      _scheduleReconnect(error);
+    } else {
+      _emit(
+        ConnectionStatus(
+          error.message,
+          error.code,
+          error.details?.toString(),
+          connected: false,
+          state: SpotifyConnectionState.disconnected,
+          reconnectAttempt: attempt,
+        ),
+      );
     }
   }
 }

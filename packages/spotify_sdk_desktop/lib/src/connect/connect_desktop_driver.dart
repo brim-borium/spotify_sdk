@@ -1,11 +1,13 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:spotify_sdk_desktop/src/connect/adaptive_poller.dart';
+import 'package:spotify_sdk_desktop/src/connect/connect_artwork_fetcher.dart';
+import 'package:spotify_sdk_desktop/src/connect/connect_auth_session.dart';
+import 'package:spotify_sdk_desktop/src/connect/connect_device_selector.dart';
+import 'package:spotify_sdk_desktop/src/connect/connect_profile_probe.dart';
 import 'package:spotify_sdk_desktop/src/connect/connect_state_mapper.dart';
 import 'package:spotify_sdk_desktop/src/connect/desktop_connection_lifecycle.dart';
 import 'package:spotify_sdk_desktop/src/connect/desktop_polling_config.dart';
@@ -24,8 +26,7 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
   /// Creates a [ConnectDesktopDriver].
   ///
   /// All I/O boundaries ([httpClient], [oauthAdapter], [browserLauncher],
-  /// [availabilityChecker], [authClient], [tokenStore], [webApiHttpClient],
-  /// [playerApi], [libraryApi], [connectApiClient], [timerFactory],
+  /// [availabilityChecker], [authClient], [tokenStore], [timerFactory],
   /// [retryDelay], [appLifecycleStream], `localHostname`) are injectable for
   /// deterministic testing and custom desktop apps.
   new({
@@ -35,10 +36,6 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
     DesktopBrowserLauncher? browserLauncher,
     DesktopSpotifyAvailabilityChecker? availabilityChecker,
     http.Client? httpClient,
-    SpotifyWebApiHttpClient? webApiHttpClient,
-    PlayerApi? playerApi,
-    LibraryApi? libraryApi,
-    SpotifyConnectApiClient? connectApiClient,
     this._pollingConfig = const DesktopPollingConfig(),
     Future<void> Function(Duration duration)? retryDelay,
     DesktopTimerFactory? timerFactory,
@@ -52,35 +49,33 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
            const DefaultDesktopSpotifyAvailabilityChecker(),
        _httpClient = httpClient ?? http.Client(),
        _ownsHttpClient = httpClient == null,
-       _ownsAuthClient = authClient == null,
-       _ownsWebApiHttpClient = webApiHttpClient == null,
        _logger = logger ?? Logger() {
-    _oauthAdapter =
+    final effectiveOAuthAdapter =
         oauthAdapter ??
         LoopbackOAuthAdapter(launchUrl: _browserLauncher.launch);
-    _authClient = authClient ?? _createAuthClient(tokenStore: tokenStore);
-    _tokenProvider = _DesktopTokenProvider(
-      authClientGetter: () => _authClient,
-      externalTokenGetter: () => _externalAccessToken,
+    _authSession = ConnectAuthSession(
+      oauthAdapter: effectiveOAuthAdapter,
+      httpClient: _httpClient,
+      defaultScopes: defaultScopes,
+      authClient: authClient,
+      tokenStore: tokenStore,
+      onAuthorized: (detail) => _emitUserStatus(_loggedInUserStatus(detail)),
+      onCleared: (detail) => _emitUserStatus(_loggedOutUserStatus(detail)),
     );
-    _webApiHttpClient =
-        webApiHttpClient ??
-        SpotifyWebApiHttpClient(
-          tokenProvider: _tokenProvider,
-          options: SpotifyWebApiClientOptions(
-            inner: _httpClient,
-            delay: retryDelay,
-          ),
-        );
-    _playerApi = playerApi ?? PlayerApi(_webApiHttpClient);
-    _libraryApi = libraryApi ?? LibraryApi(_webApiHttpClient);
-    _connectApiClient =
-        connectApiClient ??
-        SpotifyConnectApiClient(
-          tokenProvider: _tokenProvider,
-          webApiHttpClient: _webApiHttpClient,
-          playerApi: _playerApi,
-        );
+    _webApiHttpClient = SpotifyWebApiHttpClient(
+      tokenProvider: _authSession,
+      options: SpotifyWebApiClientOptions(
+        inner: _httpClient,
+        delay: retryDelay,
+      ),
+    );
+    _playerApi = PlayerApi(_webApiHttpClient);
+    _libraryApi = LibraryApi(_webApiHttpClient);
+    _connectApiClient = SpotifyConnectApiClient(
+      tokenProvider: _authSession,
+      webApiHttpClient: _webApiHttpClient,
+      playerApi: _playerApi,
+    );
 
     _playerStateController = StreamController<PlayerState>.broadcast(
       onListen: _notifyPlaybackObserversChanged,
@@ -114,24 +109,30 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
       'user-modify-playback-state user-read-currently-playing '
       'user-library-read user-library-modify';
 
-  static final Uri _currentUserProfileUri = Uri.https(
-    'api.spotify.com',
-    '/v1/me',
+  static const String _additionalPlaybackTypes = 'track,episode';
+  static const int _userStatusOkCode = 0;
+  static const String _userStatusOkShortMessage = 'OK';
+  static const int _userStatusNotLoggedInCode = 1;
+  static const String _userStatusNotLoggedInShortMessage = 'Not Logged In';
+
+  static UserStatus _loggedInUserStatus(String detail) =>
+      UserStatus(_userStatusOkCode, _userStatusOkShortMessage, detail);
+
+  static UserStatus _loggedOutUserStatus(String detail) => UserStatus(
+    _userStatusNotLoggedInCode,
+    _userStatusNotLoggedInShortMessage,
+    detail,
   );
 
   final DesktopBrowserLauncher _browserLauncher;
   final DesktopSpotifyAvailabilityChecker _availabilityChecker;
   final http.Client _httpClient;
   final bool _ownsHttpClient;
-  final bool _ownsWebApiHttpClient;
   final DesktopPollingConfig _pollingConfig;
   final String? _localHostname;
   final Logger _logger;
 
-  late final SpotifyOAuthAdapter _oauthAdapter;
-  late SpotifyAuthClient _authClient;
-  bool _ownsAuthClient;
-  late final SpotifyAccessTokenProvider _tokenProvider;
+  late final ConnectAuthSession _authSession;
   late final SpotifyWebApiHttpClient _webApiHttpClient;
   late final PlayerApi _playerApi;
   late final LibraryApi _libraryApi;
@@ -146,7 +147,6 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
   final StreamController<UserStatus> _userStatusController =
       StreamController<UserStatus>.broadcast();
 
-  String? _externalAccessToken;
   PlayerState? _lastPlayerState;
   PlayerContext? _lastPlayerContext;
   Capabilities? _lastCapabilities;
@@ -164,16 +164,6 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
 
   /// Whether playback polling is currently suspended due to `QUOTA_EXCEEDED`.
   bool get isPollingPausedForQuota => _poller.isPausedForQuota;
-
-  SpotifyAuthClient _createAuthClient({
-    SpotifyTokenStore? tokenStore,
-    String? tokenSwapUrl,
-  }) => SpotifyAuthClient(
-    tokenStore: tokenStore,
-    oauthAdapter: _oauthAdapter,
-    httpClient: _httpClient,
-    tokenSwapUrl: tokenSwapUrl,
-  );
 
   bool _hasPlaybackObservers() =>
       _playerStateController.hasListener ||
@@ -212,6 +202,11 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
     _userStatusController.add(status);
   }
 
+  void _clearCachedPlaybackSnapshot() {
+    _lastPlayerState = null;
+    _lastPlayerContext = null;
+  }
+
   void _emitPlayerSnapshot(
     PlayerState state,
     PlayerContext? context, {
@@ -233,6 +228,8 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
           !_playerContextController.isClosed) {
         _playerContextController.add(context);
       }
+    } else {
+      _lastPlayerContext = null;
     }
   }
 
@@ -240,7 +237,7 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
     if (_disposed) {
       return;
     }
-    _emitUserStatus(UserStatus(0, 'OK', 'Reconnected to Spotify'));
+    _emitUserStatus(_loggedInUserStatus('Reconnected to Spotify'));
     _poller.start();
   }
 
@@ -248,15 +245,20 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
     _poller.stop();
   }
 
+  Future<CurrentlyPlayingContextObject?> _fetchCurrentPlaybackDto() =>
+      _playerApi.getInformationAboutTheUsersCurrentPlayback(
+        additionalTypes: _additionalPlaybackTypes,
+      );
+
   Future<void> _probeSessionForReconnect() async {
     try {
-      final dto = await _playerApi.getInformationAboutTheUsersCurrentPlayback(
-        additionalTypes: 'track,episode',
-      );
+      final dto = await _fetchCurrentPlaybackDto();
       if (dto != null) {
         final state = mapCurrentlyPlayingToPlayerState(dto);
         final context = mapCurrentlyPlayingToPlayerContext(dto);
         _emitPlayerSnapshot(state, context, forceEmit: false);
+      } else {
+        _clearCachedPlaybackSnapshot();
       }
       if (_lastCapabilities == null) {
         _emitCapabilities(Capabilities(canPlayOnDemand: true));
@@ -265,20 +267,19 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
       _emitCapabilities(Capabilities(canPlayOnDemand: false));
       rethrow;
     } on SpotifyAuthenticationException catch (e) {
-      _emitUserStatus(UserStatus(1, 'Not Logged In', e.message));
+      _emitUserStatus(_loggedOutUserStatus(e.message));
       rethrow;
     }
   }
 
   Future<AdaptivePollOutcome> _pollPlaybackState() async {
     try {
-      final dto = await _playerApi.getInformationAboutTheUsersCurrentPlayback(
-        additionalTypes: 'track,episode',
-      );
+      final dto = await _fetchCurrentPlaybackDto();
       if (_lastCapabilities == null) {
         _emitCapabilities(Capabilities(canPlayOnDemand: true));
       }
       if (dto == null) {
+        _clearCachedPlaybackSnapshot();
         return const AdaptivePollOutcome.idle();
       }
       final state = mapCurrentlyPlayingToPlayerState(dto);
@@ -303,7 +304,7 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
       _logger.e('Desktop playback polling paused: ${e.message}');
       return const AdaptivePollOutcome.stop();
     } on SpotifyAuthenticationException catch (e) {
-      _emitUserStatus(UserStatus(1, 'Not Logged In', e.message));
+      _emitUserStatus(_loggedOutUserStatus(e.message));
       _lifecycle.handlePermanentError(e);
       return const AdaptivePollOutcome.stop();
     } on SpotifyException catch (e) {
@@ -318,42 +319,6 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
         ),
       );
       return const AdaptivePollOutcome.stop();
-    }
-  }
-
-  Future<Capabilities?> _fetchProfileCapabilities({
-    required bool rethrowAuth401,
-  }) async {
-    try {
-      final response = await _webApiHttpClient.get(_currentUserProfileUri);
-      if (response.body.trim().isEmpty) {
-        return null;
-      }
-      final dynamic decoded = jsonDecode(response.body);
-      if (decoded is Map<String, dynamic>) {
-        return parseCapabilitiesFromProfileJson(decoded);
-      }
-      return null;
-    } on SpotifyPremiumRequiredException {
-      return Capabilities(canPlayOnDemand: false);
-    } on SpotifyAuthenticationException catch (e) {
-      final isScope403 = (e.code ?? '').toUpperCase() == 'HTTP_403';
-      if (isScope403 || !rethrowAuth401) {
-        return null;
-      }
-      rethrow;
-    } on SpotifyException {
-      if (rethrowAuth401) {
-        rethrow;
-      }
-      return null;
-    } on FormatException {
-      return null;
-    } on Exception {
-      if (rethrowAuth401) {
-        rethrow;
-      }
-      return null;
     }
   }
 
@@ -438,25 +403,15 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
     );
 
     try {
-      final trimmedExternalToken = accessToken?.trim();
-      if (trimmedExternalToken != null && trimmedExternalToken.isNotEmpty) {
-        final isManaged = await _authClient.matchesStoredAccessToken(
-          trimmedExternalToken,
-        );
-        _externalAccessToken = isManaged ? null : trimmedExternalToken;
-      } else {
-        _externalAccessToken = null;
-        final hasStoredSession = await _tryReuseStoredSession();
-        if (!hasStoredSession) {
-          await authorize(
-            clientId: clientId,
-            redirectUrl: redirectUrl,
-            scope: scope,
-          );
-        }
-      }
+      await _authSession.prepareForConnect(
+        clientId: clientId,
+        redirectUrl: redirectUrl,
+        scope: scope,
+        accessToken: accessToken,
+      );
 
-      final profileCapabilities = await _fetchProfileCapabilities(
+      final profileCapabilities = await fetchDesktopProfileCapabilities(
+        webApiHttpClient: _webApiHttpClient,
         rethrowAuth401: true,
       );
       if (profileCapabilities != null) {
@@ -465,10 +420,7 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
 
       CurrentlyPlayingContextObject? initialDto;
       try {
-        initialDto = await _playerApi
-            .getInformationAboutTheUsersCurrentPlayback(
-              additionalTypes: 'track,episode',
-            );
+        initialDto = await _fetchCurrentPlaybackDto();
       } on SpotifyPremiumRequiredException {
         _emitCapabilities(Capabilities(canPlayOnDemand: false));
         rethrow;
@@ -482,16 +434,22 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
         final state = mapCurrentlyPlayingToPlayerState(initialDto);
         final context = mapCurrentlyPlayingToPlayerContext(initialDto);
         _emitPlayerSnapshot(state, context, forceEmit: true);
+      } else {
+        _clearCachedPlaybackSnapshot();
       }
 
-      if (spotifyUri.trim().isNotEmpty) {
-        await play(spotifyUri: spotifyUri.trim(), asRadio: asRadio);
+      final trimmedUri = spotifyUri.trim();
+      final startedInitialPlayback = trimmedUri.isNotEmpty;
+      if (startedInitialPlayback) {
+        await play(spotifyUri: trimmedUri, asRadio: asRadio);
       }
 
       _lifecycle.markConnected(generation);
-      _emitUserStatus(UserStatus(0, 'OK', 'Connected to Spotify'));
+      _emitUserStatus(_loggedInUserStatus('Connected to Spotify'));
 
-      final initialDelay = initialDto == null
+      final initialDelay = startedInitialPlayback
+          ? _pollingConfig.postCommandRefreshDelay
+          : initialDto == null
           ? _pollingConfig.idleInterval
           : ((initialDto.isPlaying ?? false)
                 ? _pollingConfig.playingInterval
@@ -500,7 +458,7 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
       return true;
     } on SpotifyException catch (e) {
       if (e is SpotifyAuthenticationException) {
-        _emitUserStatus(UserStatus(1, 'Not Logged In', e.message));
+        _emitUserStatus(_loggedOutUserStatus(e.message));
       }
       _lifecycle.markConnectFailed(generation, e);
       rethrow;
@@ -515,19 +473,6 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
     }
   }
 
-  Future<bool> _tryReuseStoredSession() async {
-    final stored = await _authClient.loadToken();
-    if (stored == null || stored.accessToken.isEmpty) {
-      return false;
-    }
-    try {
-      await _authClient.getValidAccessToken();
-      return true;
-    } on SpotifyAuthenticationException {
-      return false;
-    }
-  }
-
   @override
   void configureReconnectPolicy(ReconnectPolicy policy) {
     _lifecycle.configureReconnectPolicy(policy);
@@ -538,17 +483,7 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
     SpotifyTokenStore? tokenStore,
     SpotifyAuthClient? authClient,
   }) {
-    _externalAccessToken = null;
-    if (_ownsAuthClient) {
-      _authClient.close();
-    }
-    if (authClient != null) {
-      _authClient = authClient;
-      _ownsAuthClient = false;
-    } else {
-      _authClient = _createAuthClient(tokenStore: tokenStore);
-      _ownsAuthClient = true;
-    }
+    _authSession.configureAuth(tokenStore: tokenStore, authClient: authClient);
   }
 
   @override
@@ -558,32 +493,22 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
     String? scope,
     bool showDialog = false,
     bool prefersEphemeralSession = false,
-  }) async {
-    _externalAccessToken = null;
-    final token = await _authClient.authorize(
-      clientId: clientId,
-      redirectUrl: redirectUrl,
-      scopes: scope ?? defaultScopes,
-      showDialog: showDialog,
-      prefersEphemeralSession: prefersEphemeralSession,
-      adapter: _oauthAdapter,
-    );
-    _emitUserStatus(UserStatus(0, 'OK', 'User authenticated with Spotify'));
-    return token;
-  }
+  }) => _authSession.authorize(
+    clientId: clientId,
+    redirectUrl: redirectUrl,
+    scope: scope,
+    showDialog: showDialog,
+    prefersEphemeralSession: prefersEphemeralSession,
+  );
 
   @override
   Future<String> getValidAccessToken({bool forceRefresh = false}) =>
-      _authClient.getValidAccessToken(forceRefresh: forceRefresh);
+      _authSession.getManagedAccessToken(forceRefresh: forceRefresh);
 
   @override
   Future<void> clearAuth() async {
-    _externalAccessToken = null;
     _lastCapabilities = null;
-    await _authClient.clearToken();
-    _emitUserStatus(
-      UserStatus(1, 'Not Logged In', 'Cleared Spotify authentication session'),
-    );
+    await _authSession.clearAuth();
   }
 
   @override
@@ -592,30 +517,12 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
     required String redirectUrl,
     String? scope,
     String? tokenSwapUrl,
-  }) async {
-    final trimmedSwapUrl = tokenSwapUrl?.trim();
-    if (trimmedSwapUrl != null && trimmedSwapUrl.isNotEmpty) {
-      final previousSwapUrl = _authClient.tokenSwapUrl;
-      _authClient.tokenSwapUrl = trimmedSwapUrl;
-      try {
-        final token = await authorize(
-          clientId: clientId,
-          redirectUrl: redirectUrl,
-          scope: scope,
-        );
-        return token.accessToken;
-      } finally {
-        _authClient.tokenSwapUrl = previousSwapUrl;
-      }
-    }
-
-    final token = await authorize(
-      clientId: clientId,
-      redirectUrl: redirectUrl,
-      scope: scope,
-    );
-    return token.accessToken;
-  }
+  }) => _authSession.getSwapToken(
+    clientId: clientId,
+    redirectUrl: redirectUrl,
+    scope: scope,
+    tokenSwapUrl: tokenSwapUrl,
+  );
 
   @override
   Future<bool> isSpotifyInstalled() async {
@@ -630,9 +537,8 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
     // Match mobile semantics: stop polling and emit disconnected without
     // wiping cached or persisted PKCE tokens.
     _poller.stop();
-    _externalAccessToken = null;
-    _lastPlayerState = null;
-    _lastPlayerContext = null;
+    _authSession.clearExternalAccessToken();
+    _clearCachedPlaybackSnapshot();
     _lifecycle.markUserDisconnected();
     return true;
   }
@@ -643,10 +549,9 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
   @override
   Future<PlayerState?> getPlayerState() =>
       _runPlayback('Get player state', 'getPlayerStateError', () async {
-        final dto = await _playerApi.getInformationAboutTheUsersCurrentPlayback(
-          additionalTypes: 'track,episode',
-        );
+        final dto = await _fetchCurrentPlaybackDto();
         if (dto == null) {
+          _clearCachedPlaybackSnapshot();
           return null;
         }
         final state = mapCurrentlyPlayingToPlayerState(dto);
@@ -745,7 +650,7 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
   @override
   Future<void> seekToRelativePosition({required int relativeMilliseconds}) =>
       _runPlayback('Seek relative', 'seekToRelativePositionError', () async {
-        final currentState = _lastPlayerState ?? await getPlayerState();
+        final currentState = await getPlayerState();
         final currentPosition = currentState?.playbackPosition ?? 0;
         final target = currentPosition + relativeMilliseconds;
         await _playerApi.seekToPositionInCurrentlyPlayingTrack(
@@ -756,43 +661,11 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
   @override
   Future<void> switchToLocalDevice() async {
     final devices = await getAvailableDevices();
-    final hostname = (_localHostname ?? _safeLocalHostname()).toLowerCase();
-
-    SpotifyDevice? computerMatch;
-    SpotifyDevice? hostnameComputerMatch;
-    for (final device in devices) {
-      final id = device.id?.trim() ?? '';
-      if (id.isEmpty) {
-        continue;
-      }
-      if (device.type.toLowerCase() == 'computer') {
-        computerMatch ??= device;
-        if (hostname.isNotEmpty &&
-            device.name.toLowerCase().contains(hostname)) {
-          hostnameComputerMatch = device;
-          break;
-        }
-      }
-    }
-
-    final target = hostnameComputerMatch ?? computerMatch;
-    if (target == null || target.id == null) {
-      throw const SpotifyConnectionException(
-        'No local computer Spotify Connect device found. Open Spotify on this '
-        'desktop or call transferPlayback() with getAvailableDevices().',
-        code: 'switchToLocalDeviceError',
-      );
-    }
-
+    final target = selectLocalDesktopDevice(
+      devices,
+      localHostname: _localHostname,
+    );
     await transferPlayback(target.id!);
-  }
-
-  static String _safeLocalHostname() {
-    try {
-      return Platform.localHostname;
-    } on Object {
-      return '';
-    }
   }
 
   @override
@@ -800,7 +673,7 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
     'Toggle shuffle',
     'setShuffleError',
     () async {
-      final currentState = _lastPlayerState ?? await getPlayerState();
+      final currentState = await getPlayerState();
       final currentShuffle = currentState?.playbackOptions.isShuffling ?? false;
       await _playerApi.toggleShuffleForUsersPlayback(state: !currentShuffle);
     },
@@ -810,7 +683,7 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
   @override
   Future<void> toggleRepeat() =>
       _runPlayback('Toggle repeat', 'setRepeatModeError', () async {
-        final currentState = _lastPlayerState ?? await getPlayerState();
+        final currentState = await getPlayerState();
         final currentMode =
             currentState?.playbackOptions.repeatMode ?? SpotifyRepeatMode.off;
         final nextMode = switch (currentMode) {
@@ -845,7 +718,10 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
 
   @override
   Future<Capabilities?> getCapabilities() async {
-    final fromProfile = await _fetchProfileCapabilities(rethrowAuth401: false);
+    final fromProfile = await fetchDesktopProfileCapabilities(
+      webApiHttpClient: _webApiHttpClient,
+      rethrowAuth401: false,
+    );
     if (fromProfile != null) {
       _emitCapabilities(fromProfile);
       return fromProfile;
@@ -999,47 +875,10 @@ class ConnectDesktopDriver implements SpotifyDesktopDriver {
     await _playerContextController.close();
     await _capabilitiesController.close();
     await _userStatusController.close();
-    if (_ownsWebApiHttpClient) {
-      _webApiHttpClient.close();
-    }
-    if (_ownsAuthClient) {
-      _authClient.close();
-    }
+    _webApiHttpClient.close();
+    _authSession.dispose();
     if (_ownsHttpClient) {
       _httpClient.close();
     }
-  }
-}
-
-class _DesktopTokenProvider implements SpotifyAccessTokenProvider {
-  const new({
-    required this._authClientGetter,
-    required this._externalTokenGetter,
-  });
-
-  final SpotifyAuthClient Function() _authClientGetter;
-  final String? Function() _externalTokenGetter;
-
-  @override
-  Future<String> getValidAccessToken({bool forceRefresh = false}) async {
-    final externalToken = _externalAccessTokenOrNull();
-    if (externalToken != null) {
-      if (forceRefresh) {
-        throw const SpotifyAuthenticationException(
-          'External Spotify access token cannot be refreshed automatically. '
-          'Provide a fresh accessToken or authenticate via authorize().',
-          code: 'token_refresh_failed',
-        );
-      }
-      return externalToken;
-    }
-    return await _authClientGetter().getValidAccessToken(
-      forceRefresh: forceRefresh,
-    );
-  }
-
-  String? _externalAccessTokenOrNull() {
-    final token = _externalTokenGetter()?.trim();
-    return (token != null && token.isNotEmpty) ? token : null;
   }
 }

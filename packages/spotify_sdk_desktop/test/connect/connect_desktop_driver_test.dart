@@ -1061,5 +1061,278 @@ void main() {
       expect(users.last.isLoggedIn(), isFalse);
       expect(connectionErrors.last, isA<SpotifyAuthenticationException>());
     });
+
+    test('seekToRelativePosition, toggleShuffle, and toggleRepeat always '
+        'fetch fresh playback state and 204 clears cached snapshots', () async {
+      var progressMs = 10000;
+      var shuffleState = false;
+      var repeatState = 'off';
+      var returnIdle204 = false;
+      final seekTargets = <String>[];
+      final shuffleTargets = <String>[];
+      final repeatTargets = <String>[];
+
+      final mockHttp = MockClient((request) async {
+        final path = request.url.path;
+        if (path == '/v1/me') {
+          return http.Response(
+            jsonEncode(<String, Object?>{'id': 'u1', 'product': 'premium'}),
+            200,
+          );
+        }
+        if (request.method == 'GET' && path == '/v1/me/player') {
+          if (returnIdle204) {
+            return http.Response('', 204);
+          }
+          return http.Response(
+            jsonEncode(
+              _samplePlaybackPayload(
+                progressMs: progressMs,
+                shuffle: shuffleState,
+                repeatState: repeatState,
+              ),
+            ),
+            200,
+          );
+        }
+        if (request.method == 'PUT' && path == '/v1/me/player/seek') {
+          seekTargets.add(request.url.queryParameters['position_ms'] ?? '');
+          return http.Response('', 204);
+        }
+        if (request.method == 'PUT' && path == '/v1/me/player/shuffle') {
+          final next = request.url.queryParameters['state'] ?? '';
+          shuffleTargets.add(next);
+          shuffleState = next == 'true';
+          return http.Response('', 204);
+        }
+        if (request.method == 'PUT' && path == '/v1/me/player/repeat') {
+          final next = request.url.queryParameters['state'] ?? '';
+          repeatTargets.add(next);
+          repeatState = next;
+          return http.Response('', 204);
+        }
+        return http.Response('', 204);
+      });
+
+      final timers = <_FakeTimer>[];
+      final driver = ConnectDesktopDriver(
+        httpClient: mockHttp,
+        timerFactory: (d, cb) {
+          final t = _FakeTimer(d, cb);
+          timers.add(t);
+          return t;
+        },
+      );
+      addTearDown(driver.dispose);
+
+      // Connect while unobserved (no playerStateStream listener -> no polling).
+      await driver.connectToSpotifyRemote(
+        clientId: 'c1',
+        redirectUrl: 'http://127.0.0.1:8080/callback',
+        accessToken: 'ext_token',
+      );
+
+      // Advance server playback position without polling; relative seek must
+      // use fresh 50000ms rather than stale 10000ms from connect.
+      progressMs = 50000;
+      await driver.seekToRelativePosition(relativeMilliseconds: 5000);
+      expect(seekTargets, const <String>['55000']);
+
+      // Back-to-back toggleShuffle & toggleRepeat without manual
+      // getPlayerState.
+      await driver.toggleShuffle();
+      await driver.toggleShuffle();
+      expect(shuffleTargets, const <String>['true', 'false']);
+
+      await driver.toggleRepeat();
+      await driver.toggleRepeat();
+      await driver.toggleRepeat();
+      expect(repeatTargets, const <String>['context', 'track', 'off']);
+
+      // 204 No Content clears cached PlayerState & PlayerContext so subsequent
+      // playback of the same track/context re-emits and relative seek starts
+      // at 0.
+      final states = <PlayerState>[];
+      final contexts = <PlayerContext>[];
+      driver.playerStateStream.listen(states.add);
+      driver.playerContextStream.listen(contexts.add);
+
+      returnIdle204 = true;
+      expect(await driver.getPlayerState(), isNull);
+      await driver.seekToRelativePosition(relativeMilliseconds: 3000);
+      expect(seekTargets.last, '3000');
+
+      returnIdle204 = false;
+      await driver.getPlayerState();
+      await Future<void>.delayed(Duration.zero);
+      expect(states, hasLength(1));
+      expect(contexts, hasLength(1));
+    });
+
+    test('connectToSpotifyRemote with spotifyUri schedules initial poll using '
+        'postCommandRefreshDelay even when pre-play probe was 204', () async {
+      final timers = <_FakeTimer>[];
+      final mockHttp = MockClient((request) async {
+        if (request.url.path == '/v1/me') {
+          return http.Response(
+            jsonEncode(<String, Object?>{'id': 'u1', 'product': 'premium'}),
+            200,
+          );
+        }
+        if (request.method == 'GET' && request.url.path == '/v1/me/player') {
+          return http.Response('', 204);
+        }
+        return http.Response('', 204);
+      });
+
+      const pollingConfig = DesktopPollingConfig(
+        postCommandRefreshDelay: Duration(milliseconds: 250),
+      );
+      final driver = ConnectDesktopDriver(
+        httpClient: mockHttp,
+        pollingConfig: pollingConfig,
+        timerFactory: (d, cb) {
+          final t = _FakeTimer(d, cb);
+          timers.add(t);
+          return t;
+        },
+      );
+      addTearDown(driver.dispose);
+
+      final sub = driver.playerStateStream.listen((_) {});
+      addTearDown(sub.cancel);
+
+      await driver.connectToSpotifyRemote(
+        clientId: 'c1',
+        redirectUrl: 'http://127.0.0.1:8080/callback',
+        spotifyUri: 'spotify:track:intro',
+        accessToken: 'ext_token',
+      );
+
+      expect(timers, isNotEmpty);
+      expect(timers.last.duration, const Duration(milliseconds: 250));
+      expect(driver.currentPollDelay, const Duration(milliseconds: 250));
+    });
+
+    test('concurrent getSwapToken does not mutate shared authClient '
+        'tokenSwapUrl for concurrent authorize()', () async {
+      final swapGate = Completer<void>();
+      final builtAuthUris = <Uri>[];
+      final tokenEndpoints = <Uri>[];
+      var adapterCallCount = 0;
+
+      final oauthAdapter = _CallbackOAuthAdapter((request) async {
+        final callIndex = ++adapterCallCount;
+        builtAuthUris.add(request.buildAuthorizationUri(request.redirectUri));
+        if (callIndex == 1) {
+          // Hold the first (swap) authorization open while authorize() runs.
+          await swapGate.future;
+        }
+        return SpotifyCallbackAuthorizationResult(
+          callbackUri: request.redirectUri.replace(
+            queryParameters: <String, String>{
+              'code': 'code_$callIndex',
+              'state': request.state,
+            },
+          ),
+          effectiveRedirectUri: request.redirectUri,
+        );
+      });
+
+      final mockHttp = MockClient((request) async {
+        tokenEndpoints.add(request.url);
+        final isSwap = request.url.host == 'swap.example.com';
+        return http.Response(
+          jsonEncode(<String, Object?>{
+            'access_token': isSwap ? 'swap_access' : 'pkce_access',
+            'refresh_token': isSwap ? 'swap_refresh' : 'pkce_refresh',
+            'expires_in': 3600,
+          }),
+          200,
+        );
+      });
+
+      final driver = ConnectDesktopDriver(
+        oauthAdapter: oauthAdapter,
+        httpClient: mockHttp,
+      );
+      addTearDown(driver.dispose);
+
+      final swapFuture = driver.getSwapToken(
+        clientId: 'c1',
+        redirectUrl: 'http://127.0.0.1:8080/callback',
+        tokenSwapUrl: 'https://swap.example.com/token',
+      );
+
+      // Concurrent PKCE authorize() must still include S256 challenge and post
+      // to Spotify's /api/token endpoint.
+      final pkceToken = await driver.authorize(
+        clientId: 'c1',
+        redirectUrl: 'http://127.0.0.1:8080/callback',
+      );
+      expect(pkceToken.accessToken, 'pkce_access');
+
+      swapGate.complete();
+      final swapToken = await swapFuture;
+      expect(swapToken, 'swap_access');
+
+      expect(builtAuthUris, hasLength(2));
+      expect(builtAuthUris[0].queryParameters['code_challenge_method'], isNull);
+      expect(builtAuthUris[1].queryParameters['code_challenge_method'], 'S256');
+      expect(tokenEndpoints.map((u) => u.toString()).toList(), const <String>[
+        'https://accounts.spotify.com/api/token',
+        'https://swap.example.com/token',
+      ]);
+      expect(await driver.getValidAccessToken(), 'swap_access');
+    });
+
+    test('treats /v1/me HTTP 403 with custom reason code as non-fatal during '
+        'connect', () async {
+      final mockHttp = MockClient((request) async {
+        if (request.url.path == '/v1/me') {
+          return http.Response(
+            jsonEncode(<String, Object?>{
+              'error': <String, Object?>{
+                'status': 403,
+                'message': 'Insufficient client scope',
+                'reason': 'SCOPE_MISSING',
+              },
+            }),
+            403,
+          );
+        }
+        if (request.method == 'GET' && request.url.path == '/v1/me/player') {
+          return http.Response(jsonEncode(_samplePlaybackPayload()), 200);
+        }
+        return http.Response('', 204);
+      });
+
+      final driver = ConnectDesktopDriver(httpClient: mockHttp);
+      addTearDown(driver.dispose);
+
+      expect(
+        await driver.connectToSpotifyRemote(
+          clientId: 'c1',
+          redirectUrl: 'http://127.0.0.1:8080/callback',
+          accessToken: 'ext_token',
+        ),
+        isTrue,
+      );
+      expect(driver.connectionState, SpotifyConnectionState.connected);
+    });
   });
+}
+
+class _CallbackOAuthAdapter implements SpotifyOAuthAdapter {
+  const new(this._handler);
+
+  final Future<SpotifyAuthorizationResult> Function(
+    SpotifyAuthorizationRequest request,
+  )
+  _handler;
+
+  @override
+  Future<SpotifyAuthorizationResult> authorize(
+    SpotifyAuthorizationRequest request,
+  ) => _handler(request);
 }

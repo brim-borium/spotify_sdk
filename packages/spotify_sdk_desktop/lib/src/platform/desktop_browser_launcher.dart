@@ -1,13 +1,10 @@
 import 'dart:io';
 
 import 'package:spotify_sdk_auth/spotify_sdk_auth.dart';
+import 'package:spotify_sdk_desktop/src/platform/desktop_process_runner.dart';
 
-/// Signature matching `Process.run` for injectable desktop command execution.
-typedef DesktopProcessRunner = Future<ProcessResult> Function(
-  String executable,
-  List<String> arguments, {
-  bool runInShell,
-});
+export 'package:spotify_sdk_desktop/src/platform/desktop_process_runner.dart'
+    show DesktopProcessRunner;
 
 /// Seam for launching an OAuth authorization [Uri] in a desktop browser.
 ///
@@ -28,16 +25,10 @@ class SystemDesktopBrowserLauncher implements DesktopBrowserLauncher {
   /// Supply [processRunner] or `operatingSystem` in tests to exercise all
   /// desktop platforms deterministically without spawning real processes.
   const new({DesktopProcessRunner? processRunner, this._operatingSystem})
-    : _processRunner = processRunner ?? _defaultProcessRunner;
+    : _processRunner = processRunner ?? defaultDesktopProcessRunner;
 
   final DesktopProcessRunner _processRunner;
   final String? _operatingSystem;
-
-  static Future<ProcessResult> _defaultProcessRunner(
-    String executable,
-    List<String> arguments, {
-    bool runInShell = false,
-  }) => Process.run(executable, arguments, runInShell: runInShell);
 
   @override
   Future<void> launch(Uri uri) async {

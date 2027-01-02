@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:spotify_sdk_desktop/src/connect/connect_artwork_fetcher.dart';
 import 'package:spotify_sdk_desktop/src/connect/connect_state_mapper.dart';
 import 'package:spotify_sdk_platform_interface/logging/logger.dart';
 import 'package:spotify_sdk_platform_interface/spotify_sdk_platform_interface.dart';

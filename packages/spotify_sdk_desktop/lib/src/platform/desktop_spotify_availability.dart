@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:spotify_sdk_desktop/src/platform/desktop_browser_launcher.dart';
+import 'package:spotify_sdk_desktop/src/platform/desktop_process_runner.dart';
 
 /// Seam for checking whether a local Spotify desktop application is installed
 /// on the host machine.
@@ -26,7 +26,7 @@ class DefaultDesktopSpotifyAvailabilityChecker
     DesktopProcessRunner? processRunner,
   }) : _directoryExists = directoryExists ?? _defaultDirectoryExists,
        _fileExists = fileExists ?? _defaultFileExists,
-       _processRunner = processRunner ?? _defaultProcessRunner;
+       _processRunner = processRunner ?? defaultDesktopProcessRunner;
 
   final String? _operatingSystem;
   final Map<String, String>? _environment;
@@ -38,12 +38,6 @@ class DefaultDesktopSpotifyAvailabilityChecker
       Directory(path).existsSync();
 
   static bool _defaultFileExists(String path) => File(path).existsSync();
-
-  static Future<ProcessResult> _defaultProcessRunner(
-    String executable,
-    List<String> arguments, {
-    bool runInShell = false,
-  }) => Process.run(executable, arguments, runInShell: runInShell);
 
   @override
   Future<bool> isSpotifyAppInstalled() async {
