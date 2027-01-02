@@ -14,6 +14,7 @@ workspace:
   - packages/spotify_sdk_android
   - packages/spotify_sdk_ios
   - packages/spotify_sdk_web
+  - packages/spotify_sdk_desktop
   - packages/spotify_sdk/example
 
 dev_dependencies:
